@@ -38,15 +38,15 @@ func main() {
 	os.Exit(runMain())
 }
 
-// startUI arranca Qt y prepara los archivos de las ventanas.
-func startUI() bool {
+// startUI arranca Qt y prepara los archivos de las ventanas. widgets: si usan controles (el selector no).
+func startUI(widgets bool) bool {
 	// Gráfica antigua: Qt dibuja con el procesador y las ventanas prescinden de los efectos, que pueden colgarla.
 	old := gpu.Old()
 	if old && os.Getenv("QT_QUICK_BACKEND") == "" {
 		os.Setenv("QT_QUICK_BACKEND", "software")
 		os.Setenv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES", ",") // la vista previa de los enlaces, sin decodificar por hardware
 	}
-	qml.Init()
+	qml.Init(widgets)
 	qml.Context("nekoSimple", old || os.Getenv("QT_QUICK_BACKEND") == "software")
 	dir, err := uiDir()
 	if err != nil {
@@ -70,7 +70,7 @@ func runHud() int {
 	}
 	b := newBridge()
 	b.prefetch() // la lista se va leyendo mientras Qt arranca
-	if !startUI() || !b.connect() {
+	if !startUI(false) || !b.connect() {
 		return 1
 	}
 	b.Do("hudClosing", func(qml.Args) { s.close() })
@@ -95,6 +95,8 @@ func runHud() int {
 	if b.glass {
 		w.BlurBehind()
 	}
+	s.onPress = func() { w.Call("leave") }
+	s.onStay = func() { w.Call("stay") }
 	s.onToggle = func() { w.Call("close") }
 	return qml.Exec()
 }
@@ -113,7 +115,7 @@ func runMain() int {
 // openMain abre la ventana principal.
 func openMain(b *bridge) bool {
 	b.prefetch()
-	if !startUI() {
+	if !startUI(true) {
 		return false
 	}
 	qml.Context("nekoDark", chooseStyle())

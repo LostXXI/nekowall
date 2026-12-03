@@ -17,9 +17,11 @@ import (
 // session es el selector rápido de una sola instancia: si ya hay uno abierto, se le pide que se cierre y este proceso
 // termina sin arrancar siquiera Qt. Así, pulsar Meta+Alt+W muchas veces lo abre y lo cierra en vez de amontonar ventanas.
 type session struct {
-	l        net.Listener
-	post     func(func()) // qml.Post (otra cosa en las pruebas)
-	onToggle func()       // se ejecuta en el hilo principal
+	l    net.Listener
+	post func(func()) // qml.Post (otra cosa en las pruebas)
+	// Se ejecutan en el hilo principal. onPress: acaba de llegar una pulsación, la ventana ya puede empezar a irse. Después, una
+	// de las otras dos: onToggle (se cierra) u onStay (llegó otra enseguida: se queda).
+	onPress, onToggle, onStay func()
 }
 
 func hudSocket() string {
@@ -75,14 +77,22 @@ func (s *session) serve() {
 		}
 	}()
 	for range presses {
+		s.run(func() func() { return s.onPress })
 		if s.settle(presses) {
-			s.post(func() {
-				if s.onToggle != nil {
-					s.onToggle()
-				}
-			})
+			s.run(func() func() { return s.onToggle })
+		} else {
+			s.run(func() func() { return s.onStay })
 		}
 	}
+}
+
+// run ejecuta uno de los avisos, si ya está puesto (se ponen desde el hilo principal).
+func (s *session) run(f func() func()) {
+	s.post(func() {
+		if f := f(); f != nil {
+			f()
+		}
+	})
 }
 
 // settle decide tras la primera pulsación de un grupo. Si toca cerrar, deja de atender el atajo en ese mismo momento.

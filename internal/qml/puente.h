@@ -12,7 +12,7 @@ extern "C" {
 #endif
 
 // ── Programa ──
-void nk_init(int argc, char **argv);
+void nk_init(int argc, char **argv, int widgets);
 int nk_exec(void);
 // Ejecuta la tarea id en el hilo principal. Se puede llamar desde cualquier hilo.
 void nk_post(uintptr_t id);

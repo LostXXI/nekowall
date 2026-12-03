@@ -25,7 +25,7 @@ func runDesktop() int {
 	if os.Getenv("QT_QUICK_CONTROLS_STYLE") == "" {
 		qml.Style("Fusion")
 	}
-	if !startUI() {
+	if !startUI(true) {
 		return 1
 	}
 	if strings.HasPrefix(qml.GetInfo().Platform, "wayland") {

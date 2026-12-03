@@ -56,15 +56,20 @@ func take(c *C.char) string {
 
 // ── Programa ────────────────────────────────────────────────────────────────
 
-// Init arranca Qt. Antes de esto no se puede usar nada más del paquete, salvo Post y On.
-func Init() {
+// Init arranca Qt. Antes de esto no se puede usar nada más del paquete, salvo Post y On. widgets: si la ventana usa controles
+// (Qt Quick Controls) y su estilo; sin ellos arranca antes.
+func Init(widgets bool) {
 	argv := C.malloc(C.size_t(len(os.Args)+1) * C.size_t(unsafe.Sizeof(uintptr(0)))) // Qt la usa hasta el final
 	list := unsafe.Slice((**C.char)(argv), len(os.Args)+1)
 	for i, a := range os.Args {
 		list[i] = C.CString(a)
 	}
 	list[len(os.Args)] = nil
-	C.nk_init(C.int(len(os.Args)), (**C.char)(argv))
+	w := C.int(0)
+	if widgets {
+		w = 1
+	}
+	C.nk_init(C.int(len(os.Args)), (**C.char)(argv), w)
 }
 
 var events = map[string]func(){}

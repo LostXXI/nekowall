@@ -48,7 +48,7 @@ extern "C" void nkRun(uintptr_t id);
 extern "C" void nkEvent(char *name);
 extern "C" unsigned char *nkImage(char *id, int *width, int *height);   // ARGB32 premultiplicado; nullptr si no hay
 
-static QApplication *app;
+static QGuiApplication *app;
 static QQmlApplicationEngine *engine;
 
 static char *copy(const QByteArray &b) { return strdup(b.constData()); }
@@ -60,15 +60,17 @@ static void event(const char *name) { nkEvent(const_cast<char *>(name)); }
 
 // ── Programa ────────────────────────────────────────────────────────────────
 
-extern "C" void nk_init(int argc, char **argv)
+extern "C" void nk_init(int argc, char **argv, int widgets)
 {
     static int count = argc;   // Qt guarda la referencia
-    app = new QApplication(count, argv);   // QApplication: el estilo Breeze (org.kde.desktop) usa QStyle
+    // QApplication: el estilo Breeze (org.kde.desktop) usa QStyle. Sin controles (el selector) sobra, y cargarlo retrasa la apertura.
+    app = widgets ? new QApplication(count, argv) : new QGuiApplication(count, argv);
     app->setApplicationName(QStringLiteral("nekowall"));
     app->setOrganizationName(QStringLiteral("nekowall"));   // sin esto QSettings no lee ni guarda nada
     app->setApplicationDisplayName(QStringLiteral("NekoWall"));
     app->setDesktopFileName(QStringLiteral("nekowall"));
-    app->setWindowIcon(QIcon::fromTheme(QStringLiteral("nekowall"), QIcon::fromTheme(QStringLiteral("preferences-desktop-wallpaper"))));
+    if (widgets)
+        app->setWindowIcon(QIcon::fromTheme(QStringLiteral("nekowall"), QIcon::fromTheme(QStringLiteral("preferences-desktop-wallpaper"))));
     QObject::connect(app, &QGuiApplication::screenAdded, app, [] { event("screens"); });
     QObject::connect(app, &QGuiApplication::screenRemoved, app, [] { event("screens"); });
     if (QScreen *s = QGuiApplication::primaryScreen()) {
@@ -77,7 +79,17 @@ extern "C" void nk_init(int argc, char **argv)
     }
 }
 
-extern "C" int nk_exec(void) { return app->exec(); }
+extern "C" int nk_exec(void)
+{
+    const int code = app->exec();
+    // Qt guarda en disco los programas de la gráfica que ha compilado al destruir la ventana. Si el proceso terminara sin más,
+    // los compilaría otra vez en cada apertura, en plena animación.
+    for (QWindow *w : QGuiApplication::topLevelWindows())
+        w->hide();
+    delete engine;
+    engine = nullptr;
+    return code;
+}
 
 extern "C" void nk_post(uintptr_t id)
 {

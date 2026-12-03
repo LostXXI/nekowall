@@ -28,7 +28,7 @@ func TestMain(m *testing.M) {
 		"XDG_CACHE_HOME": home + "/.cache", "QT_QPA_PLATFORM": "offscreen", "QT_QUICK_BACKEND": "software", "LC_ALL": "es_CL.UTF-8"} {
 		os.Setenv(k, v)
 	}
-	qml.Init()
+	qml.Init(true)
 	qml.Context("nekoSimple", false)
 	qml.Dir, _ = filepath.Abs("../../app/qml")
 	go func() {
