@@ -93,7 +93,7 @@ clic derecho en el escritorio → **Configurar el escritorio y el fondo de panta
 | --- | --- |
 | Meta+Alt+W no hace nada en KDE | Cierra sesión y vuelve a entrar una vez |
 | En KDE los vídeos no se aplican | Falta el plugin de vídeo (paso 4) |
-| En MATE no veo los iconos con un vídeo de fondo | Activa *Ajustes → Iconos del escritorio → Usar los iconos del escritorio de NekoWall*: se ven encima del vídeo, igual que los de Caja (o pulsa **Meta+Alt+D** para verlos un momento) |
+| En MATE no veo los iconos con un vídeo de fondo | El instalador te ofrece los iconos de NekoWall; si dijiste que no, activa *Ajustes → Iconos del escritorio → Usar los iconos del escritorio de NekoWall*: se ven encima del vídeo, igual que los de Caja (o pulsa **Meta+Alt+D** para verlos un momento) |
 | Equipo antiguo: la imagen se congela o la gráfica se reinicia | NekoWall detecta las gráficas antiguas (OpenGL 2.1 o menos) y usa un modo seguro. Si no detecta la tuya, ejecuta `~/.local/bin/nekowall gpu old` y vuelve a poner el fondo. Para volver a lo normal: `nekowall gpu auto` |
 | `nekowall: command not found` | Añade `export PATH="$HOME/.local/bin:$PATH"` a tu `~/.bashrc` (el menú y los atajos funcionan igual) |
 

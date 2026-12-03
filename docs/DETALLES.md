@@ -116,7 +116,7 @@ Abre NekoWall → **Ajustes → Registrar atajo**: funciona al momento, sin cerr
 
 - Caja no puede dibujar sus iconos con fondo transparente, así que con un **vídeo** de fondo el vídeo **tapa
   los iconos de Caja** (siguen ahí: el clic derecho y el doble clic llegan a Caja a través del vídeo).
-- **Iconos y vídeo a la vez:** *Ajustes → Iconos del escritorio → Usar los iconos del escritorio de NekoWall*
+- **Iconos y vídeo a la vez:** `./install.sh` lo ofrece la primera vez; después, *Ajustes → Iconos del escritorio → Usar los iconos del escritorio de NekoWall*
   (o `nekowall mate-desktop-icons on --gui ~/.local/bin/nekowall-gui`). NekoWall dibuja el escritorio por su
   cuenta, **encima** del vídeo, imitando a Caja (ver «Iconos del escritorio en MATE» más abajo). Al
   desactivarlo vuelve el escritorio de Caja tal como estaba.

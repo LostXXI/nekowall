@@ -312,6 +312,9 @@ desinstalar() {
         [ ! -d "$DIR/$d" ] || hacer rm -rf "$DIR/$d"
     done
 
+    hacer rm -f "$(dirname "$REGISTRO")/iconos-mate"
+    [ "$SIMULAR" = 1 ] || rmdir "$(dirname "$REGISTRO")" 2>/dev/null || true
+
     # 4. Los paquetes que trajo.
     desinstalar_paquetes
 
@@ -589,6 +592,17 @@ if [ "$ESCRITORIO" = mate ]; then
     hacer gsettings set "$KB:/org/mate/desktop/keybindings/nekowall-peek/" action "'\"$BIN/nekowall\" peek'"
     hacer gsettings set "$KB:/org/mate/desktop/keybindings/nekowall-peek/" binding "'<Mod4><Alt>d'"
     ATAJOS="Meta+Alt+W abre el selector y Meta+Alt+D muestra los iconos con un vídeo de fondo (ya funcionan)."
+    # Caja no puede enseñar sus iconos encima de un vídeo: se ofrecen los de NekoWall. Solo una vez (al actualizar se respeta
+    # lo que el usuario tenga puesto) y solo si tiene iconos en el escritorio.
+    PREGUNTADO="$(dirname "$REGISTRO")/iconos-mate"
+    if [ ! -f "$PREGUNTADO" ] && [ "$(gsettings get org.mate.background show-desktop-icons 2>/dev/null)" = true ]; then
+        echo "   Con un vídeo de fondo, los iconos de Caja quedan tapados. NekoWall puede dibujarlos encima, iguales y en el mismo sitio."
+        if preguntar "¿Usar los iconos de NekoWall? (se cambia en Ajustes cuando quieras)"; then
+            hacer "$BIN/nekowall" mate-desktop-icons on --gui "$BIN/nekowall-gui" || aviso "no se pudieron activar; puedes hacerlo en Ajustes → Iconos del escritorio."
+        fi
+        hacer mkdir -p "$(dirname "$PREGUNTADO")"
+        hacer touch "$PREGUNTADO"
+    fi
 elif [ "$ESCRITORIO" = wlroots ]; then
     # Arranque al iniciar sesión (autostart XDG y, en Wayfire, wayfire.ini) y atajo Meta+Alt+W en Wayfire.
     hacer "$BIN/nekowall" wlr-shortcut --gui "$BIN/nekowall-gui"
