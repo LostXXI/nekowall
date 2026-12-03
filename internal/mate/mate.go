@@ -17,12 +17,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 
 	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/pause"
 	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/nekowall/internal/xvideo"
 )
 
 const schema = "org.mate.background"
@@ -32,7 +31,7 @@ type Backend struct {
 	run sys.Runner
 	// video: hay mpv y xwinwrap, se pueden poner vídeos (desactivado en las pruebas).
 	video bool
-	conf  conf
+	conf  xvideo.Conf
 }
 
 func New() *Backend {
@@ -52,10 +51,7 @@ func (b *Backend) Capabilities() backend.Capabilities {
 // Monitors son las pantallas (xrandr). Sin xrandr, una sola llamada «default».
 func (b *Backend) Monitors() []backend.Monitor {
 	out, _, _ := b.run("xrandr", "--listmonitors")
-	if m := parseListMonitors(out); len(m) > 0 {
-		return m
-	}
-	return wholeScreen()
+	return xvideo.Screens(out)
 }
 
 func (b *Backend) gsettings(args ...string) (string, error) {
@@ -83,34 +79,18 @@ func (b *Backend) set(key, value string) error {
 
 // assignments es el fondo de cada pantalla. Las que aún no tienen (primera vez, versión anterior, pantalla nueva)
 // toman el fondo que había, o el de la pantalla principal.
-func (b *Backend) assignments(mons []backend.Monitor) assignments {
-	a := b.conf.assignments()
-	missing := false
-	for _, m := range mons {
-		missing = missing || a[m.Name] == ""
-	}
-	if !missing {
-		return a
-	}
-	fallback := b.legacyCurrent()
-	if fallback == "" {
-		fallback = a[backend.PrimaryName(mons)]
-	}
-	if names := a.names(); fallback == "" && len(names) > 0 {
-		fallback = a[names[0]]
-	}
-	for _, m := range mons {
-		if a[m.Name] == "" && fallback != "" {
-			a[m.Name] = fallback
-		}
+func (b *Backend) assignments(mons []backend.Monitor) xvideo.Assignments {
+	a := b.conf.Assignments()
+	if a.Missing(mons) {
+		a.Fill(mons, b.legacyCurrent())
 	}
 	return a
 }
 
 // legacyCurrent es el fondo único de las versiones anteriores (antes de recordar uno por pantalla), o "".
 func (b *Backend) legacyCurrent() string {
-	if b.video && Running() {
-		if v, ok := b.conf.get("video"); ok {
+	if b.video && host().Running() {
+		if v, ok := b.conf.Get("video"); ok {
 			return v
 		}
 	}
@@ -123,36 +103,21 @@ func (b *Backend) legacyCurrent() string {
 	return p
 }
 
-// still es la imagen fija de una pantalla: su fondo, o un fotograma si es un vídeo.
-type still struct {
-	m    backend.Monitor
-	path string
-}
-
 // render pone lo que debe mostrar Caja: el fondo, o una imagen compuesta con varias pantallas.
-func (b *Backend) render(a assignments, mons []backend.Monitor) error {
-	var stills []still
-	for _, m := range mons {
-		p := a[m.Name]
-		if backend.KindOf(p) == backend.Video {
-			p = pause.StillFrame(p)
-		}
-		if p != "" {
-			stills = append(stills, still{m, p})
-		}
-	}
+func (b *Backend) render(a xvideo.Assignments, mons []backend.Monitor) error {
+	stills := xvideo.Stills(a, mons)
 	if len(stills) == 0 {
 		return nil
 	}
 	options, _ := b.gsettings("get", schema, "picture-options")
 	options = strings.Trim(options, "'")
-	file := stills[0].path
+	file := stills[0].Path
 	// Con varias pantallas SIEMPRE se compone (aunque sea la misma imagen en todas): así cada una la recibe recortada
 	// a su tamaño, y no estirada sobre el escritorio entero como hace Caja en algunas configuraciones.
 	if len(mons) == 1 {
 		// Un solo fondo: el modo de siempre (y se deshace el «spanned» que puso NekoWall).
 		if options == "spanned" || options == "none" {
-			back, _ := b.conf.get("options_before")
+			back, _ := b.conf.Get("options_before")
 			if back == "" || back == "spanned" || back == "none" {
 				back = "zoom"
 			}
@@ -161,11 +126,11 @@ func (b *Backend) render(a assignments, mons []backend.Monitor) error {
 			}
 		}
 	} else {
-		if file = compose(stills, mons); file == "" {
+		if file = xvideo.Compose(stills, mons); file == "" {
 			return backend.ErrCommand("ffmpeg (componer el fondo de varias pantallas)", "no se pudo crear la imagen; ¿está instalado ffmpeg?")
 		}
 		if options != "spanned" {
-			if err := b.conf.set("options_before", options); err != nil {
+			if err := b.conf.Set("options_before", options); err != nil {
 				return err
 			}
 			if err := b.set("picture-options", "spanned"); err != nil {
@@ -177,53 +142,6 @@ func (b *Backend) render(a assignments, mons []backend.Monitor) error {
 		return err
 	}
 	return b.set("picture-filename", gvariant(file))
-}
-
-// compose crea una imagen del tamaño de todo el escritorio con el fondo de cada pantalla recortado a su sitio
-// (~/.cache/nekowall/span-<hash>.jpg), o "" si falla. Se reutiliza si ya existe la misma combinación.
-func compose(stills []still, mons []backend.Monitor) string {
-	w, h := 1, 1
-	for _, m := range mons {
-		w, h = max(w, m.X+m.Width), max(h, m.Y+m.Height)
-	}
-	key := fmt.Sprintf("%dx%d", w, h)
-	for _, s := range stills {
-		var t int64
-		if st, err := os.Stat(s.path); err == nil {
-			t = st.ModTime().UnixNano()
-		}
-		key += fmt.Sprintf("|%s:%dx%d+%d+%d=%s@%d", s.m.Name, s.m.Width, s.m.Height, s.m.X, s.m.Y, s.path, t)
-	}
-	dir := sys.CacheDir()
-	if os.MkdirAll(dir, 0o755) != nil {
-		return ""
-	}
-	out := filepath.Join(dir, "span-"+backend.IDForPath(key)+".jpg")
-	if !sys.Exists(out) {
-		args := []string{"-v", "error", "-y", "-nostdin", "-f", "lavfi", "-i", fmt.Sprintf("color=c=black:s=%dx%d", w, h)}
-		var graph []string
-		last := "0:v"
-		for i, s := range stills {
-			args = append(args, "-i", s.path)
-			graph = append(graph, fmt.Sprintf("[%d:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%[2]d:%[3]d,setsar=1[s%[4]d];"+
-				"[%[5]s][s%[4]d]overlay=%[6]d:%[7]d[c%[4]d]", i+1, s.m.Width, s.m.Height, i, last, max(s.m.X, 0), max(s.m.Y, 0)))
-			last = fmt.Sprintf("c%d", i)
-		}
-		tmp := filepath.Join(dir, ".span-tmp.jpg")
-		c := exec.Command("ffmpeg", append(args, "-filter_complex", strings.Join(graph, ";"), "-map", "["+last+"]", "-frames:v", "1", "-q:v", "2", tmp)...)
-		c.Stderr = os.Stderr
-		if c.Run() != nil || os.Rename(tmp, out) != nil {
-			return ""
-		}
-	}
-	// Composiciones viejas fuera (Caja ya no las usa: el nombre cambia con cada combinación).
-	old, _ := filepath.Glob(filepath.Join(dir, "span-*"))
-	for _, f := range old {
-		if f != out {
-			os.Remove(f)
-		}
-	}
-	return out
 }
 
 func (b *Backend) Apply(w *backend.Wallpaper, monitor string) error {
@@ -247,39 +165,32 @@ func (b *Backend) Apply(w *backend.Wallpaper, monitor string) error {
 	if err := b.render(a, mons); err != nil {
 		return err
 	}
-	if err := b.conf.saveAssignments(a); err != nil {
+	if err := b.conf.SaveAssignments(a); err != nil {
 		return err
 	}
 	if !b.video {
 		return nil
 	}
-	hasVideo := false
-	for _, m := range mons {
-		hasVideo = hasVideo || backend.KindOf(a[m.Name]) == backend.Video
-	}
-	if hasVideo {
+	if a.HasVideo(mons) {
 		exe, err := os.Executable()
 		if err != nil {
 			return err
 		}
-		if !Running() {
-			Stop() // restos de un vigilante anterior
-			if err := spawnWatcher(exe); err != nil {
-				return err
-			}
+		if err := host().Start(exe); err != nil {
+			return err
 		}
 		if err := setAutostart(exe); err != nil {
 			return err
 		}
 	} else {
-		Stop()
+		host().Stop()
 		if err := removeAutostart(); err != nil {
 			return err
 		}
 	}
 	// Versiones anteriores apagaban el escritorio de Caja: si quedó apagado, se restaura.
-	if prev, ok := b.conf.get("caja_icons"); ok {
-		b.conf.remove("caja_icons")
+	if prev, ok := b.conf.Get("caja_icons"); ok {
+		b.conf.Remove("caja_icons")
 		return b.set("show-desktop-icons", prev)
 	}
 	return nil

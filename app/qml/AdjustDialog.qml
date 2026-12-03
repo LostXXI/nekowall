@@ -97,31 +97,36 @@ Popup {
     contentItem: ColumnLayout {
         spacing: 12
 
-        Label {
-            Layout.fillWidth: true
+        Texto {
             text: "Ajustar fondo · " + dlg.name
-            font.pixelSize: 18
+            size: 1.35
             font.weight: Font.DemiBold
+            wrapMode: Text.NoWrap
             elide: Text.ElideRight
         }
 
-        RowLayout {
+        GridLayout {                 // con poco ancho, la vista previa va arriba y las opciones debajo
+            id: split
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 16
+            columns: win.narrow ? 1 : 2
+            columnSpacing: 16
+            rowSpacing: 10
 
             // ── Vista previa (fija) ─────────────────────────────────────────────
             Item {
                 id: area
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.fillHeight: !win.narrow
+                Layout.preferredHeight: win.narrow ? dlg.height * 0.32 : -1
 
                 Rectangle {
                     id: frame
                     // Misma forma que la pantalla, lo más grande posible.
-                    width: Math.min(area.width, area.height * dlg.sw / dlg.sh)
+                    width: Math.max(1, Math.min(area.width, (area.height - caption.room) * dlg.sw / dlg.sh))
                     height: width * dlg.sh / dlg.sw
                     anchors.centerIn: parent
+                    anchors.verticalCenterOffset: -caption.room / 2
                     color: "black"
                     clip: true
                     readonly property real k: width / dlg.sw   // píxeles de la vista por píxel de pantalla
@@ -201,20 +206,25 @@ Popup {
                     border.width: 2
                     border.color: dlg.palette.highlight
                 }
-                Label {
+                Texto {
+                    id: caption                    // debajo de la vista previa, sin taparla ni salirse
+                    readonly property real room: text === "" ? 0 : implicitHeight + 8
                     anchors.top: frame.bottom
                     anchors.topMargin: 6
                     anchors.horizontalCenter: frame.horizontalCenter
+                    width: area.width
+                    horizontalAlignment: Text.AlignHCenter
                     text: "Tu pantalla · " + dlg.sw + "×" + dlg.sh + "   (arrastra para mover · rueda para acercar)"
                     opacity: 0.7
-                    font.pixelSize: 12
+                    size: 0.9
                 }
             }
 
             // ── Opciones (panel con su propia barra) ────────────────────────────
             ScrollView {
                 id: rail
-                Layout.preferredWidth: 300
+                Layout.fillWidth: win.narrow
+                Layout.preferredWidth: Math.max(300, win.em * 17)
                 Layout.fillHeight: true
                 clip: true
                 contentWidth: availableWidth
@@ -224,7 +234,7 @@ Popup {
                     width: rail.availableWidth
                     spacing: 10
 
-                    Label { text: "Encajar"; font.weight: Font.DemiBold }
+                    Texto { text: "Encajar"; font.weight: Font.DemiBold }
                     GridLayout {
                         Layout.fillWidth: true
                         columns: 2
@@ -249,8 +259,8 @@ Popup {
                         }
                     }
 
-                    Label { text: "Tamaño"; font.weight: Font.DemiBold; Layout.topMargin: 6 }
-                    CheckBox {
+                    Texto { text: "Tamaño"; font.weight: Font.DemiBold; Layout.topMargin: 6 }
+                    Casilla {
                         text: "Mantener proporción"
                         checked: dlg.keepRatio
                         onToggled: {
@@ -261,7 +271,7 @@ Popup {
                         ToolTip.visible: hovered
                         ToolTip.text: "Desmárcala para cambiar el ancho y el alto por separado (la imagen se estira)"
                     }
-                    Label { text: "Ancho · " + Math.round(dlg.zoomX * 100) + " %"; font.pixelSize: 12; opacity: 0.75 }
+                    Texto { text: "Ancho · " + Math.round(dlg.zoomX * 100) + " %"; size: 0.9; opacity: 0.75 }
                     RowLayout {
                         Layout.fillWidth: true
                         ToolButton { text: "−"; onClicked: dlg.setZoomX(dlg.zoomX / 1.05) }
@@ -274,7 +284,7 @@ Popup {
                         }
                         ToolButton { text: "+"; onClicked: dlg.setZoomX(dlg.zoomX * 1.05) }
                     }
-                    Label { text: "Alto · " + Math.round(dlg.zoomY * 100) + " %"; font.pixelSize: 12; opacity: 0.75 }
+                    Texto { text: "Alto · " + Math.round(dlg.zoomY * 100) + " %"; size: 0.9; opacity: 0.75 }
                     RowLayout {
                         Layout.fillWidth: true
                         ToolButton { text: "−"; onClicked: dlg.setZoomY(dlg.zoomY / 1.05) }
@@ -286,18 +296,18 @@ Popup {
                         }
                         ToolButton { text: "+"; onClicked: dlg.setZoomY(dlg.zoomY * 1.05) }
                     }
-                    Label {
+                    Texto {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        font.pixelSize: 12
+                        size: 0.9
                         opacity: 0.75
                         text: "En pantalla ocupa " + Math.round(dlg.shownW) + "×" + Math.round(dlg.shownH) + " píxeles"
                               + (dlg.stretched ? "\nLa imagen está estirada (ancho y alto distintos)." : "")
                               + (Math.max(dlg.zoomX, dlg.zoomY) > 1.01 ? "\nAgrandada: puede verse menos nítida." : "")
                     }
 
-                    Label { text: "Posición"; font.weight: Font.DemiBold; Layout.topMargin: 6 }
-                    Label { text: "Horizontal"; font.pixelSize: 12; opacity: 0.75 }
+                    Texto { text: "Posición"; font.weight: Font.DemiBold; Layout.topMargin: 6 }
+                    Texto { text: "Horizontal"; size: 0.9; opacity: 0.75 }
                     Slider {
                         Layout.fillWidth: true
                         // Siempre se puede mover: hasta media pantalla más allá de cada borde.
@@ -307,7 +317,7 @@ Popup {
                         value: Math.max(a, Math.min(b, dlg.ox))
                         onMoved: dlg.ox = value
                     }
-                    Label { text: "Vertical"; font.pixelSize: 12; opacity: 0.75 }
+                    Texto { text: "Vertical"; size: 0.9; opacity: 0.75 }
                     Slider {
                         Layout.fillWidth: true
                         readonly property real a: Math.min(0, dlg.sh - dlg.shownH) - dlg.sh / 2
@@ -317,31 +327,31 @@ Popup {
                         onMoved: dlg.oy = value
                     }
 
-                    Label { text: "Relleno"; font.weight: Font.DemiBold; Layout.topMargin: 6 }
-                    Label {
+                    Texto { text: "Relleno"; font.weight: Font.DemiBold; Layout.topMargin: 6 }
+                    Texto {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        font.pixelSize: 12
+                        size: 0.9
                         opacity: 0.75
                         text: "Lo que se ve donde la imagen no llega"
                               + (dlg.covers ? " (ahora la imagen cubre toda la pantalla, así que no se nota)." : ":")
                     }
-                    RadioButton {
+                    Opcion {
                         text: "La misma imagen desenfocada"
                         checked: dlg.fill === "blur"
                         onClicked: dlg.fill = "blur"
                     }
-                    RadioButton {
+                    Opcion {
                         text: "Negro"
                         checked: dlg.fill === "black"
                         onClicked: dlg.fill = "black"
                     }
 
-                    Label {
+                    Texto {
                         Layout.fillWidth: true
                         Layout.topMargin: 10
                         wrapMode: Text.Wrap
-                        font.pixelSize: 12
+                        size: 0.9
                         opacity: 0.7
                         text: "Imagen: " + dlg.iw + "×" + dlg.ih + " · Pantalla: " + dlg.sw + "×" + dlg.sh
                               + "\n\nSe guarda una copia en JPG de máxima calidad junto al original, que no se modifica. "
@@ -351,29 +361,32 @@ Popup {
             }
         }
 
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: 8
-            Label {
-                Layout.fillWidth: true
+            columns: win.narrow ? 1 : 2
+            Texto {
                 text: "Flechas: mover · +/−: zoom · Esc: cancelar"
                 opacity: 0.6
-                font.pixelSize: 12
+                size: 0.9
             }
-            Button { text: "Cancelar"; onClicked: dlg.close() }
-            Button {
-                text: "Guardar"
-                icon.name: "document-save"
-                onClicked: dlg.save(false)
-                ToolTip.visible: hovered
-                ToolTip.text: "Guarda la copia ajustada en la biblioteca (si ya era tu fondo, se actualiza)"
-            }
-            Button {
-                text: "Guardar y aplicar"
-                icon.name: "dialog-ok-apply"
-                highlighted: true
-                enabled: !Bridge.busy
-                onClicked: dlg.save(true)
+            Flow {
+                Layout.fillWidth: win.narrow
+                spacing: 8
+                Button { text: "Cancelar"; onClicked: dlg.close() }
+                Button {
+                    text: "Guardar"
+                    icon.name: "document-save"
+                    onClicked: dlg.save(false)
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Guarda la copia ajustada en la biblioteca (si ya era tu fondo, se actualiza)"
+                }
+                Button {
+                    text: "Guardar y aplicar"
+                    icon.name: "dialog-ok-apply"
+                    highlighted: true
+                    enabled: !Bridge.busy
+                    onClicked: dlg.save(true)
+                }
             }
         }
     }

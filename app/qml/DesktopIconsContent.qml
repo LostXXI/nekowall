@@ -632,7 +632,7 @@ Item {
         anchors.centerIn: Overlay.overlay
         modal: true
         title: "Confirmar"
-        width: 420
+        width: Math.min(420, root.width - 32)
         Label { width: parent.width; text: confirmDialog.text; wrapMode: Text.Wrap }
         footer: DialogButtonBox {
             Button { text: "Sí"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
@@ -648,7 +648,7 @@ Item {
         anchors.centerIn: Overlay.overlay
         modal: true
         title: "Propiedades"
-        width: 500
+        width: Math.min(500, root.width - 32)
         ColumnLayout {
             width: parent.width
             spacing: 10
@@ -675,7 +675,7 @@ Item {
                 Label { text: "Último acceso:"; opacity: 0.7 }
                 Label { text: propsDialog.info.accessed || ""; wrapMode: Text.Wrap; Layout.fillWidth: true }
                 Label { text: "Propietario:"; opacity: 0.7 }
-                Label { text: propsDialog.info.owner || "" }
+                Label { text: propsDialog.info.owner || ""; wrapMode: Text.Wrap; Layout.fillWidth: true }
                 Label { text: "Permisos:"; opacity: 0.7 }
                 Label { text: propsDialog.info.permissions || ""; font.family: "monospace" }
             }
@@ -691,7 +691,7 @@ Item {
         anchors.centerIn: Overlay.overlay
         modal: true
         title: "Crear lanzador"
-        width: 460
+        width: Math.min(460, root.width - 32)
         onOpened: { lName.text = ""; lCmd.text = ""; lIcon.text = ""; lTerm.checked = false; lName.forceActiveFocus() }
         GridLayout {
             width: parent.width
@@ -929,8 +929,8 @@ Item {
         anchors { left: parent.left; bottom: parent.bottom; margins: 18 }
         radius: 8
         color: Qt.rgba(0.04, 0.06, 0.09, 0.85)
-        width: toastText.implicitWidth + 24
+        width: toastText.width + 24
         height: toastText.implicitHeight + 14
-        Text { id: toastText; anchors.centerIn: parent; text: root.toast; color: "white"; font.pixelSize: 13 }
+        Text { id: toastText; anchors.centerIn: parent; width: Math.min(implicitWidth, root.width - 60); wrapMode: Text.Wrap; text: root.toast; color: "white"; font.pixelSize: 13 }
     }
 }

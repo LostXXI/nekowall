@@ -6,8 +6,8 @@ package mate
 import (
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/LostXXI/nekowall/internal/sys"
@@ -25,7 +25,7 @@ const (
 )
 
 // DesktopIconsEnabled dice si están activados los iconos de NekoWall.
-func DesktopIconsEnabled() bool { v, _ := defaultConf().get(iconsOn); return v == "true" }
+func DesktopIconsEnabled() bool { v, _ := defaultConf().Get(iconsOn); return v == "true" }
 
 // ourDesktops son los procesos que dibujan los iconos de NekoWall.
 func ourDesktops() []int {
@@ -41,12 +41,11 @@ func ourDesktops() []int {
 // restartVideo: el vídeo de fondo cambia de tipo de ventana con los iconos (ver player.start), así que se reinicia
 // su vigilante.
 func restartVideo() {
-	if !Running() {
-		return
-	}
-	Stop()
-	if exe, err := os.Executable(); err == nil {
-		spawnWatcher(exe)
+	if h := host(); h.Running() {
+		h.Stop()
+		if exe, err := os.Executable(); err == nil {
+			h.Start(exe)
+		}
 	}
 }
 
@@ -58,11 +57,11 @@ func SetDesktopIcons(on bool, gui string) (string, error) {
 			sys.Term(p)
 		}
 		os.Remove(file)
-		prev, ok := c.get(iconsPrev)
+		prev, ok := c.Get(iconsPrev)
 		if !ok {
 			prev = "true"
 		}
-		if err := c.remove(iconsOn, iconsPrev); err != nil {
+		if err := c.Remove(iconsOn, iconsPrev); err != nil {
 			return "", err
 		}
 		gsettings("set", schema, "show-desktop-icons", prev)
@@ -75,15 +74,15 @@ func SetDesktopIcons(on bool, gui string) (string, error) {
 	if caja == "true" && sys.ProcessNamed("caja") {
 		sys.RunBounded(exec.Command(gui, "--desktop", "--capture-caja"), 20*time.Second)
 	}
-	if _, ok := c.get(iconsPrev); !ok {
+	if _, ok := c.Get(iconsPrev); !ok {
 		if caja == "" {
 			caja = "true"
 		}
-		if err := c.set(iconsPrev, caja); err != nil {
+		if err := c.Set(iconsPrev, caja); err != nil {
 			return "", err
 		}
 	}
-	if err := c.set(iconsOn, "true"); err != nil {
+	if err := c.Set(iconsOn, "true"); err != nil {
 		return "", err
 	}
 	gsettings("set", schema, "show-desktop-icons", "false")
@@ -99,7 +98,4 @@ func SetDesktopIcons(on bool, gui string) (string, error) {
 	return "Iconos del escritorio de NekoWall activados (encima del fondo animado)", nil
 }
 
-func gsettings(args ...string) string { return trim(sys.Output("gsettings", args...)) }
-
-// runtimeFile es un archivo de la carpeta de sockets de NekoWall.
-func runtimeFile(name string) string { return filepath.Join(sys.RuntimeDir(), name) }
+func gsettings(args ...string) string { return strings.TrimSpace(sys.Output("gsettings", args...)) }

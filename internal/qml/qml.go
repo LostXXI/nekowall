@@ -501,8 +501,8 @@ func Open(file string) *Window {
 	return w
 }
 
-// OpenDesktop abre una ventana de iconos del escritorio con ese modelo («dm»), en esa pantalla. Con screen "" (X11) ocupa
-// todas y es de tipo «escritorio».
+// OpenDesktop abre una ventana de iconos del escritorio con ese modelo («dm»), en esa pantalla (en X11, sin los paneles). Con
+// screen "" (X11) ocupa todas.
 func OpenDesktop(file string, dm *Object, screen string) *Window {
 	w := &Window{}
 	with(func(c ...*C.char) { w.ptr = C.nk_desktop_window(c[0], dm.ptr, c[1]) }, filepath.Join(Dir, file), screen)
@@ -515,8 +515,14 @@ func OpenDesktop(file string, dm *Object, screen string) *Window {
 // ID es el número de la ventana en X11.
 func (w *Window) ID() uint32 { return uint32(C.nk_window_id(w.ptr)) }
 
-// Cover hace que ocupe todas las pantallas (X11).
-func (w *Window) Cover() { C.nk_window_cover(w.ptr) }
+// Cover la ajusta otra vez a su pantalla sin los paneles, o a todas las pantallas (X11).
+func (w *Window) Cover(all bool) {
+	n := C.int(0)
+	if all {
+		n = 1
+	}
+	C.nk_window_cover(w.ptr, n)
+}
 
 func (w *Window) Close() { C.nk_window_close(w.ptr) }
 

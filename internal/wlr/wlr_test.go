@@ -4,6 +4,7 @@
 package wlr
 
 import (
+	"github.com/LostXXI/nekowall/internal/rcfile"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -34,15 +35,15 @@ func TestParsesWlrRandr(t *testing.T) {
 }
 
 func TestEditsWayfireIni(t *testing.T) {
-	s := iniSet("[core]\nplugins = autostart command\n\n[autostart]\nbg = swaybg -i x\n", "autostart", "nekowall", "/b/nekowall _wlr-restore")
+	s := rcfile.IniSet("[core]\nplugins = autostart command\n\n[autostart]\nbg = swaybg -i x\n", "autostart", "nekowall", "/b/nekowall _wlr-restore")
 	if !strings.Contains(s, "[autostart]\nbg = swaybg -i x\nnekowall = /b/nekowall _wlr-restore\n") {
 		t.Fatal(s)
 	}
-	s = iniSet(s, "autostart", "nekowall", "/c/nekowall _wlr-restore")
+	s = rcfile.IniSet(s, "autostart", "nekowall", "/c/nekowall _wlr-restore")
 	if strings.Count(s, "nekowall =") != 1 || !strings.Contains(s, "/c/nekowall") {
 		t.Fatal(s)
 	}
-	s = iniSet(s, "command", "binding_nekowall", "<super> <alt> KEY_W")
+	s = rcfile.IniSet(s, "command", "binding_nekowall", "<super> <alt> KEY_W")
 	if !strings.HasSuffix(s, "\n\n[command]\nbinding_nekowall = <super> <alt> KEY_W\n") {
 		t.Fatal(s)
 	}
@@ -54,8 +55,8 @@ func TestSwapsPcmanfmDesktopInWayfireIni(t *testing.T) {
 	if !strings.Contains(on, "# nekowall (desactivado") || !strings.Contains(on, "\npanel = waybar") {
 		t.Fatal(on)
 	}
-	on = iniSet(on, "autostart", "nekowall_desktop", "/b/nekowall-gui --desktop")
-	if off := iniRemove(toggleWayfire(on, false), "autostart", "nekowall_desktop"); off != text {
+	on = rcfile.IniSet(on, "autostart", "nekowall_desktop", "/b/nekowall-gui --desktop")
+	if off := rcfile.IniRemove(toggleWayfire(on, false), "autostart", "nekowall_desktop"); off != text {
 		t.Fatal(off)
 	}
 }

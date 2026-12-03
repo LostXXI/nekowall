@@ -83,12 +83,14 @@ Item {
         anchors.fill: parent
         spacing: 12
 
-        RowLayout {
+        Flow {
+            id: tools
             Layout.fillWidth: true
             spacing: 10
-            TextField {
+            readonly property real others: (screenBox.visible ? screenBox.width + spacing : 0) + selectButton.width + sortBox.width + spacing * 2
+            TextField {                  // el sitio que queda; si es poco, una línea para él solo
                 id: search
-                Layout.fillWidth: true
+                width: tools.width - tools.others < win.em * 13 ? tools.width : tools.width - tools.others
                 placeholderText: "Buscar fondos por nombre…  (Ctrl+F)"
                 onTextChanged: page.beginRestore()
                 Accessible.name: "Buscar fondos"
@@ -107,12 +109,13 @@ Item {
                 model: options.map(o => o.text)
                 currentIndex: Math.max(0, options.findIndex(o => o.value === Bridge.target))
                 onActivated: (i) => Bridge.target = options[i].value
-                Layout.preferredWidth: Math.max(implicitWidth, 260)
+                width: Math.min(tools.width, win.narrow ? win.em * 11 : Math.max(implicitWidth, 260))
                 ToolTip.visible: hovered
                 ToolTip.text: "Pantalla donde se aplica el fondo"
                 Accessible.name: "Aplicar en"
             }
             Button {
+                id: selectButton
                 text: "Seleccionar"
                 icon.name: "checkbox"
                 checkable: true
@@ -139,26 +142,28 @@ Item {
             color: Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.16)
             border.width: 1
             border.color: palette.highlight
-            RowLayout {
+            GridLayout {
                 id: selBar
-                anchors.fill: parent
-                anchors.margins: 8
-                spacing: 8
-                Label {
-                    Layout.fillWidth: true
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
+                columns: win.narrow ? 1 : 2
+                Texto {
                     text: page.pickedCount === 0 ? "Haz clic en los fondos que quieras elegir"
                         : page.pickedCount === 1 ? "1 fondo seleccionado" : page.pickedCount + " fondos seleccionados"
                     font.weight: Font.DemiBold
                 }
-                Button { text: "Seleccionar todo"; onClicked: page.pickAll(); ToolTip.visible: hovered; ToolTip.text: "Todos los que se ven ahora (Ctrl+A)" }
-                Button { text: "Ninguno"; enabled: page.pickedCount > 0; onClicked: page.pickNone() }
-                Button {
-                    text: "Eliminar…"
-                    icon.name: "edit-delete"
-                    enabled: page.pickedCount > 0
-                    onClicked: deleteDialog.open()
+                Flow {
+                    Layout.fillWidth: win.narrow
+                    spacing: 8
+                    Button { text: "Seleccionar todo"; onClicked: page.pickAll(); ToolTip.visible: hovered; ToolTip.text: "Todos los que se ven ahora (Ctrl+A)" }
+                    Button { text: "Ninguno"; enabled: page.pickedCount > 0; onClicked: page.pickNone() }
+                    Button {
+                        text: "Eliminar…"
+                        icon.name: "edit-delete"
+                        enabled: page.pickedCount > 0
+                        onClicked: deleteDialog.open()
+                    }
+                    Button { text: "Cancelar"; onClicked: page.stopSelecting() }
                 }
-                Button { text: "Cancelar"; onClicked: page.stopSelecting() }
             }
         }
 
@@ -184,10 +189,10 @@ Item {
             focus: true
             keyNavigationEnabled: true
             boundsBehavior: Flickable.StopAtBounds
-            readonly property int columns: Math.max(1, Math.floor(width / 260))
+            readonly property int columns: Math.max(1, Math.floor(width / Math.max(260, win.em * 14)))
             cellWidth: Math.floor(width / columns)
             // miniatura 16:9 + nombre + tipo + botones + márgenes (sin hueco vacío debajo)
-            cellHeight: Math.round((cellWidth - 28) * 9 / 16) + 124
+            cellHeight: Math.round((cellWidth - 28) * 9 / 16) + Math.max(124, win.em * 2.5 + 79)
             model: page.shown
             cacheBuffer: cellHeight * 2
             ScrollBar.vertical: ScrollBar { }
@@ -235,20 +240,18 @@ Item {
                 spacing: 10
                 visible: page.shown.length === 0
                 width: Math.min(parent.width - 40, 480)
-                Label {
+                Texto {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    font.pixelSize: 16
+                    size: 1.2
                     text: !Bridge.loaded ? "Cargando biblioteca…"
                         : page.all.length === 0 ? "Tu biblioteca está vacía"
                         : search.text !== "" ? "Ningún fondo coincide con «" + search.text + "»"
                         : "No hay fondos en este filtro"
                 }
-                Label {
+                Texto {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
                     opacity: 0.7
                     visible: Bridge.loaded && page.all.length === 0
                     text: (Bridge.defaultFolder !== ""
@@ -269,29 +272,20 @@ Item {
     }
 
     // Confirmación de «Eliminar…» (modo «Seleccionar»)
-    Dialog {
+    Dialogo {
         id: deleteDialog
-        anchors.centerIn: parent
-        modal: true
-        width: Math.min(520, page.width - 40)
         title: page.pickedCount === 1 ? "¿Eliminar 1 fondo?" : "¿Eliminar " + page.pickedCount + " fondos?"
         onAboutToShow: trashBox.checked = true
-        ColumnLayout {
-            width: deleteDialog.availableWidth
-            spacing: 10
-            CheckBox {
+            Casilla {
                 id: trashBox
                 text: "Mover también los archivos a la papelera"
             }
-            Label {
-                Layout.preferredWidth: deleteDialog.availableWidth
-                wrapMode: Text.Wrap
+            Texto {
                 opacity: 0.8
                 text: trashBox.checked
                       ? "Los archivos irán a la papelera: si te arrepientes, los recuperas desde ahí y vuelven a aparecer en NekoWall. Los fondos del sistema (los de neko-void) no se pueden borrar: solo se quitan de la biblioteca."
                       : "Solo se quitan de NekoWall. Los archivos se quedan en su carpeta y no vuelven a aparecer en la biblioteca."
             }
-        }
         footer: DialogButtonBox {
             Button { text: "Cancelar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
             Button {

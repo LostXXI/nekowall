@@ -13,7 +13,7 @@
 //     se congela; con el SVG en mosaico no.)
 //   - Pausa: el vigilante `nekowall _wlr-video` mira las ventanas con lswt (protocolo foreign-toplevel).
 //   - Estado: ~/.config/nekowall/wlr.conf. Al iniciar sesión, `nekowall _wlr-restore` vuelve a poner los fondos
-//     (autostart XDG y, en Wayfire, también su `[autostart]`; ahí además el atajo Meta+Alt+W).
+//     (autostart XDG, y en Wayfire, sway y labwc sus propios archivos, con el atajo Meta+Alt+W).
 package wlr
 
 import (
@@ -29,6 +29,7 @@ import (
 	"github.com/LostXXI/nekowall/internal/jsonv"
 	"github.com/LostXXI/nekowall/internal/paper"
 	"github.com/LostXXI/nekowall/internal/pause"
+	"github.com/LostXXI/nekowall/internal/rcfile"
 	"github.com/LostXXI/nekowall/internal/sys"
 )
 
@@ -67,7 +68,7 @@ func (Backend) Name() string { return "wlroots" }
 
 func (Backend) Capabilities() backend.Capabilities {
 	// Con pcmanfm-qt hay un solo fondo para todas las pantallas.
-	return backend.Capabilities{Static: true, Video: VideoAvailable(), PerMonitor: !pcmanfmDesktop(), PauseVideo: sys.Has("lswt")}
+	return backend.Capabilities{Static: true, Video: VideoAvailable(), PerMonitor: !PcmanfmDesktop(), PauseVideo: sys.Has("lswt")}
 }
 
 // VideoAvailable dice si está mpvpaper.
@@ -105,9 +106,9 @@ func (Backend) Monitors() []backend.Monitor {
 
 // setImage pone una imagen en targets; all = esas son todas las pantallas.
 func setImage(path string, targets []string, all bool, st sys.State) error {
-	if pcmanfmDesktop() {
+	if PcmanfmDesktop() {
 		// pcmanfm-qt tiene un solo fondo para todas las pantallas (por línea de órdenes).
-		return pcmanfmSetWallpaper(path, "zoom")
+		return PcmanfmSetWallpaper(path, "zoom")
 	}
 	if sys.Has("awww") {
 		if all {
@@ -134,12 +135,12 @@ func startVideo(monitor, video string, st sys.State) error {
 		return backend.ErrUnavailable("falta mpvpaper para los fondos de vídeo (en Arch/Artix está en AUR: yay -S mpvpaper)")
 	}
 	// Con pcmanfm-qt (iconos): su fondo se vuelve transparente y el vídeo va debajo, así se ven sus iconos.
-	if pcmanfmDesktop() {
+	if PcmanfmDesktop() {
 		svg, err := transparentSVG()
 		if err != nil {
 			return err
 		}
-		if err := pcmanfmSetWallpaper(svg, "tile"); err != nil {
+		if err := PcmanfmSetWallpaper(svg, "tile"); err != nil {
 			return err
 		}
 	}
@@ -149,7 +150,7 @@ func startVideo(monitor, video string, st sys.State) error {
 // stillUnder pone un fotograma del vídeo como imagen debajo de él. Con pcmanfm-qt no: iría en SU fondo y taparía
 // el vídeo.
 func stillUnder(video string, targets []string, all bool, st sys.State) {
-	if pcmanfmDesktop() {
+	if PcmanfmDesktop() {
 		return
 	}
 	if f := pause.StillFrame(video); f != "" {
@@ -197,7 +198,7 @@ func (b Backend) Apply(w *backend.Wallpaper, monitor string) error {
 	if len(mons) == 0 {
 		return backend.ErrUnavailable("no puedo leer las pantallas (instala wlr-randr)")
 	}
-	if pcmanfmDesktop() {
+	if PcmanfmDesktop() {
 		monitor = ""
 	}
 	targets, err := backend.Targets(monitor, mons)
@@ -257,17 +258,55 @@ func writeAutostart(cli, gui string) error {
 	if err := sys.WriteIfChanged(filepath.Join(auto, "nekowall-fondo.desktop"), desktop); err != nil {
 		return err
 	}
+	if m := current(); m != nil {
+		hud := ""
+		if gui != "" {
+			hud = rcfile.Quote(gui) + " --hud"
+		}
+		return m.Ensure(rcfile.Quote(cli)+" _wlr-restore", hud)
+	}
 	// Wayfire no lee el autostart XDG: su propio wayfire.ini.
 	ini := wayfireIni()
 	if compositor() != "wayfire" && !sys.IsFile(ini) {
 		return nil
 	}
-	text := iniSet(sys.ReadText(ini), "autostart", "nekowall", cli+" _wlr-restore")
+	text := rcfile.IniSet(sys.ReadText(ini), "autostart", "nekowall", cli+" _wlr-restore")
 	if gui != "" {
-		text = iniSet(text, "command", "binding_nekowall", "<super> <alt> KEY_W")
-		text = iniSet(text, "command", "command_nekowall", gui+" --hud")
+		text = rcfile.IniSet(text, "command", "binding_nekowall", "<super> <alt> KEY_W")
+		text = rcfile.IniSet(text, "command", "command_nekowall", gui+" --hud")
 	}
 	return sys.WriteIfChanged(ini, text)
+}
+
+// managers son los compositores que no leen el autostart XDG y tienen un archivo propio.
+var managers = []rcfile.Manager{
+	{Process: "sway", Reload: []string{"swaymsg", "reload"}, Edits: func(restore, hud string) []rcfile.Edit {
+		return []rcfile.Edit{{File: filepath.Join(sys.ConfigHome(), "sway/config"), System: "/etc/sway/config", Open: "#",
+			Body: rcfile.Keys("exec "+restore, hud, func(hud string) string { return "bindsym Mod4+Mod1+w exec " + hud })}}
+	}},
+	{Process: "labwc", Reload: []string{"pkill", "-HUP", "-x", "labwc"}, Edits: func(restore, hud string) []rcfile.Edit {
+		dir := filepath.Join(sys.ConfigHome(), "labwc")
+		out := []rcfile.Edit{{File: filepath.Join(dir, "autostart"), Open: "#", Body: restore + " &"}}
+		if hud != "" {
+			out = append(out, rcfile.Edit{File: filepath.Join(dir, "rc.xml"), Before: "</keyboard>", Open: "<!--", Close: "-->",
+				Start: "<?xml version=\"1.0\"?>\n<labwc_config>\n  <keyboard>\n    <default />\n  </keyboard>\n</labwc_config>\n", // <default />: sus atajos de siempre
+				Body:  `    <keybind key="W-A-w"><action name="Execute" command="` + rcfile.XML(hud) + `" /></keybind>`})
+		}
+		return out
+	}},
+}
+
+// Unregister quita el arranque y el atajo de esos compositores (los demás archivos los limpia install.sh).
+func Unregister() error { return rcfile.Remove(managers) }
+
+// current es el compositor en uso, si está en esa lista.
+func current() *rcfile.Manager {
+	for i := range managers {
+		if managers[i].Process == compositor() {
+			return &managers[i]
+		}
+	}
+	return nil
 }
 
 func wayfireIni() string { return filepath.Join(sys.ConfigHome(), "wayfire.ini") }
@@ -281,6 +320,10 @@ func RegisterShortcut(cli, gui string) (string, error) {
 	}
 	if err := writeAutostart(cli, gui); err != nil {
 		return "", err
+	}
+	if m := current(); m != nil {
+		files, err := m.Register(rcfile.Quote(cli)+" _wlr-restore", rcfile.Quote(gui)+" --hud")
+		return "Atajo Meta+Alt+W registrado en " + files, err
 	}
 	if c := compositor(); c != "wayfire" && c != "" {
 		return fmt.Sprintf("En %s añade el atajo a mano: Meta+Alt+W → \"%s\" --hud (ver docs/DETALLES.md)", c, gui), nil

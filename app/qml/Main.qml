@@ -10,8 +10,12 @@ ApplicationWindow {
     id: win
     width: 1280
     height: 820
-    minimumWidth: 720
-    minimumHeight: 480
+    minimumWidth: Math.max(420, em * 22)
+    minimumHeight: Math.max(360, em * 20)
+    // Todo se mide en líneas de texto: con la letra del sistema más grande, la ventana se considera estrecha antes.
+    FontMetrics { id: metrics; font: Qt.application.font }
+    readonly property real em: Math.max(12, metrics.height)
+    readonly property bool narrow: width < em * 50
     visible: true
     title: "NekoWall"
     // Modo oscuro fuera de KDE cuando el sistema no da una paleta oscura (p. ej. niri): ver main.cpp.
@@ -120,7 +124,7 @@ ApplicationWindow {
     }
 
     // Vídeos más grandes que la pantalla (al importar) o vídeo a optimizar (menú contextual).
-    Dialog {
+    Dialogo {
         id: videoDialog
         property var videos: []
         property var paths: null           // null = vídeos que ya están en la biblioteca
@@ -134,33 +138,24 @@ ApplicationWindow {
             remember.checked = false
             open()
         }
-        anchors.centerIn: parent
-        modal: true
-        width: Math.min(560, win.width - 40)
+        wanted: 560
         title: anyLarge
-               ? (videos.length === 1 ? "Este vídeo es más grande que tu pantalla"
-                                      : videos.length + " vídeos son más grandes que tu pantalla")
-               : "Este vídeo tiene más fotogramas de los necesarios"
+               ? (videos.length === 1 ? "Vídeo más grande que tu pantalla"
+                                      : videos.length + " vídeos más grandes que tu pantalla")
+               : "Vídeo con demasiados fotogramas"
 
-        ColumnLayout {
-            width: videoDialog.availableWidth
-            spacing: 10
-            Label {
-                Layout.preferredWidth: videoDialog.availableWidth
-                wrapMode: Text.Wrap
+            Texto {
                 text: "Tu pantalla es de " + Bridge.screenWidth + "×" + Bridge.screenHeight + ". "
                       + (videoDialog.anyLarge
                          ? "No verás la diferencia, pero un vídeo más grande gasta más batería y más memoria."
                          : "A 30 fps el fondo se ve casi igual y Plasma trabaja la mitad.")
             }
-            Column {
-                Layout.preferredWidth: videoDialog.availableWidth
+            ColumnLayout {
+                Layout.fillWidth: true
                 spacing: 2
                 Repeater {
                     model: videoDialog.videos.slice(0, 5)
-                    Label {
-                        width: videoDialog.availableWidth
-                        elide: Text.ElideMiddle
+                    Texto {
                         text: "• " + modelData.name + "  —  " + modelData.width + "×" + modelData.height
                               + " · " + Math.round(modelData.fps) + " fps"
                     }
@@ -172,36 +167,33 @@ ApplicationWindow {
                 }
             }
             ButtonGroup { id: choiceGroup }
-            RadioButton {
+            Opcion {
                 id: opt30
                 ButtonGroup.group: choiceGroup
                 text: "Convertir a " + videoDialog.targetH + "p · 30 fps (recomendado)"
             }
-            RadioButton {
+            Opcion {
                 id: opt60
                 ButtonGroup.group: choiceGroup
                 visible: videoDialog.any60 && videoDialog.anyLarge
                 text: "Convertir a " + videoDialog.targetH + "p · 60 fps (más fluido, más consumo)"
             }
-            RadioButton {
+            Opcion {
                 id: optKeep
                 ButtonGroup.group: choiceGroup
                 text: videoDialog.importing ? "Importar tal cual" : "Dejarlo como está"
             }
-            Label {
-                Layout.preferredWidth: videoDialog.availableWidth
-                wrapMode: Text.Wrap
+            Texto {
                 opacity: 0.75
                 visible: !optKeep.checked
                 text: "Se crea una copia junto al original, p. ej. «nombre (" + videoDialog.targetH
                       + "p30).mp4», y la biblioteca usa la copia. El original no se modifica ni se borra."
             }
-            CheckBox {
+            Casilla {
                 id: remember
                 visible: videoDialog.importing
                 text: "Recordar mi elección (se puede cambiar en Ajustes)"
             }
-        }
         footer: DialogButtonBox {
             Button { text: "Cancelar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
             Button {
@@ -217,16 +209,12 @@ ApplicationWindow {
         }
     }
 
-    Dialog {
+    Dialogo {
         id: removeDialog
         property var target: null
-        anchors.centerIn: parent
-        modal: true
+        wanted: 460
         title: "¿Quitar de la biblioteca?"
-        standardButtons: Dialog.Cancel
-        Label {
-            width: 420
-            wrapMode: Text.Wrap
+        Texto {
             text: removeDialog.target
                   ? "«" + removeDialog.target.name + "» dejará de aparecer en NekoWall.\n\nEl archivo no se borra: sigue en su carpeta y puedes deshacerlo con Ctrl+Z."
                   : ""
@@ -253,7 +241,7 @@ ApplicationWindow {
             color: Qt.rgba(win.palette.highlight.r, win.palette.highlight.g, win.palette.highlight.b, 0.15)
             border.width: 2
             border.color: win.palette.highlight
-            Label { anchors.centerIn: parent; text: "Suelta para añadir a la biblioteca"; font.pixelSize: 20 }
+            Texto { anchors.centerIn: parent; width: parent.width - 32; horizontalAlignment: Text.AlignHCenter; text: "Suelta para añadir a la biblioteca"; size: 1.5 }
         }
     }
 
@@ -263,8 +251,9 @@ ApplicationWindow {
             anchors.leftMargin: 16
             anchors.rightMargin: 12
             spacing: 8
-            Label { text: "NekoWall"; font.pixelSize: 22; font.weight: Font.DemiBold }
+            Texto { text: "NekoWall"; size: 1.65; font.weight: Font.DemiBold; wrapMode: Text.NoWrap; Layout.fillWidth: false; visible: win.width > win.em * 25 || win.pageIndex !== 0 }
             Label {
+                visible: !win.narrow
                 text: Bridge.loaded ? "(" + Bridge.wallpapers.length + " fondos)" : ""
                 opacity: 0.7
                 Layout.alignment: Qt.AlignBaseline
@@ -294,7 +283,7 @@ ApplicationWindow {
             Button {
                 // Descargar un fondo desde un enlace (YouTube, Reddit, un vídeo directo…): botón azul.
                 id: linkButton
-                text: "Descargar con enlace"
+                text: win.narrow ? "Enlace" : "Descargar con enlace"
                 visible: win.pageIndex === 0         // solo en la Biblioteca, junto a «Añadir»
                 onClicked: linkDialog.openWith("")
                 ToolTip.visible: hovered
@@ -317,7 +306,7 @@ ApplicationWindow {
                 rightPadding: 14
             }
             Button {
-                text: "Selector rápido"
+                text: win.narrow ? "Selector" : "Selector rápido"
                 icon.name: "view-preview"
                 visible: win.pageIndex === 0         // solo en la Biblioteca
                 highlighted: true                    // la acción principal
@@ -328,26 +317,42 @@ ApplicationWindow {
         }
     }
 
-    RowLayout {
+    readonly property var pages: [
+        { text: "Biblioteca", icon: "folder-pictures" },
+        { text: "Workshop", icon: "download" },
+        { text: "Ajustes", icon: "configure" },
+        { text: "Acerca de", icon: "help-about" }
+    ]
+
+    GridLayout {
         anchors.fill: parent
-        spacing: 0
+        columns: win.narrow ? 1 : 2
+        columnSpacing: 0
+        rowSpacing: 0
+
+        // Con poco sitio, las páginas van en pestañas arriba en vez de en la barra lateral.
+        TabBar {
+            visible: win.narrow
+            Layout.fillWidth: true
+            currentIndex: win.pageIndex
+            Repeater {
+                model: win.pages
+                TabButton { text: modelData.text; onClicked: win.pageIndex = index }
+            }
+        }
 
         // Barra lateral
         Pane {
+            visible: !win.narrow
             Layout.fillHeight: true
-            Layout.preferredWidth: 220
+            Layout.preferredWidth: win.em * 12
             padding: 8
             background: Rectangle { color: Qt.darker(win.palette.window, 1.12) }
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 2
                 Repeater {
-                    model: [
-                        { text: "Biblioteca", icon: "folder-pictures" },
-                        { text: "Workshop", icon: "download" },
-                        { text: "Ajustes", icon: "configure" },
-                        { text: "Acerca de", icon: "help-about" }
-                    ]
+                    model: win.pages
                     ItemDelegate {
                         Layout.fillWidth: true
                         text: modelData.text
@@ -363,7 +368,7 @@ ApplicationWindow {
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: 16
+            Layout.margins: win.narrow ? 10 : 16
             currentIndex: win.pageIndex
 
             LibraryPage {
@@ -375,21 +380,24 @@ ApplicationWindow {
                 onNotify: (text, isError) => win.notify(text, isError)
             }
             SettingsPage { }
-            ColumnLayout {                           // Acerca de
-                spacing: 8
-                Label { text: "NekoWall"; font.pixelSize: 26; font.weight: Font.DemiBold }
-                Label { text: "Gestor de fondos de pantalla estáticos y animados para Void Linux y KDE Plasma (Wayland)."; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                Label { text: "Versión 0.1 (prototipo)"; opacity: 0.7 }
-                Label { text: "© 2026 Lost (LostXXI) · github.com/LostXXI/nekowall"; font.weight: Font.DemiBold }
-                Label {
-                    text: "Licencia PolyForm Noncommercial 1.0.0: puedes usarlo, estudiarlo y modificarlo libremente para "
-                          + "uso personal y sin ánimo de lucro. Venderlo o usarlo para ganar dinero requiere permiso del autor."
-                    wrapMode: Text.Wrap
-                    Layout.fillWidth: true
-                    opacity: 0.8
+            ScrollView {                             // Acerca de
+                id: about
+                clip: true
+                contentWidth: availableWidth
+                ColumnLayout {
+                    width: about.availableWidth
+                    spacing: 8
+                    Texto { text: "NekoWall"; size: 1.95; font.weight: Font.DemiBold }
+                    Texto { text: "Gestor de fondos de pantalla estáticos y animados para Linux." }
+                    Texto { text: "Versión 0.1 (prototipo)"; opacity: 0.7 }
+                    Texto { text: "© 2026 Lost (LostXXI) · github.com/LostXXI/nekowall"; font.weight: Font.DemiBold }
+                    Texto {
+                        text: "Licencia PolyForm Noncommercial 1.0.0: puedes usarlo, estudiarlo y modificarlo libremente para "
+                              + "uso personal y sin ánimo de lucro. Venderlo o usarlo para ganar dinero requiere permiso del autor."
+                        opacity: 0.8
+                    }
+                    Texto { text: "Inspirado visualmente en Aura (github.com/antwny/aura); no reutiliza su código."; opacity: 0.7 }
                 }
-                Label { text: "Inspirado visualmente en Aura (github.com/antwny/aura); no reutiliza su código."; opacity: 0.7; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                Item { Layout.fillHeight: true }
             }
         }
     }
@@ -402,27 +410,34 @@ ApplicationWindow {
             anchors.rightMargin: 16
             spacing: 12
             ColumnLayout {
+                // Con poco sitio, los mensajes ocupan el lugar del fondo actual.
+                visible: !win.narrow || (win.statusText === "" && !Bridge.taskActive)
+                Layout.fillWidth: true
+                Layout.horizontalStretchFactor: 2
                 spacing: 0
-                Label {
+                Texto {
                     text: (Bridge.currentId ? "Fondo actual: " + (win.nameOf(Bridge.currentId) || "fuera de la biblioteca")
                                             : "Fondo actual: desconocido")
                           + (Bridge.screenPicker ? "  (" + Bridge.targetLabel + ")" : "")
+                    wrapMode: Text.NoWrap
                     elide: Text.ElideRight
-                    Layout.maximumWidth: win.width * 0.4
+                    ToolTip.visible: currentHover.hovered && truncated
+                    ToolTip.text: text
+                    HoverHandler { id: currentHover }
                 }
-                Label {
-                    text: (Bridge.backend === "plasma" ? "KDE Plasma" : Bridge.backend)
+                Texto {
+                    text: Bridge.desktopName
                           + (Bridge.backend ? (Bridge.videoSupported ? " · imágenes y vídeo" : " · solo imágenes") : "")
                     opacity: 0.7
-                    font.pixelSize: 12
+                    size: 0.9
                 }
             }
-            Item { Layout.fillWidth: true }
             ColumnLayout {
                 visible: Bridge.taskActive
+                Layout.fillWidth: win.narrow
                 spacing: 2
-                Label { text: Bridge.taskText + "  " + Bridge.taskProgress + " %"; font.pixelSize: 12; elide: Text.ElideMiddle; Layout.maximumWidth: 360 }
-                ProgressBar { from: 0; to: 100; value: Bridge.taskProgress; Layout.preferredWidth: 260 }
+                Texto { text: Bridge.taskText + "  " + Bridge.taskProgress + " %"; size: 0.9; wrapMode: Text.NoWrap; elide: Text.ElideMiddle; Layout.maximumWidth: win.narrow ? Infinity : win.em * 20 }
+                ProgressBar { from: 0; to: 100; value: Bridge.taskProgress; Layout.fillWidth: true; Layout.preferredWidth: win.em * 14 }
             }
             BusyIndicator {
                 running: Bridge.busy
@@ -430,11 +445,17 @@ ApplicationWindow {
                 Layout.preferredHeight: 24
                 Layout.preferredWidth: 24
             }
-            Label {
+            Texto {                                  // los mensajes largos (errores) ocupan hasta tres líneas
+                visible: text !== ""
                 text: win.statusText
+                Layout.horizontalStretchFactor: 3
                 color: win.statusIsError ? "#e0575e" : win.palette.windowText
+                horizontalAlignment: win.narrow ? Text.AlignLeft : Text.AlignRight
+                maximumLineCount: 3
                 elide: Text.ElideRight
-                Layout.maximumWidth: win.width * 0.45
+                ToolTip.visible: statusHover.hovered && truncated
+                ToolTip.text: text
+                HoverHandler { id: statusHover }
             }
             Button {
                 text: "Deshacer"

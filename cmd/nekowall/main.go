@@ -10,12 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/nekowall/internal/colors"
 	"github.com/LostXXI/nekowall/internal/core"
 	"github.com/LostXXI/nekowall/internal/gpu"
 	"github.com/LostXXI/nekowall/internal/jsonv"
@@ -26,6 +28,7 @@ import (
 	"github.com/LostXXI/nekowall/internal/plasma"
 	"github.com/LostXXI/nekowall/internal/sys"
 	"github.com/LostXXI/nekowall/internal/wlr"
+	"github.com/LostXXI/nekowall/internal/x11"
 )
 
 //go:embed ayuda.txt
@@ -45,7 +48,7 @@ type options []string
 
 // withValue son las opciones a las que sigue un valor.
 var withValue = []string{"--height", "--width", "--fps", "--scale", "--scale-x", "--scale-y", "--x", "--y", "--fill", "--monitor",
-	"--format", "--convert", "--title", "--out", "--gui", "--pause-mode", "--battery", "--battery-level"}
+	"--format", "--convert", "--title", "--out", "--gui", "--pause-mode", "--battery", "--battery-level", "--folders", "--tone"}
 
 func (o options) has(name string) bool { return slices.Contains(o, name) }
 
@@ -195,9 +198,11 @@ func linkOfficial(lib *library.Library, marker, dir string) {
 
 // ── Escritorio ──────────────────────────────────────────────────────────────
 
-// detectBackend elige el escritorio según el entorno; NEKOWALL_BACKEND=mate|plasma|niri|wlroots lo fuerza.
+// detectBackend elige el escritorio según el entorno; NEKOWALL_BACKEND=mate|plasma|niri|wlroots|xfce|lxqt|x11 lo fuerza.
 func detectBackend() backend.Backend {
-	switch os.Getenv("NEKOWALL_BACKEND") {
+	switch name := os.Getenv("NEKOWALL_BACKEND"); name {
+	case "xfce", "lxqt", "x11":
+		return x11.New(name)
 	case "mate":
 		return mate.New()
 	case "plasma":
@@ -214,6 +219,8 @@ func detectBackend() backend.Backend {
 		return wlr.Backend{}
 	case mate.IsCurrentDesktop():
 		return mate.New()
+	case x11.IsCurrentDesktop():
+		return x11.New("")
 	}
 	return plasma.New()
 }
@@ -248,6 +255,10 @@ func run(args []string) error {
 	case wlr.Watcher:
 		wlr.RunWatcher()
 		return nil
+	case x11.Watcher:
+		return x11.RunWatcher()
+	case "_x11-restore":
+		return x11.Restore()
 	case "_niri-restore":
 		n, err := niri.Backend{}.Restore()
 		return say(fmt.Sprint("Vídeos de fondo restaurados: ", n), err)
@@ -258,6 +269,13 @@ func run(args []string) error {
 	// Integración con cada escritorio.
 	case "wlr-desktop-icons":
 		return desktopIcons(cmd, opts, wlr.DesktopIconsEnabled, wlr.SetDesktopIcons)
+	case "x11-desktop-icons":
+		return desktopIcons(cmd, opts, x11.DesktopIconsEnabled, x11.SetDesktopIcons)
+	case "x11-shortcut":
+		if opts.has("--remove") {
+			return say("Arranque y atajos quitados", errors.Join(x11.Unregister(), wlr.Unregister()))
+		}
+		return shortcut(cmd, opts, x11.RegisterShortcut)
 	case "mate-desktop-icons":
 		return desktopIcons(cmd, opts, mate.DesktopIconsEnabled, mate.SetDesktopIcons)
 	case "wlr-shortcut":
@@ -267,7 +285,11 @@ func run(args []string) error {
 	case "gpu":
 		return gpuCommand(opts)
 	case "peek":
-		shown, err := mate.TogglePeek()
+		toggle := mate.TogglePeek
+		if x11.IsCurrentDesktop() {
+			toggle = x11.TogglePeek
+		}
+		shown, err := toggle()
 		if shown {
 			return say("Escritorio visible (vídeo en pausa)", err)
 		}
@@ -360,7 +382,8 @@ var commands = map[string]func(*app, options) error{
 	"sync": (*app).cmdSync, "folders": (*app).cmdFolders, "status": (*app).cmdStatus, "thumbs": (*app).cmdThumbs, "probe": (*app).cmdProbe,
 	"optimize": (*app).cmdOptimize, "link-info": (*app).cmdLinkInfo, "link-preview": (*app).cmdLinkPreview,
 	"link-download": (*app).cmdLinkDownload, "fit-source": (*app).cmdFitSource, "relocate": (*app).cmdRelocate,
-	"video-settings": (*app).cmdVideoSettings,
+	"video-settings": (*app).cmdVideoSettings, "colors": (*app).cmdColors,
+	colors.Updater: func(a *app, _ options) error { return colors.Update(a.Backend.Name(), a.mainWallpaper()) },
 }
 
 func (a *app) cmdImport(o options) error {
@@ -454,6 +477,11 @@ func (a *app) cmdList(o options) error {
 func applied(verb string, o options, w *backend.Wallpaper, err error) error {
 	if err != nil {
 		return err
+	}
+	if colors.Load().On { // aparte: tarda cerca de un segundo
+		if exe, err := os.Executable(); err == nil {
+			sys.Detach(exec.Command(exe, colors.Updater))
+		}
 	}
 	on := ""
 	if m, ok := o.value("--monitor"); ok {
@@ -674,6 +702,71 @@ func (a *app) cmdStatus(options) error {
 	return nil
 }
 
+// mainWallpaper es el fondo de la pantalla principal, o nil si no se sabe.
+func (a *app) mainWallpaper() *backend.Wallpaper {
+	s, err := a.Status()
+	if err != nil {
+		return nil
+	}
+	if len(s.Monitors) > 0 {
+		i := max(0, slices.IndexFunc(s.Monitors, func(m core.MonitorStatus) bool { return m.Primary }))
+		if w := s.Monitors[i].Current; w != nil {
+			return w
+		}
+	}
+	return s.Current
+}
+
+// cmdColors son los colores del sistema según el fondo.
+func (a *app) cmdColors(o options) error {
+	s, desktop, set := colors.Load(), a.Backend.Name(), false
+	onOff := func(v string, dst *bool) error {
+		if v != "on" && v != "off" {
+			return fmt.Errorf("uso: nekowall colors [on|off] [--folders on|off] [--tone %s] (no «%s»)", strings.Join(colors.Tones, "|"), v)
+		}
+		*dst, set = v == "on", true
+		return nil
+	}
+	if args := o.args(); len(args) > 0 && args[0] != "status" {
+		if err := onOff(args[0], &s.On); err != nil {
+			return err
+		}
+	}
+	if v, ok := o.value("--folders"); ok {
+		if err := onOff(v, &s.Folders); err != nil {
+			return err
+		}
+	}
+	if v, ok := o.value("--tone"); ok {
+		if !slices.Contains(colors.Tones, v) {
+			return fmt.Errorf("--tone espera %s, no «%s»", strings.Join(colors.Tones, ", "), v)
+		}
+		s.Tone, set = v, true
+	}
+	if set {
+		if err := colors.Save(desktop, s, a.mainWallpaper()); err != nil {
+			return err
+		}
+	}
+	needed, optional := colors.Missing(desktop)
+	if a.json {
+		printJSON(map[string]any{"on": s.On, "folders": s.Folders, "tone": s.Tone, "busy": colors.Busy(desktop),
+			"needed": strings.Join(needed, " "), "optional": strings.Join(optional, " ")})
+		return nil
+	}
+	fmt.Println("Colores del sistema según el fondo:", map[bool]string{true: "activado", false: "desactivado"}[s.On])
+	if why := colors.Busy(desktop); why != "" {
+		fmt.Println(why + ".")
+	}
+	if len(needed) > 0 {
+		fmt.Println("Falta instalar:", strings.Join(needed, " "))
+	}
+	if len(optional) > 0 {
+		fmt.Println("Para el color de las carpetas falta:", strings.Join(optional, " "))
+	}
+	return nil
+}
+
 func (a *app) cmdRelocate(o options) error {
 	if len(o) < 2 {
 		return errors.New("uso: nekowall relocate <carpeta-vieja> <carpeta-nueva>")
@@ -707,6 +800,8 @@ func (a *app) cmdVideoSettings(o options) error {
 		load, save, available = b.PauseSettings, b.SetPauseSettings, b.VideoPluginInstalled()
 	case *mate.Backend:
 		load, save, available = mate.LoadSettings, mate.SaveSettings, b.VideoAvailable()
+	case x11.Backend:
+		load, save, available = x11.LoadSettings, x11.SaveSettings, b.VideoAvailable()
 	case niri.Backend:
 		load, save, available = niri.LoadSettings, niri.SaveSettings, niri.VideoAvailable()
 	case wlr.Backend:

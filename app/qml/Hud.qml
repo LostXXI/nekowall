@@ -24,6 +24,9 @@ Window {
     width: Screen.width
     height: Screen.height
     // En X11 no hay layer-shell: ventana sin bordes, siempre encima y a pantalla completa.
+    // Tamaño de los textos: el normal en una pantalla de 1920×1080, más grandes en las mayores y algo menores si no caben.
+    readonly property real u: Math.max(0.6, width < 1000 ? width / 1000 : Math.max(1, Math.min(width / 1920, height / 1080)))
+    readonly property real infoWidth: Math.max(width * 0.36, Math.min(width * 0.9, 400 * u))
     flags: Bridge.wayland ? Qt.FramelessWindowHint : (Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
 
 
@@ -346,6 +349,7 @@ Window {
             }
 
             delegate: HudCard {
+                u: root.u
                 cardW: vView.cardW
                 cardH: vView.cardH
                 skew: root.reduced ? 0 : 0.22
@@ -405,6 +409,7 @@ Window {
             }
 
             delegate: HudCard {
+                u: root.u
                 cardW: hView.cardW
                 cardH: hView.cardH
                 skew: root.reduced ? 0 : 0.22
@@ -429,8 +434,8 @@ Window {
                 Skeuo {
                     id: pillPlate
                     readonly property bool on: root.active === modelData.key
-                    height: 40
-                    width: pill.implicitWidth + 32
+                    height: 40 * root.u
+                    width: pill.implicitWidth + 32 * root.u
                     radius: height / 2
                     visible: modelData.count > 0
                     lit: on
@@ -441,7 +446,7 @@ Window {
                         color: pillPlate.textColor
                         style: Text.Raised
                         styleColor: pillPlate.textShadow
-                        font.pixelSize: 16
+                        font.pixelSize: 16 * root.u
                         font.weight: pillPlate.on ? Font.Bold : Font.DemiBold
                         text: modelData.label + "  " + modelData.count + "   " + modelData.hint
                     }
@@ -458,8 +463,8 @@ Window {
             z: 5
             visible: Bridge.screenPicker
             anchors { right: parent.right; top: parent.top; margins: parent.height * 0.05 }
-            height: 40
-            width: screenText.implicitWidth + 32
+            height: 40 * root.u
+            width: screenText.implicitWidth + 32 * root.u
             radius: height / 2
             lit: true
             litColor: root.accent
@@ -469,7 +474,7 @@ Window {
                 color: screenPlate.textColor
                 style: Text.Raised
                 styleColor: screenPlate.textShadow
-                font.pixelSize: 16
+                font.pixelSize: 16 * root.u
                 font.weight: Font.Bold
                 text: "🖥  Aplicar en: " + Bridge.targetLabel + "   P"
             }
@@ -484,26 +489,28 @@ Window {
             z: 5
             visible: root.selected !== null
             // Abajo a la izquierda: así no tapa ninguno de los dos carruseles del centro.
-            anchors { left: parent.left; leftMargin: parent.height * 0.05; bottom: hints.top; bottomMargin: 18 }
-            width: Math.min(infoCol.implicitWidth + 48, parent.width * 0.36)
+            anchors { left: parent.left; leftMargin: parent.height * 0.05; bottom: hints.top; bottomMargin: 18 * root.u }
+            width: Math.min(infoCol.implicitWidth + 48, root.infoWidth)
             height: infoCol.implicitHeight + 20
             radius: 12
             Column {
                 id: infoCol
                 anchors.centerIn: parent
-                width: Math.min(implicitWidth, root.width * 0.36 - 48)
+                width: Math.min(implicitWidth, root.infoWidth - 48)
                 spacing: 4
                 Text {
-                    width: Math.min(implicitWidth, root.width * 0.36 - 48)
+                    width: Math.min(implicitWidth, root.infoWidth - 48)
                     elide: Text.ElideMiddle
                     color: "white"
-                    font.pixelSize: 22
+                    font.pixelSize: 22 * root.u
                     font.weight: Font.DemiBold
                     text: root.selected ? root.selected.name : ""
                 }
                 Text {
+                    width: Math.min(implicitWidth, root.infoWidth - 48)
+                    wrapMode: Text.Wrap
                     color: "#d6dde4"
-                    font.pixelSize: 15
+                    font.pixelSize: 15 * root.u
                     text: !root.selected ? "" :
                           (root.videoActive ? "Vídeo " : "Imagen ") + (root.activeView.currentIndex + 1) + " de " + root.activeList.length
                           + (root.selected.size ? "  ·  " + Bridge.formatSize(root.selected.size) : "")
@@ -522,7 +529,7 @@ Window {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             color: "white"
-            font.pixelSize: 18
+            font.pixelSize: 18 * root.u
             visible: Bridge.wallpapers.length === 0
             text: Bridge.loaded
                   ? "La biblioteca está vacía.\nImporta fondos desde la ventana de NekoWall."
@@ -533,11 +540,13 @@ Window {
         Rectangle {
             id: msgBox
             z: 5
-            anchors { horizontalCenter: parent.horizontalCenter; bottom: hints.top; bottomMargin: 18 }
+            // Encima de los datos del fondo, si en esa pantalla los taparía.
+            readonly property bool covers: info.visible && (root.width - width) / 2 < info.x + info.width + 12
+            anchors { horizontalCenter: parent.horizontalCenter; bottom: covers ? info.top : hints.top; bottomMargin: (covers ? 8 : 18) * root.u }
             visible: root.message !== ""
-            radius: height / 2
+            radius: Math.min(height / 2, 20)
             height: msg.implicitHeight + 16
-            width: Math.min(msg.implicitWidth + 40, parent.width - 64)
+            width: msg.width + 40
             color: root.messageIsError ? "#7a1f24" : Qt.rgba(0, 0, 0, 0.7)
             border.color: root.messageIsError ? "#e0575e" : Qt.rgba(1, 1, 1, 0.15)
             Row {
@@ -555,7 +564,7 @@ Window {
                         NumberAnimation { to: 1.0; duration: 400 }
                     }
                 }
-                Text { id: msg; color: "white"; font.pixelSize: 15; text: root.message; elide: Text.ElideRight }
+                Text { id: msg; width: Math.min(implicitWidth, root.width - 120); wrapMode: Text.Wrap; color: "white"; font.pixelSize: 15 * root.u; text: root.message }
             }
         }
 
@@ -564,7 +573,7 @@ Window {
             id: hints
             z: 5
             anchors { bottom: parent.bottom; bottomMargin: parent.height * 0.04; horizontalCenter: parent.horizontalCenter }
-            spacing: 22
+            spacing: 22 * root.u
             Repeater {
                 model: [["← →", "Vídeos"], ["↑ ↓", "Imágenes"], ["Tab", "Cambiar"], ["Enter", "Aplicar"],
                         ["F", "Favorito"]].concat(Bridge.screenPicker ? [["P", "Pantalla"]] : []).concat([["Esc", "Cerrar"]])
@@ -572,14 +581,14 @@ Window {
                     spacing: 8
                     Skeuo {                  // tecla física (como las teclas de atajo de SkeuoCord)
                         id: keyPlate
-                        height: 26
-                        width: Math.max(32, keyLabel.implicitWidth + 18)
+                        height: 26 * root.u
+                        width: Math.max(32, keyLabel.implicitWidth / root.u + 18) * root.u
                         radius: 5
                         Text { id: keyLabel; anchors.centerIn: parent; anchors.verticalCenterOffset: -1; text: modelData[0]
                                color: keyPlate.textColor; style: Text.Raised; styleColor: keyPlate.textShadow
-                               font.pixelSize: 13; font.weight: Font.Bold }
+                               font.pixelSize: 13 * root.u; font.weight: Font.Bold }
                     }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: "#e6ebf0"; font.pixelSize: 14
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: "#e6ebf0"; font.pixelSize: 14 * root.u
                            style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.7) }
                 }
             }

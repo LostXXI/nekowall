@@ -31,8 +31,11 @@ USO:
                                        el fondo puesto, se cambia por la copia)
   nekowall wlr-desktop-icons on|off|status --gui RUTA
   nekowall mate-desktop-icons on|off|status --gui RUTA
+  nekowall x11-desktop-icons on|off|status --gui RUTA    (XFCE, LXQt y otros gestores de X11)
                                        Iconos del escritorio de NekoWall (encima del fondo animado)
-  nekowall wlr-shortcut --gui RUTA      Wayfire/sway/labwc…: arranque al iniciar sesión (y atajo en Wayfire)
+  nekowall wlr-shortcut --gui RUTA      Wayfire, sway, labwc: atajo Meta+Alt+W y arranque (en los demás, solo el arranque)
+  nekowall x11-shortcut --gui RUTA      XFCE, LXQt, i3, Openbox, IceWM, JWM, bspwm, Fluxbox: atajo Meta+Alt+W y arranque
+                                       (con --remove los quita, también los de sway y labwc)
   nekowall niri-shortcut --gui RUTA     niri: atajo Meta+Alt+W y arranque de NekoWall (nekowall.kdl)
   nekowall link-info <enlace>          Título, vista previa y formatos de un enlace (JSON; usa yt-dlp)
   nekowall link-preview <enlace>       Vista previa corta en H.264 (para vídeos AV1/H.265)
@@ -42,14 +45,17 @@ USO:
   nekowall video-settings [--pause-mode 0-3] [--battery on|off] [--battery-level N]
                                        Pausa del vídeo: 0 pantalla completa/maximizada,
                                        1 ventana activa, 2 cualquier ventana, 3 nunca
+  nekowall colors [on|off|status] [--folders on|off] [--tone auto|dark|light]
+                                       Colores del sistema según el fondo (usa Matugen). --folders: también las carpetas
+                                       (Papirus); --tone: como tu tema, oscuro o claro
   nekowall relocate <carpeta-vieja> <carpeta-nueva>
                                        Tras mover/renombrar una carpeta: actualiza las rutas de
                                        la biblioteca (conserva favoritos) y las miniaturas
   nekowall gpu [auto|old|normal]       Gráficas antiguas (OpenGL 2.1 o menos): las detecta solo y evita lo que puede
                                        colgarlas (efectos, decodificación por hardware). old/normal lo fuerza
-  nekowall peek                        MATE: muestra u oculta los iconos del escritorio con un vídeo de fondo
+  nekowall peek                        MATE, XFCE, LXQt: muestra u oculta los iconos del escritorio con un vídeo de fondo
   nekowall help
 
-`list`, `status`, `import`, `sync`, `folders`, `monitors` y `video-settings` aceptan --json (formato para la interfaz gráfica).
+`list`, `status`, `import`, `sync`, `folders`, `monitors`, `colors` y `video-settings` aceptan --json (formato para la interfaz gráfica).
 La interfaz gráfica es el programa aparte `nekowall-gui` (carpeta app/).
-Variables: NEKOWALL_DB para elegir la ruta de la base de datos.
+Variables: NEKOWALL_DB (ruta de la base de datos) y NEKOWALL_BACKEND (plasma, mate, xfce, lxqt, x11, niri o wlroots).

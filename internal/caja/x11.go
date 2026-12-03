@@ -5,26 +5,12 @@ package caja
 
 import (
 	"encoding/binary"
-	"slices"
-	"time"
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
+
+	"github.com/LostXXI/nekowall/internal/xwin"
 )
-
-func atom(c *xgb.Conn, name string) xproto.Atom {
-	if r, err := xproto.InternAtom(c, false, uint16(len(name)), name).Reply(); err == nil {
-		return r.Atom
-	}
-	return 0
-}
-
-func property(c *xgb.Conn, w xproto.Window, a xproto.Atom) []byte {
-	if r, err := xproto.GetProperty(c, false, w, a, xproto.GetPropertyTypeAny, 0, 1<<20).Reply(); err == nil {
-		return r.Value
-	}
-	return nil
-}
 
 // xsettingsDpi es Xft/DPI de XSETTINGS, la resolución exacta que usa GTK (p. ej. 96,246; con 96 los nombres saldrían 1-3 píxeles
 // más estrechos). 0 si no hay.
@@ -34,11 +20,11 @@ func xsettingsDpi() float64 {
 		return 0
 	}
 	defer c.Close()
-	owner, err := xproto.GetSelectionOwner(c, atom(c, "_XSETTINGS_S0")).Reply()
+	owner, err := xproto.GetSelectionOwner(c, xwin.Atom(c, "_XSETTINGS_S0")).Reply()
 	if err != nil || owner.Owner == 0 {
 		return 0
 	}
-	return parseDpi(property(c, owner.Owner, atom(c, "_XSETTINGS_SETTINGS")))
+	return parseDpi(xwin.Property(c, owner.Owner, xwin.Atom(c, "_XSETTINGS_SETTINGS")))
 }
 
 func parseDpi(b []byte) (dpi float64) {
@@ -65,59 +51,4 @@ func parseDpi(b []byte) (dpi float64) {
 		}
 	}
 	return
-}
-
-// KeepAbove mantiene esa ventana encima de las demás de tipo «escritorio» (el vídeo de fondo).
-func KeepAbove(window uint32) {
-	c, err := xgb.NewConn()
-	if err != nil {
-		return
-	}
-	mine, root := xproto.Window(window), xproto.Setup(c).DefaultScreen(c).Root
-	stacking, kind, desktop := atom(c, "_NET_CLIENT_LIST_STACKING"), atom(c, "_NET_WM_WINDOW_TYPE"), atom(c, "_NET_WM_WINDOW_TYPE_DESKTOP")
-	list := func(w xproto.Window, a xproto.Atom) (out []uint32) {
-		for b := property(c, w, a); len(b) >= 4; b = b[4:] {
-			out = append(out, xgb.Get32(b))
-		}
-		return
-	}
-	check := func() {
-		windows := list(root, stacking)
-		i := slices.Index(windows, window)
-		if i >= 0 && slices.ContainsFunc(windows[i+1:], func(w uint32) bool {
-			return slices.Contains(list(xproto.Window(w), kind), uint32(desktop))
-		}) {
-			xproto.ConfigureWindow(c, mine, xproto.ConfigWindowStackMode, []uint32{xproto.StackModeAbove})
-		}
-	}
-	xproto.ChangeWindowAttributes(c, root, xproto.CwEventMask, []uint32{xproto.EventMaskPropertyChange})
-	changed := make(chan struct{}, 1)
-	go func() {
-		for {
-			e, err := c.WaitForEvent()
-			if e == nil && err == nil { // se cerró la sesión
-				close(changed)
-				return
-			}
-			if p, ok := e.(xproto.PropertyNotifyEvent); ok && p.Atom == stacking {
-				select {
-				case changed <- struct{}{}:
-				default:
-				}
-			}
-		}
-	}()
-	go func() {
-		for {
-			check()
-			select {
-			case _, ok := <-changed:
-				if !ok {
-					return
-				}
-				time.Sleep(60 * time.Millisecond) // los cambios vienen en grupos
-			case <-time.After(3 * time.Second): // por si se pierde algún aviso
-			}
-		}
-	}()
 }

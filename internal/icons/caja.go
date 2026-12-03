@@ -382,6 +382,3 @@ func (m *Model) Draw(id string) *qml.Bitmap {
 	pix, w, h := m.f.(*cajaDesktop).fonts[1].Draw(it.name, it.caja.captions, it.caja.label, p[1] != "1")
 	return &qml.Bitmap{Pix: pix, Width: w, Height: h}
 }
-
-// KeepAboveVideo mantiene la ventana de los iconos encima del vídeo de fondo.
-func (m *Model) KeepAboveVideo(w *qml.Window) { caja.KeepAbove(w.ID()) }

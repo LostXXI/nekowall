@@ -10,7 +10,7 @@ AbstractButton {
     checkable: true
     autoExclusive: true
     focusPolicy: Qt.StrongFocus
-    implicitHeight: 32
+    implicitHeight: Math.max(32, label.implicitHeight + 12)
     implicitWidth: label.implicitWidth + 28
 
     Accessible.name: text + (count >= 0 ? ", " + count : "")
@@ -27,7 +27,8 @@ AbstractButton {
         id: label
         text: chip.text + (chip.count >= 0 ? "  (" + chip.count + ")" : "")
         color: chip.checked ? chip.palette.highlightedText : chip.palette.text
-        font.pixelSize: 14
+        font.pointSize: (Qt.application.font.pointSize > 0 ? Qt.application.font.pointSize : 10) * 1.05
+        elide: Text.ElideRight
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }

@@ -1,0 +1,23 @@
+# Template file for 'nekowall'
+pkgname=nekowall
+version=0.1.0
+revision=1
+build_style=go
+go_import_path="github.com/LostXXI/nekowall"
+go_package="${go_import_path}/cmd/nekowall ${go_import_path}/cmd/nekowall-gui"
+hostmakedepends="pkg-config qt6-base"
+makedepends="qt6-base-devel qt6-declarative-devel"
+depends="ffmpeg6 glib layer-shell-qt qt6-multimedia qt6-svg qt6-wayland xdg-utils yt-dlp"
+short_desc="Wallpaper manager for images and videos"
+maintainer="Orphaned <orphan@voidlinux.org>"
+license="custom:PolyForm-Noncommercial-1.0.0"
+homepage="https://github.com/LostXXI/nekowall"
+distfiles="https://github.com/LostXXI/nekowall/archive/refs/tags/v${version}.tar.gz"
+checksum=0000000000000000000000000000000000000000000000000000000000000000
+
+post_install() {
+	vinstall packaging/nekowall.desktop 644 usr/share/applications
+	vdoc README.md
+	vdoc docs/DETALLES.md
+	vlicense LICENSE
+}

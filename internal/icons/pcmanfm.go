@@ -22,7 +22,7 @@ import (
 // la misma rejilla y el mismo orden. Comprobado contra él en muchas resoluciones, escalas y ajustes.
 type pcmanfm struct {
 	m      *Model
-	screen string // en Wayland pcmanfm-qt guarda las posiciones de cada pantalla aparte
+	screen string // pcmanfm-qt guarda aparte las posiciones de cada pantalla: por nombre en Wayland y por número en X11
 
 	settingsFile, positionsFile string
 
@@ -43,7 +43,7 @@ type pcmanfm struct {
 	fileOrder     []string               // su orden en el archivo
 }
 
-// NewPcmanfm crea el escritorio de una pantalla en Wayland. profile es el perfil de pcmanfm-qt ("" = el que haya).
+// NewPcmanfm crea el escritorio de una pantalla: su nombre en Wayland, su número en X11. profile es el perfil de pcmanfm-qt ("" = el que haya).
 func NewPcmanfm(screen, profile string) *Model {
 	m := newModel()
 	if m == nil {
@@ -89,7 +89,12 @@ func ints(v jsonv.V) []int {
 	return out
 }
 
-func (p *pcmanfm) hideKey() string { return "Desktop/HideItems-" + p.screen }
+func (p *pcmanfm) hideKey() string {
+	if _, err := strconv.Atoi(p.screen); err == nil {
+		return "Desktop/HideItems"
+	}
+	return "Desktop/HideItems-" + p.screen
+}
 
 func (p *pcmanfm) load() (settings, map[string]any, qml.Font) {
 	s := qml.ReadIni(p.settingsFile)

@@ -1,6 +1,7 @@
 # NekoWall
 
-Pon **imágenes y vídeos** como fondo de pantalla en **Void Linux** / neko-void, con **KDE Plasma**, **MATE** o **niri**.
+Pon **imágenes y vídeos** como fondo de pantalla en **Void Linux** / neko-void, con **KDE Plasma**, **MATE**, **XFCE**, **LXQt**, **niri** o
+un gestor de ventanas (i3, Openbox, IceWM, JWM, bspwm, Fluxbox, Wayfire, sway, labwc…).
 También fuera de neko-void: **Arch / Artix** con **Wayfire**, sway, labwc u otro compositor wlroots.
 Trae un buscador de fondos (**Workshop**) y un **instalador de fondos con enlaces**: pegas un enlace (YouTube,
 Reddit…) y lo descarga en la calidad que elijas.
@@ -15,8 +16,10 @@ Abre una terminal y escribe:
 echo $XDG_CURRENT_DESKTOP
 ```
 
-- Si sale **KDE**, **MATE**, **niri**, **wayfire**, **sway**, **labwc** o **Hyprland** → sigue al paso 2.
-- Si sale otra cosa (XFCE, LXQt, i3…) → todavía no es compatible, lo siento.
+- Si sale **KDE**, **MATE**, **XFCE**, **LXQt**, **niri**, **wayfire**, **sway**, **labwc**, **Hyprland** o un gestor de
+  ventanas de X11 (**i3**, **Openbox**, **IceWM**, **JWM**, **bspwm**, **Fluxbox**…) → sigue al paso 2. Si no sale nada y usas uno
+  de esos, también.
+- Si sale **GNOME**, **Cinnamon** o **COSMIC** → todavía no es compatible, lo siento.
 
 ### Paso 2 · Descarga NekoWall
 
@@ -55,12 +58,12 @@ menú de aplicaciones.
 | `--dry-run` | Muestra lo que haría, sin instalar ni cambiar nada (para mirar antes) |
 | `--uninstall` | Desinstala NekoWall y los paquetes que instaló (mira [Desinstalar](#actualizar-o-desinstalar)) |
 | `--deps-only` | Solo instala los paquetes que faltan, sin compilar NekoWall |
-| `--kde` / `--mate` / `--niri` / `--wlroots` | Elige el escritorio a mano (normalmente lo detecta solo; `--wlroots` = Wayfire, sway, labwc…) |
+| `--kde` / `--mate` / `--xfce` / `--lxqt` / `--x11` / `--niri` / `--wlroots` | Elige el escritorio a mano (normalmente lo detecta solo; `--x11` = i3, Openbox, IceWM, JWM…; `--wlroots` = Wayfire, sway, labwc…) |
 | `--help` o `-h` | Muestra esta ayuda |
 
 ### Paso 4 · Solo KDE: cierra sesión y vuelve a entrar
 
-Hazlo **una vez**, para que funcione el atajo **Meta+Alt+W**. (En MATE y niri no hace falta: el atajo funciona al momento.)
+Hazlo **una vez**, para que funcione el atajo **Meta+Alt+W**. (En los demás no hace falta: el atajo funciona al momento.)
 
 **¿Quieres vídeos de fondo en KDE?** Instala el plugin *Smart Video Wallpaper Reborn*:
 clic derecho en el escritorio → **Configurar el escritorio y el fondo de pantalla…** →
@@ -85,7 +88,7 @@ clic derecho en el escritorio → **Configurar el escritorio y el fondo de panta
 | ← → / ↑ ↓ | En el selector: moverse entre vídeos / imágenes |
 | **Enter** · **Esc** | En el selector: aplicar · cerrar |
 | **P** | En el selector, con varias pantallas: elegir en cuál se aplica (o en todas) |
-| **Meta+Alt+D** | Solo MATE con vídeo de fondo y los iconos de Caja: verlos (otra vez para volver) |
+| **Meta+Alt+D** | En MATE, XFCE y LXQt, con un vídeo que tapa los iconos: verlos (otra vez para volver) |
 
 ## Si algo no funciona
 
@@ -94,6 +97,9 @@ clic derecho en el escritorio → **Configurar el escritorio y el fondo de panta
 | Meta+Alt+W no hace nada en KDE | Cierra sesión y vuelve a entrar una vez |
 | En KDE los vídeos no se aplican | Falta el plugin de vídeo (paso 4) |
 | En MATE no veo los iconos con un vídeo de fondo | El instalador te ofrece los iconos de NekoWall; si dijiste que no, activa *Ajustes → Iconos del escritorio → Usar los iconos del escritorio de NekoWall*: se ven encima del vídeo, igual que los de Caja (o pulsa **Meta+Alt+D** para verlos un momento) |
+| En XFCE o LXQt no veo los iconos con un vídeo de fondo | Activa *Ajustes → Iconos del escritorio → Usar los iconos del escritorio de NekoWall*, o pulsa **Meta+Alt+D**. En LXQt hace falta un compositor, por ejemplo `picom` |
+| En IceWM el fondo no vuelve al entrar | Elige la sesión **IceWM Session** en la pantalla de entrada: la otra no ejecuta los programas de inicio |
+| En bspwm no funciona Meta+Alt+W | Tiene que estar en marcha `sxhkd`, el programa que lleva los atajos |
 | Equipo antiguo: la imagen se congela o la gráfica se reinicia | NekoWall detecta las gráficas antiguas (OpenGL 2.1 o menos) y usa un modo seguro. Si no detecta la tuya, ejecuta `~/.local/bin/nekowall gpu old` y vuelve a poner el fondo. Para volver a lo normal: `nekowall gpu auto` |
 | `nekowall: command not found` | Añade `export PATH="$HOME/.local/bin:$PATH"` a tu `~/.bashrc` (el menú y los atajos funcionan igual) |
 
@@ -133,10 +139,13 @@ fondos en dos carruseles: vídeos en horizontal e imágenes en vertical.
   calidad (de menor a mayor). Se descarga sin audio, listo para usar como fondo.
 - **Varias pantallas**: cada una puede tener su propio fondo (imagen o vídeo). El fondo se aplica en la
   pantalla donde está el ratón, o eliges otra (o todas) con el botón del selector o de la biblioteca.
+- **Colores según el fondo** (opcional, desactivado al principio): *Ajustes → Colores del sistema*. Al cambiar de fondo,
+  los programas GTK y las carpetas toman los colores de la imagen; en KDE, el color de énfasis. Al desactivarlo vuelve
+  tu tema.
 - **Ahorra batería**: pausa el vídeo de fondo cuando una ventana lo tapa o la batería está baja.
 - **Cerrado no gasta memoria**: no deja nada funcionando en segundo plano.
-- Detecta solo tu escritorio: en **KDE** usa las herramientas de Plasma, en **MATE** reproduce el vídeo con
-  `mpv` detrás de tus ventanas y en **niri** pone las imágenes con Noctalia (o awww) y los vídeos con
+- Detecta solo tu escritorio: en **KDE** usa las herramientas de Plasma, en **MATE, XFCE, LXQt y los
+  gestores de X11** reproduce el vídeo con `mpv` detrás de tus ventanas y en **niri** pone las imágenes con Noctalia (o awww) y los vídeos con
   `mpvpaper`. Con Noctalia, los colores del sistema siguen al fondo.
 
 Está hecho en Go, con la interfaz en Qt/QML. Instalación manual, uso desde la terminal y detalles

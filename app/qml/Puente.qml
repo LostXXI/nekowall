@@ -21,6 +21,8 @@ Conexion {
 
     // ── Escritorio ──
     property string backend: ""
+    readonly property bool otherX11: backend === "xfce" || backend === "lxqt" || backend === "x11"   // X11 sin KDE ni MATE
+    readonly property string desktopName: ({ plasma: "KDE Plasma", mate: "MATE", xfce: "XFCE", lxqt: "LXQt", x11: "X11" })[backend] || backend
     property bool videoSupported: false
     property string dbPath: ""
     property string thumbsDir: ""
@@ -29,13 +31,17 @@ Conexion {
     property int batteryLevel: 10
     property bool videoPluginInstalled: false
     property bool desktopIcons: false
+    property var colors: ({})             // colores del sistema según el fondo: on, folders, tone, busy, needed, optional
     signal statusChanged()
     function setVideoSettings(mode, battery, level) { call("setVideoSettings", mode, battery, level) }
     function setDesktopIcons(on) { call("setDesktopIcons", on) }
     function loadDesktopIcons() { call("loadDesktopIcons") }
+    function loadColors() { call("loadColors") }
+    function setColors(on, folders, tone) { call("setColors", on, folders, tone) }
     function openShortcutSettings() { call("openShortcutSettings") }
     function registerMateShortcut() { call("registerMateShortcut") }
     function registerNiriShortcut() { call("registerShortcut", "niri-shortcut") }
+    function registerX11Shortcut() { call("registerShortcut", "x11-shortcut") }
     function registerWlrShortcut() { call("registerShortcut", "wlr-shortcut") }
 
     // ── Biblioteca ──

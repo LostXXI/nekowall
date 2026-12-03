@@ -71,10 +71,8 @@ Item {
                 anchors.leftMargin: 14
                 anchors.rightMargin: 14
                 spacing: 10
-                Label { text: "🌐"; font.pixelSize: 18; color: "white" }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
+                Texto { text: "🌐"; size: 1.35; color: "white"; Layout.fillWidth: false }
+                Texto {
                     color: "white"
                     font.weight: Font.DemiBold
                     text: "Workshop solo funciona si estás conectado a internet. Tus fondos descargados se quedan en tu equipo y funcionan sin conexión."
@@ -104,19 +102,21 @@ Item {
         Flow {
             Layout.fillWidth: true
             spacing: 8
-            Row {   // etiqueta + chips: el grupo salta de línea entero
+            Flow {  // etiqueta + chips: el grupo salta de línea entero (y, si no cabe, se parte)
+                width: page.width < win.em * 30 ? parent.width : undefined
                 spacing: 8
                 rightPadding: 14            // separación entre grupos
-                Label { text: "Orden"; height: 32; verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
+                Label { text: "Orden"; height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
                 FilterChip { text: "Populares"; checked: page.sorting === "popular"; onClicked: { page.sorting = "popular"; page.doSearch() } }
                 FilterChip { text: "Recientes"; checked: page.sorting === "recent"; onClicked: { page.sorting = "recent"; page.doSearch() } }
                 FilterChip { text: "Top del mes"; checked: page.sorting === "toplist"; onClicked: { page.sorting = "toplist"; page.doSearch() } }
                 FilterChip { text: "Aleatorio"; checked: page.sorting === "random"; onClicked: { page.sorting = "random"; page.doSearch() } }
             }
-            Row {   // etiqueta + chips: el grupo salta de línea entero
+            Flow {  // etiqueta + chips: el grupo salta de línea entero (y, si no cabe, se parte)
+                width: page.width < win.em * 30 ? parent.width : undefined
                 spacing: 8
                 rightPadding: 14            // separación entre grupos
-                Label { text: "Categoría"; height: 32; verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
+                Label { text: "Categoría"; height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
                 FilterChip {
                     text: "Anime"; autoExclusive: false; checked: page.catAnime
                     onClicked: { page.catAnime = checked; page.doSearch() }
@@ -130,11 +130,13 @@ Item {
                     onClicked: { page.catPeople = checked; page.doSearch() }
                 }
             }
-            Row {   // etiqueta + chips: el grupo salta de línea entero
+            Flow {  // etiqueta + chips: el grupo salta de línea entero (y, si no cabe, se parte)
+                width: page.width < win.em * 30 ? parent.width : undefined
                 spacing: 8
                 rightPadding: 14            // separación entre grupos
-                Label { text: "Tamaño"; height: 32; verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
+                Label { text: "Tamaño"; height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
                 FilterChip {
+                    width: page.width < win.em * 30 ? Math.min(implicitWidth, parent.width) : implicitWidth
                     text: "Para mi pantalla (" + Bridge.screenWidth + "×" + Bridge.screenHeight + " o más)"
                     autoExclusive: false; checked: page.forMyScreen
                     onClicked: { page.forMyScreen = checked; page.doSearch() }
@@ -142,10 +144,9 @@ Item {
             }
         }
 
-        Label {
-            Layout.fillWidth: true
+        Texto {
             opacity: 0.7
-            font.pixelSize: 12
+            size: 0.9
             text: Workshop.searched
                   ? Workshop.total.toLocaleString(Qt.locale("es_ES"), "f", 0) + " fondos en Wallhaven · solo contenido apto · se guardan en nekowallpapers"
                   : "Fondos de wallhaven.cc · solo contenido apto · se guardan en nekowallpapers"
@@ -157,9 +158,9 @@ Item {
             Layout.fillHeight: true
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            readonly property int columns: Math.max(1, Math.floor(width / 280))
+            readonly property int columns: Math.max(1, Math.floor(width / Math.max(280, win.em * 15)))
             cellWidth: Math.floor(width / columns)
-            cellHeight: cellWidth * 10 / 16 + 56
+            cellHeight: cellWidth * 10 / 16 + Math.max(56, win.em * 2 + 20)
             model: Workshop.model
             cacheBuffer: cellHeight * 3
             ScrollBar.vertical: ScrollBar { }
@@ -225,9 +226,9 @@ Item {
                         Rectangle {
                             visible: tile.have
                             anchors { left: parent.left; top: parent.top; margins: 8 }
-                            radius: 4; height: 22; width: haveLabel.implicitWidth + 12
+                            radius: 4; height: haveLabel.implicitHeight + 6; width: haveLabel.implicitWidth + 12
                             color: Qt.darker(palette.highlight, 1.8)
-                            Label { id: haveLabel; anchors.centerIn: parent; text: "✓ Descargado"; color: "white"; font.pixelSize: 12 }
+                            Texto { id: haveLabel; anchors.centerIn: parent; text: "✓ Descargado"; color: "white"; size: 0.9 }
                         }
                         ProgressBar {
                             visible: tile.pct !== undefined
@@ -238,10 +239,9 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
-                        Label {
-                            Layout.fillWidth: true
+                        Texto {
                             text: tile.wp.resolution + "  ·  " + page.shortSize(tile.wp.size)
-                            font.pixelSize: 13
+                            wrapMode: Text.NoWrap
                             elide: Text.ElideRight
                         }
                         ToolButton {
@@ -277,11 +277,10 @@ Item {
                     running: Workshop.loading
                     visible: running
                 }
-                Label {
+                Texto {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    font.pixelSize: 16
+                    size: 1.2
                     visible: !Workshop.loading
                     text: Workshop.error !== "" ? Workshop.error
                         : Workshop.searched ? (search.text !== "" ? "Nada en Wallhaven para «" + search.text + "»"
@@ -302,7 +301,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             visible: Workshop.error !== "" && Workshop.results.length > 0
-            Label { Layout.fillWidth: true; text: Workshop.error; color: "#e0575e"; wrapMode: Text.Wrap }
+            Texto { text: Workshop.error; color: "#e0575e" }
             Button { text: "Reintentar"; onClicked: Workshop.loadMore() }
         }
     }
@@ -326,8 +325,8 @@ Item {
 
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: Math.min(parent.width - 60, 1200)
-        height: Math.min(parent.height - 60, 860)
+        width: Math.min(parent.width - (win.narrow ? 16 : 60), 1200)
+        height: Math.min(parent.height - (win.narrow ? 16 : 60), 860)
         modal: true
         padding: 16
         Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.6) }
@@ -365,16 +364,14 @@ Item {
                     visible: running
                 }
             }
-            Label {
-                Layout.fillWidth: true
+            Texto {
                 text: details.wp
                       ? details.wp.resolution + "  ·  " + page.shortSize(details.wp.size)
                         + "  ·  " + ({ anime: "Anime", general: "General", people: "Personas" }[details.wp.category] || details.wp.category)
                         + "  ·  ♥ " + details.wp.favorites
                         + (details.uploader ? "  ·  subido por " + details.uploader : "")
                       : ""
-                font.pixelSize: 14
-                elide: Text.ElideRight
+                size: 1.05
             }
             Flow {
                 Layout.fillWidth: true
@@ -383,43 +380,53 @@ Item {
                 Repeater {
                     model: details.tags.slice(0, 16)
                     FilterChip {
+                        width: Math.min(implicitWidth, parent.width)
                         text: "# " + modelData
                         checkable: false
                         autoExclusive: false
-                        implicitHeight: 26
+                        implicitHeight: win.em + 8
                         ToolTip.visible: hovered
                         ToolTip.text: "Buscar «" + modelData + "» en Workshop"
                         onClicked: page.searchTag(modelData)
                     }
                 }
             }
-            RowLayout {
+            Flow {
                 Layout.fillWidth: true
                 spacing: 8
                 Button {
+                    id: webButton
                     text: "Ver en Wallhaven"
                     icon.name: "internet-services"
                     onClicked: Qt.openUrlExternally(details.wp.url)
                     ToolTip.visible: hovered
                     ToolTip.text: "Abre la página del fondo (autor, fuente original y comentarios)"
                 }
-                Item { Layout.fillWidth: true }
-                ProgressBar {
-                    visible: details.pct !== undefined
-                    from: 0; to: 100; value: details.pct || 0
-                    Layout.preferredWidth: 180
+                Item {                       // separa los botones de la derecha, si caben en una línea
+                    readonly property real free: parent.width - webButton.width - closeButton.width - getButton.width - applyButton.width - 4 * 8
+                    visible: free > 8
+                    width: free; height: closeButton.height
+                    ProgressBar {
+                        visible: details.pct !== undefined
+                        from: 0; to: 100; value: details.pct || 0
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        width: Math.min(180, parent.width)
+                    }
                 }
                 Button {
+                    id: closeButton
                     text: "Cerrar"
                     onClicked: details.close()
                 }
                 Button {
+                    id: getButton
                     text: details.have ? "Ya descargado" : "Descargar"
                     icon.name: "download"
                     enabled: !details.have && details.pct === undefined
                     onClicked: Workshop.download(details.wp, false)
                 }
                 Button {
+                    id: applyButton
                     text: details.have ? "Aplicar" : "Descargar y aplicar"
                     icon.name: "dialog-ok-apply"
                     highlighted: true

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
 
-package wlr
+package rcfile
 
 import (
 	"strings"
@@ -11,8 +11,8 @@ import (
 
 // Edición de archivos .ini conservando el resto tal cual (comentarios y orden del usuario).
 
-// section dice si la línea es el título de una sección, y cuál.
-func section(line string) (string, bool) {
+// Section dice si la línea es el título de una sección, y cuál.
+func Section(line string) (string, bool) {
 	t := strings.TrimSpace(line)
 	if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
 		return t[1 : len(t)-1], true
@@ -25,15 +25,16 @@ func hasKey(line, key string) bool {
 	return ok && strings.TrimSpace(k) == key
 }
 
-func joinLines(ls []string) string { return strings.Join(ls, "\n") + "\n" }
+// JoinLines es la inversa de sys.Lines.
+func JoinLines(ls []string) string { return strings.Join(ls, "\n") + "\n" }
 
-// iniSet añade (o actualiza) `key = value` en una sección; la crea si no existe.
-func iniSet(text, sec, key, value string) string {
+// IniSet añade (o actualiza) `key = value` en una sección; la crea si no existe.
+func IniSet(text, sec, key, value string) string {
 	var out []string
 	entry := key + " = " + value
 	in, done := false, false
 	for _, line := range sys.Lines(text) {
-		if name, ok := section(line); ok {
+		if name, ok := Section(line); ok {
 			if in && !done {
 				out, done = append(out, entry), true
 			}
@@ -53,20 +54,34 @@ func iniSet(text, sec, key, value string) string {
 		}
 		out = append(out, entry)
 	}
-	return joinLines(out)
+	return JoinLines(out)
 }
 
-// iniRemove quita `key = …` de una sección.
-func iniRemove(text, sec, key string) string {
+// IniRemove quita `key = …` de una sección.
+func IniRemove(text, sec, key string) string {
 	var out []string
 	in := false
 	for _, line := range sys.Lines(text) {
-		if name, ok := section(line); ok {
+		if name, ok := Section(line); ok {
 			in = name == sec
 		}
 		if !in || !hasKey(line, key) {
 			out = append(out, line)
 		}
 	}
-	return joinLines(out)
+	return JoinLines(out)
+}
+
+// IniGet es el valor de una clave de una sección, o "".
+func IniGet(text, sec, key string) string {
+	in := false
+	for _, line := range sys.Lines(text) {
+		if name, ok := Section(line); ok {
+			in = name == sec
+		} else if in && hasKey(line, key) {
+			_, v, _ := strings.Cut(line, "=")
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
 }

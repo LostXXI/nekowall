@@ -19,6 +19,8 @@ func (b *bridge) connectDesktop() {
 	b.Do("setVideoSettings", func(a qml.Args) { b.setVideoSettings(a.Int(0), a.Bool(1), a.Int(2)) })
 	b.Do("setDesktopIcons", func(a qml.Args) { b.setDesktopIcons(a.Bool(0)) })
 	b.Do("loadDesktopIcons", func(qml.Args) { b.loadDesktopIcons() })
+	b.Do("loadColors", func(qml.Args) { b.loadColors() })
+	b.Do("setColors", func(a qml.Args) { b.setColors(a.Bool(0), a.Bool(1), a.Str(2)) })
 	b.Do("openShortcutSettings", func(qml.Args) { b.openShortcutSettings() })
 	b.Do("registerMateShortcut", func(qml.Args) { b.registerMateShortcut() })
 	b.Do("registerShortcut", func(a qml.Args) {
@@ -61,9 +63,33 @@ func (b *bridge) setVideoSettings(mode int, battery bool, level int) {
 	}, "video-settings", "--json", "--pause-mode", strconv.Itoa(mode), "--battery", onOff[battery], "--battery-level", strconv.Itoa(level))
 }
 
+func (b *bridge) loadColors() {
+	b.run(func(r result) {
+		if r.err == nil {
+			b.Set(map[string]any{"colors": r.json().Map()}) // siempre un objeto nuevo: las casillas vuelven a lo guardado
+		}
+	}, "colors", "--json")
+}
+
+func (b *bridge) setColors(on, folders bool, tone string) {
+	onOff := map[bool]string{true: "on", false: "off"}
+	b.run(func(r result) {
+		switch {
+		case r.err != nil:
+			b.problem("No se pudieron cambiar los colores: %v", r.err)
+		case on:
+			b.notice("Colores del sistema según el fondo")
+		default:
+			b.notice("Colores del sistema como estaban")
+		}
+		b.loadColors() // refleja lo que de verdad quedó guardado
+	}, "colors", onOff[on], "--folders", onOff[folders], "--tone", tone)
+}
+
 // iconsCommand es la orden de la CLI para los iconos del escritorio de NekoWall, o "" si este escritorio no los usa.
 func (b *bridge) iconsCommand() string {
-	return map[string]string{"mate": "mate-desktop-icons", "wlroots": "wlr-desktop-icons"}[b.backend]
+	return map[string]string{"mate": "mate-desktop-icons", "wlroots": "wlr-desktop-icons", "xfce": "x11-desktop-icons", "lxqt": "x11-desktop-icons",
+		"x11": "x11-desktop-icons"}[b.backend]
 }
 
 func (b *bridge) loadDesktopIcons() {
@@ -96,8 +122,13 @@ func (b *bridge) openShortcutSettings() {
 		return
 	}
 	c := exec.Command("systemsettings", "kcm_keys")
-	if b.backend == "mate" {
+	switch b.backend {
+	case "mate":
 		c = exec.Command("mate-keybinding-properties")
+	case "xfce":
+		c = exec.Command("xfce4-keyboard-settings")
+	case "lxqt":
+		c = exec.Command("lxqt-config-globalkeyshortcuts")
 	}
 	if _, err := sys.Detach(c); err != nil {
 		b.problem("No se pudo abrir la configuración de atajos")

@@ -61,8 +61,10 @@ Item {
                 radius: 8
                 color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, 0.08)
                 visible: img.status !== Image.Ready
-                Label {
+                Texto {
                     anchors.centerIn: parent
+                    width: parent.width - 16
+                    horizontalAlignment: Text.AlignHCenter
                     text: tile.modelData.missing ? "Archivo no encontrado"
                         : tile.thumbUrl === "" ? "Generando miniatura…" : ""
                     opacity: 0.7
@@ -80,15 +82,15 @@ Item {
                 spacing: 6
                 Rectangle {
                     visible: tile.modelData.kind === "video"
-                    radius: 4; height: 22; width: vlabel.implicitWidth + 12
+                    radius: 4; height: vlabel.implicitHeight + 6; width: vlabel.implicitWidth + 12
                     color: Qt.rgba(0, 0, 0, 0.7)
-                    Label { id: vlabel; anchors.centerIn: parent; text: "▶ Vídeo"; color: "white"; font.pixelSize: 12 }
+                    Texto { id: vlabel; anchors.centerIn: parent; text: "▶ Vídeo"; color: "white"; size: 0.9 }
                 }
                 Rectangle {
                     visible: tile.isCurrentWallpaper
-                    radius: 4; height: 22; width: alabel.implicitWidth + 12
+                    radius: 4; height: alabel.implicitHeight + 6; width: alabel.implicitWidth + 12
                     color: Qt.darker(palette.highlight, 1.8)
-                    Label { id: alabel; anchors.centerIn: parent; text: "✓ Actual"; color: "white"; font.pixelSize: 12 }
+                    Texto { id: alabel; anchors.centerIn: parent; text: "✓ Actual"; color: "white"; size: 0.9 }
                 }
             }
             Rectangle {                      // casilla del modo «Seleccionar»
@@ -102,21 +104,22 @@ Item {
             }
         }
 
-        Label {
-            Layout.fillWidth: true
+        Texto {
             text: tile.modelData.name
-            elide: Text.ElideRight        // una sola línea: todas las tarjetas miden lo mismo
-            font.pixelSize: 14
+            wrapMode: Text.NoWrap         // una sola línea: todas las tarjetas miden lo mismo
+            elide: Text.ElideRight
+            size: 1.05
             ToolTip.visible: nameHover.hovered && truncated
             ToolTip.text: tile.modelData.name
             HoverHandler { id: nameHover }
         }
-        Label {
-            Layout.fillWidth: true
+        Texto {
             text: (tile.modelData.kind === "video" ? "Vídeo" : "Imagen")
                   + (tile.modelData.size ? " · " + Bridge.formatSize(tile.modelData.size) : "")
             opacity: 0.7
-            font.pixelSize: 12
+            size: 0.9
+            wrapMode: Text.NoWrap
+            elide: Text.ElideRight
         }
         // Acciones: «Aplicar» a la izquierda; «Ajustar» y favorito a la derecha, todos del mismo alto.
         RowLayout {
@@ -136,7 +139,7 @@ Item {
                 // Abre la ventana «Ajustar» (vista previa, mover, escala, relleno).
                 visible: tile.modelData.kind === "static" && !tile.modelData.missing
                 text: "Ajustar"
-                Layout.preferredHeight: 34
+                Layout.preferredHeight: Math.max(34, implicitHeight)
                 enabled: !Bridge.taskActive
                 focusPolicy: Qt.NoFocus
                 ToolTip.visible: hovered
@@ -146,9 +149,9 @@ Item {
             }
             ToolButton {
                 text: tile.modelData.favorite ? "★" : "☆"
-                font.pixelSize: 18
-                Layout.preferredHeight: 34
-                Layout.preferredWidth: 34
+                font.pointSize: (Qt.application.font.pointSize > 0 ? Qt.application.font.pointSize : 10) * 1.35
+                Layout.preferredHeight: Math.max(34, implicitHeight)
+                Layout.preferredWidth: Math.max(34, win.em * 1.6)
                 focusPolicy: Qt.NoFocus
                 ToolTip.visible: hovered
                 ToolTip.text: tile.modelData.favorite ? "Quitar de favoritos (F)" : "Marcar como favorito (F)"

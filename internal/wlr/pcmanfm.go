@@ -14,6 +14,7 @@ import (
 
 	"github.com/LostXXI/nekowall/internal/jsonv"
 	"github.com/LostXXI/nekowall/internal/pause"
+	"github.com/LostXXI/nekowall/internal/rcfile"
 	"github.com/LostXXI/nekowall/internal/sys"
 )
 
@@ -33,7 +34,7 @@ func desktopPids() []int {
 	return out
 }
 
-func pcmanfmDesktop() bool { return len(desktopPids()) > 0 }
+func PcmanfmDesktop() bool { return len(desktopPids()) > 0 }
 
 // launch es cómo se arranca el escritorio de pcmanfm-qt: variables de entorno delante
 // (`env XDG_CURRENT_DESKTOP=LXQt …`) y perfil (`--profile=lxqt`, `--profile lxqt`, `-p lxqt`).
@@ -187,8 +188,8 @@ func settingsConf(profile string) string {
 	return filepath.Join(sys.ConfigHome(), "pcmanfm-qt", profile, "settings.conf")
 }
 
-// pcmanfmSetWallpaper cambia el fondo del pcmanfm-qt en marcha, salvo que ya sea ese archivo con ese modo.
-func pcmanfmSetWallpaper(file, mode string) error {
+// PcmanfmSetWallpaper cambia el fondo del pcmanfm-qt en marcha, salvo que ya sea ese archivo con ese modo.
+func PcmanfmSetWallpaper(file, mode string) error {
 	conf := map[string]string{}
 	for _, l := range sys.Lines(sys.ReadText(settingsConf(currentLaunch().profile))) {
 		if k, v, ok := strings.Cut(l, "="); ok {
@@ -298,7 +299,7 @@ func restartPcmanfm(pids []int, l launch) {
 			return
 		}
 		time.Sleep(2500 * time.Millisecond)
-		if pcmanfmDesktop() {
+		if PcmanfmDesktop() {
 			return
 		}
 	}
@@ -334,7 +335,7 @@ func SetDesktopIcons(on bool, gui string) (string, error) {
 	f := filepath.Join(userAutostart(), "nekowall-escritorio.desktop")
 	if on {
 		text := "[Desktop Entry]\nType=Application\nName=NekoWall (iconos del escritorio)\nExec=" + l.prefix() +
-			"\"" + gui + "\" " + args + "\nNoDisplay=true\n"
+			"\"" + gui + "\" " + args + "\nNotShowIn=KDE;MATE;GNOME;XFCE;\nNoDisplay=true\n"
 		if err := os.WriteFile(f, []byte(text), 0o644); err != nil {
 			return "", err
 		}
@@ -348,9 +349,9 @@ func SetDesktopIcons(on bool, gui string) (string, error) {
 	if ini := wayfireIni(); sys.IsFile(ini) {
 		text := toggleWayfire(sys.ReadText(ini), on)
 		if on {
-			text = iniSet(text, "autostart", "nekowall_desktop", l.prefix()+gui+" "+args)
+			text = rcfile.IniSet(text, "autostart", "nekowall_desktop", l.prefix()+gui+" "+args)
 		} else {
-			text = iniRemove(text, "autostart", "nekowall_desktop")
+			text = rcfile.IniRemove(text, "autostart", "nekowall_desktop")
 		}
 		if err := sys.WriteIfChanged(ini, text); err != nil {
 			return "", err
@@ -373,7 +374,7 @@ func SetDesktopIcons(on bool, gui string) (string, error) {
 		// Si hay un vídeo de fondo, el escritorio de pcmanfm-qt vuelve transparente para que se vea.
 		if svg, err := transparentSVG(); err == nil && len(st.Keys("pid.")) > 0 {
 			conf := settingsConf(l.profile)
-			text := iniSet(iniSet(sys.ReadText(conf), "Desktop", "Wallpaper", svg), "Desktop", "WallpaperMode", "tile")
+			text := rcfile.IniSet(rcfile.IniSet(sys.ReadText(conf), "Desktop", "Wallpaper", svg), "Desktop", "WallpaperMode", "tile")
 			os.MkdirAll(filepath.Dir(conf), 0o755)
 			os.WriteFile(conf, []byte(text), 0o644)
 		}
@@ -387,7 +388,7 @@ func toggleWayfire(text string, on bool) string {
 	var out []string
 	in := false
 	for _, line := range sys.Lines(text) {
-		if name, ok := section(line); ok {
+		if name, ok := rcfile.Section(line); ok {
 			in = name == "autostart"
 		}
 		t := strings.TrimSpace(line)
@@ -399,7 +400,7 @@ func toggleWayfire(text string, on bool) string {
 		}
 		out = append(out, line)
 	}
-	return joinLines(out)
+	return rcfile.JoinLines(out)
 }
 
 // toggleXDG desactiva el autostart XDG del escritorio de pcmanfm-qt con Hidden=true (en ~/.config/autostart, con
@@ -432,7 +433,7 @@ func toggleXDG(on bool) error {
 					keep = append(keep, l)
 				}
 			}
-			if err := os.WriteFile(f, []byte(joinLines(keep)), 0o644); err != nil {
+			if err := os.WriteFile(f, []byte(rcfile.JoinLines(keep)), 0o644); err != nil {
 				return err
 			}
 		}

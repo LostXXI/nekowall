@@ -6,8 +6,8 @@
 # compila e instala el programa para tu usuario.
 #
 #   ./install.sh                 detecta el escritorio y pregunta en cada paso
-#   ./install.sh --kde | --mate | --niri | --wlroots  fuerza el escritorio
-#                                (wlroots = Wayfire, sway, labwc, Hyprland, river…)
+#   ./install.sh --kde | --mate | --xfce | --lxqt | --x11 | --niri | --wlroots  fuerza el escritorio
+#                                (wlroots = Wayfire, sway, labwc, Hyprland, river…; x11 = i3, Openbox, IceWM, JWM, bspwm…)
 #   ./install.sh --deps-only     solo instala las dependencias
 #   ./install.sh --uninstall     desinstala NekoWall y los paquetes que instaló este script (los que ya tenías, no)
 #   ./install.sh --yes  (-y)     responde «sí» a todo (sin preguntas)
@@ -25,12 +25,16 @@ COMUNES="git go gcc qt6-base-devel qt6-declarative-devel qt6-svg xdg-utils ffmpe
 KDE="qt6-wayland layer-shell-qt kf6-qqc2-desktop-style qt6-multimedia libkf6screen"
 command -v pkg-config >/dev/null 2>&1 || COMUNES="$COMUNES pkg-config"     # o pkgconf, que hace lo mismo
 MATE="mpv xwinwrap xprop xdotool xrandr wmctrl qt6-multimedia"
+X11="$MATE"      # XFCE, LXQt y gestores de ventanas de X11
 NIRI="mpvpaper awww layer-shell-qt qt6-wayland qt6-multimedia"
 WLR="mpvpaper swaybg wlr-randr lswt layer-shell-qt qt6-wayland qt6-multimedia"
 # Arch / Artix (pacman). mpvpaper y lswt están en AUR: se instalan con yay o paru si los hay.
 ARCH_COMUNES="git base-devel go qt6-base qt6-declarative qt6-svg xdg-utils ffmpeg glib2 yt-dlp"
 ARCH_WLR="swaybg wlr-randr layer-shell-qt qt6-wayland qt6-multimedia"
 ARCH_AUR="mpvpaper lswt"
+# Opcional: colores del sistema según el fondo (en KDE basta matugen).
+COLORES="matugen adw-gtk3 papirus-icon-theme"
+ARCH_COLORES="matugen adw-gtk-theme papirus-icon-theme"
 
 # ── Opciones ────────────────────────────────────────────────────────────────
 ESCRITORIO=""
@@ -42,6 +46,7 @@ for a in "$@"; do
     case "$a" in
         --kde) ESCRITORIO=kde ;;
         --mate) ESCRITORIO=mate ;;
+        --xfce|--lxqt|--x11|--i3|--openbox|--icewm|--jwm|--bspwm|--fluxbox) ESCRITORIO=x11 ;;
         --niri) ESCRITORIO=niri ;;
         --wlroots|--wayfire|--sway|--labwc|--hyprland|--river) ESCRITORIO=wlroots ;;
         # (los nombres en español siguen funcionando, por compatibilidad)
@@ -255,7 +260,7 @@ desinstalar() {
     # 1. Parar los vídeos de fondo y devolver los iconos al escritorio de siempre.
     paso "Deteniendo NekoWall…"
     # (Los patrones empiezan por el programa: no alcanzan a un editor o una terminal que tenga «nekowall» en su orden.)
-    hacer pkill -f '^[^ ]*nekowall _(wlr|niri|mate)-video' || true
+    hacer pkill -f '^[^ ]*nekowall _(wlr|niri|mate|x11)-video' || true
     hacer pkill -f '^[^ ]*mpvpaper .*input-ipc-server=.*nekowall' || true
     hacer pkill -f '^[^ ]*xwinwrap .*input-ipc-server=.*nekowall' || true
     hacer pkill -f '^[^ ]*nekowall-gui( |$)' || true
@@ -269,14 +274,19 @@ desinstalar() {
         fi
     done
     if [ -x "$BIN/nekowall" ]; then
-        for e in wlr mate; do
+        # Si los colores del sistema siguen al fondo, vuelven el tema y los iconos de antes.
+        ! grep -q '^on=1' "$CONF/nekowall/colors.conf" 2>/dev/null || hacer "$BIN/nekowall" colors off \
+            || aviso "no se pudo volver al tema anterior: elígelo en los ajustes de tu escritorio."
+        # (los de XFCE y LXQt devuelven los iconos del escritorio; si hay algún aviso, no importa)
+        for e in x11 wlr mate; do
             [ "$("$BIN/nekowall" $e-desktop-icons status 2>/dev/null)" = on ] && hacer "$BIN/nekowall" $e-desktop-icons off --gui "$BIN/nekowall-gui" || true
         done
     fi
 
     # 2. Arranque y atajos.
     paso "Quitando el arranque y los atajos…"
-    hacer rm -f "$CONF/autostart/nekowall-fondo.desktop" "$CONF/autostart/nekowall-escritorio.desktop" "$CONF/autostart/nekowall-video.desktop"
+    [ ! -x "$BIN/nekowall" ] || hacer "$BIN/nekowall" x11-shortcut --remove || true      # XFCE, LXQt, i3, Openbox, sway, labwc…
+    hacer rm -f "$CONF/autostart/nekowall-x11.desktop" "$CONF/autostart/nekowall-fondo.desktop" "$CONF/autostart/nekowall-escritorio.desktop" "$CONF/autostart/nekowall-video.desktop"
     INI="$CONF/wayfire.ini"
     if [ -f "$INI" ]; then
         hacer sed -i -E '/^[[:space:]]*(nekowall|nekowall_desktop|binding_nekowall|command_nekowall)[[:space:]]*=/d' "$INI"
@@ -344,6 +354,7 @@ if [ -z "$ESCRITORIO" ]; then
         *mate*) ESCRITORIO=mate ;;
         *niri*) ESCRITORIO=niri ;;
         *wayfire*|*sway*|*labwc*|*hyprland*|*river*|*wlroots*) ESCRITORIO=wlroots ;;
+        *xfce*|*lxqt*) [ -n "${WAYLAND_DISPLAY:-}" ] || ESCRITORIO=x11 ;;
     esac
 fi
 # Si XDG_CURRENT_DESKTOP no lo dice (vacío, o p. ej. «LXQt» puesto para pcmanfm-qt), el compositor en marcha.
@@ -352,17 +363,21 @@ if [ -z "$ESCRITORIO" ]; then
         pgrep -x "$c" >/dev/null 2>&1 && { ESCRITORIO=wlroots; break; }
     done
     [ -z "$ESCRITORIO" ] && pgrep -x niri >/dev/null 2>&1 && ESCRITORIO=niri
+    for c in i3 openbox icewm jwm bspwm fluxbox herbstluftwm awesome dwm qtile xmonad spectrwm; do
+        if [ -z "$ESCRITORIO" ] && [ -n "${DISPLAY:-}" ] && pgrep -x "$c" >/dev/null 2>&1; then ESCRITORIO=x11; fi
+    done
 fi
 if [ -z "$ESCRITORIO" ]; then
     aviso "no reconozco tu escritorio (XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-vacío})."
-    echo "NekoWall funciona en KDE Plasma, MATE, niri y compositores wlroots (Wayfire, sway, labwc…)."
-    echo "Elige con --kde, --mate, --niri o --wlroots."
+    echo "NekoWall funciona en KDE Plasma, MATE, XFCE, LXQt, gestores de ventanas de X11 (i3, Openbox, IceWM, JWM…), niri y"
+    echo "compositores wlroots (Wayfire, sway, labwc…). Elige con --kde, --mate, --xfce, --lxqt, --x11, --niri o --wlroots."
     exit 1
 fi
 
 case "$ESCRITORIO" in
     kde) NOMBRE="KDE Plasma"; PAQUETES="$COMUNES $KDE" ;;
     mate) NOMBRE="MATE"; PAQUETES="$COMUNES $MATE" ;;
+    x11) NOMBRE="X11 (${XDG_CURRENT_DESKTOP:-gestor de ventanas})"; PAQUETES="$COMUNES $X11" ;;
     niri) NOMBRE="niri"; PAQUETES="$COMUNES $NIRI" ;;
     wlroots) NOMBRE="wlroots (${XDG_CURRENT_DESKTOP:-Wayfire/sway/labwc…})"; PAQUETES="$COMUNES $WLR" ;;
 esac
@@ -410,7 +425,7 @@ if [ "$GESTOR" = pacman ]; then
 fi
 
 # Tema de iconos: sin ninguno (solo hicolor), los iconos del escritorio de NekoWall saldrían vacíos.
-if [ "$ESCRITORIO" = wlroots ] || [ "$ESCRITORIO" = niri ]; then
+if [ "$ESCRITORIO" = wlroots ] || [ "$ESCRITORIO" = niri ] || [ "$ESCRITORIO" = x11 ]; then
     TEMAS=$(for d in /usr/share/icons/* "$HOME/.local/share/icons"/* "$HOME/.icons"/*; do
                 [ -f "$d/index.theme" ] && [ -d "$d/scalable" -o -d "$d/48x48" -o -d "$d/32x32" ] && basename "$d"
             done 2>/dev/null | grep -vx 'hicolor\|default\|locolor' | head -1)
@@ -472,6 +487,19 @@ else
 fi
 }
 
+# Colores del sistema según el fondo (opcional; después se activa en Ajustes).
+[ "$GESTOR" = pacman ] && COLORES="$ARCH_COLORES"
+[ "$ESCRITORIO" = kde ] && COLORES=matugen
+FALTAN=""
+for p in $COLORES; do
+    if [ "$GESTOR" = pacman ]; then pacman -Qq "$p"; else xbps-query "$p"; fi >/dev/null 2>&1 || FALTAN="$FALTAN $p"
+done
+if [ -n "$FALTAN" ] && preguntar_no "¿Instalar también lo que hace falta para que los colores del sistema sigan al fondo? (opcional:$FALTAN)"; then
+    # shellcheck disable=SC2086
+    if [ "$GESTOR" = pacman ]; then hacer $ROOT pacman -S --needed $FALTAN; else hacer $ROOT xbps-install -Sy $FALTAN; fi \
+        || aviso "no se pudieron instalar$FALTAN (NekoWall funciona igual sin ellos)."
+fi
+
 apuntar
 
 if [ "$ESCRITORIO" = kde ] && [ ! -d /usr/share/plasma/wallpapers/luisbocanegra.smart.video.wallpaper.reborn ] \
@@ -509,21 +537,7 @@ for d in "${XDG_DATA_HOME:-$HOME/.local/share}/icons" "$HOME/.icons" /usr/local/
     if [ -n "$(find "$d" \( -name nekowall.png -o -name nekowall.svg \) 2>/dev/null | head -n 1)" ]; then ICONO=nekowall; break; fi
 done
 
-DESKTOP="[Desktop Entry]
-Type=Application
-Name=NekoWall
-GenericName=Gestor de fondos de pantalla
-Comment=Cambia fondos de pantalla estáticos y animados
-Exec=$BIN/nekowall-gui
-Icon=$ICONO
-Terminal=false
-Categories=Settings;DesktopSettings;Qt;
-Actions=hud;
-
-[Desktop Action hud]
-Name=Selector rápido
-Exec=$BIN/nekowall-gui --hud
-X-KDE-Shortcuts=Meta+Alt+W"
+DESKTOP=$(sed "s|^Exec=nekowall-gui|Exec=$BIN/nekowall-gui|; s|^Icon=.*|Icon=$ICONO|" "$DIR/packaging/nekowall.desktop")
 if [ "$SIMULAR" = 1 ]; then
     echo "   [simulado] escribir $APPS/nekowall.desktop"
 else
@@ -604,10 +618,14 @@ if [ "$ESCRITORIO" = mate ]; then
         hacer mkdir -p "$(dirname "$PREGUNTADO")"
         hacer touch "$PREGUNTADO"
     fi
+elif [ "$ESCRITORIO" = x11 ]; then
+    # Arranque al iniciar sesión y atajos: en los ajustes de XFCE o LXQt, o en el archivo del gestor de ventanas.
+    hacer "$BIN/nekowall" x11-shortcut --gui "$BIN/nekowall-gui" || aviso "no se pudo registrar el atajo; hazlo en Ajustes → «Registrar atajo»."
+    ATAJOS="Meta+Alt+W abre el selector. En XFCE y LXQt, Meta+Alt+D muestra los iconos con un vídeo de fondo."
 elif [ "$ESCRITORIO" = wlroots ]; then
-    # Arranque al iniciar sesión (autostart XDG y, en Wayfire, wayfire.ini) y atajo Meta+Alt+W en Wayfire.
+    # Arranque al iniciar sesión (autostart XDG y, en Wayfire, sway y labwc, su archivo) y atajo Meta+Alt+W.
     hacer "$BIN/nekowall" wlr-shortcut --gui "$BIN/nekowall-gui"
-    ATAJOS="En Wayfire, Meta+Alt+W abre el selector. En sway/labwc/Hyprland añade el atajo a mano (docs/DETALLES.md)."
+    ATAJOS="En Wayfire, sway y labwc, Meta+Alt+W abre el selector. En Hyprland y river añade el atajo a mano (docs/DETALLES.md)."
 elif [ "$ESCRITORIO" = niri ]; then
     # ~/.config/niri/nekowall.kdl: atajo Meta+Alt+W y restaurar el fondo de vídeo al iniciar sesión.
     hacer "$BIN/nekowall" niri-shortcut --gui "$BIN/nekowall-gui"
