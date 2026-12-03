@@ -508,13 +508,19 @@ APPS="$HOME/.local/share/applications"
 hacer mkdir -p "$BIN" "$APPS"
 hacer install -m755 build/nekowall build/nekowall-gui "$BIN/"
 
+# El icono: si hay uno llamado «nekowall» en los temas (el que se haya puesto el usuario), ese; si no, el genérico de fondos.
+ICONO=preferences-desktop-wallpaper
+for d in "${XDG_DATA_HOME:-$HOME/.local/share}/icons" "$HOME/.icons" /usr/local/share/icons /usr/share/icons; do
+    if [ -n "$(find "$d" \( -name nekowall.png -o -name nekowall.svg \) 2>/dev/null | head -n 1)" ]; then ICONO=nekowall; break; fi
+done
+
 DESKTOP="[Desktop Entry]
 Type=Application
 Name=NekoWall
 GenericName=Gestor de fondos de pantalla
 Comment=Cambia fondos de pantalla estáticos y animados
 Exec=$BIN/nekowall-gui
-Icon=preferences-desktop-wallpaper
+Icon=$ICONO
 Terminal=false
 Categories=Settings;DesktopSettings;Qt;
 Actions=hud;

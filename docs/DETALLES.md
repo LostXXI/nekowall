@@ -304,6 +304,9 @@ EOF
 
 En KDE ejecuta además `kbuildsycoca6` para que el menú lo vea al momento.
 
+**Icono propio:** guarda tu imagen como `~/.local/share/icons/hicolor/256x256/apps/nekowall.png` y vuelve a ejecutar
+`./install.sh` (o pon `Icon=nekowall` en el acceso). El instalador la usa y no la cambia al actualizar.
+
 ## Desinstalar
 
 `./install.sh --uninstall` (con `--dry-run` solo muestra lo que haría):
