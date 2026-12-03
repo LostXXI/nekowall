@@ -1,0 +1,365 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+
+// Package sys reúne lo que todos los escritorios necesitan del sistema: carpetas XDG, procesos y archivos de estado.
+package sys
+
+import (
+	"bytes"
+	"errors"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/LostXXI/nekowall/internal/backend"
+)
+
+// ── Carpetas ────────────────────────────────────────────────────────────────
+
+func xdg(env, fallback string) string {
+	if v := os.Getenv(env); v != "" {
+		return v
+	}
+	if h := os.Getenv("HOME"); h != "" {
+		return filepath.Join(h, fallback)
+	}
+	return "."
+}
+
+// ConfigHome es ~/.config, CacheHome ~/.cache y DataHome ~/.local/share (o sus variables XDG).
+func ConfigHome() string { return xdg("XDG_CONFIG_HOME", ".config") }
+func CacheHome() string  { return xdg("XDG_CACHE_HOME", ".cache") }
+func DataHome() string   { return xdg("XDG_DATA_HOME", ".local/share") }
+
+// CacheDir es la caché de NekoWall (~/.cache/nekowall).
+func CacheDir() string { return filepath.Join(CacheHome(), "nekowall") }
+
+// RuntimeDir es la carpeta de sockets y pids de NekoWall ($XDG_RUNTIME_DIR/nekowall).
+func RuntimeDir() string {
+	d := os.Getenv("XDG_RUNTIME_DIR")
+	if d == "" {
+		d = os.TempDir()
+	}
+	return filepath.Join(d, "nekowall")
+}
+
+// CurrentDesktopIs dice si XDG_CURRENT_DESKTOP (lista separada por «:») contiene ese nombre.
+func CurrentDesktopIs(name string) bool {
+	for _, p := range strings.Split(os.Getenv("XDG_CURRENT_DESKTOP"), ":") {
+		if strings.EqualFold(p, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// ── Archivos ────────────────────────────────────────────────────────────────
+
+func IsFile(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.Mode().IsRegular()
+}
+
+func IsDir(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
+}
+
+func Exists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// NotEmpty dice si es un archivo con algo dentro (los programas que fallan a veces dejan uno vacío).
+func NotEmpty(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.Size() > 0
+}
+
+// Canonical resuelve la ruta real (absoluta y sin enlaces simbólicos). Falla si no existe.
+func Canonical(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(abs)
+}
+
+// Fresh dice si out existe, no está vacío y es al menos tan reciente como src.
+func Fresh(out, src string) bool {
+	a, err1 := os.Stat(out)
+	b, err2 := os.Stat(src)
+	return err1 == nil && err2 == nil && a.Size() > 0 && !a.ModTime().Before(b.ModTime())
+}
+
+// ReadText devuelve el contenido, o "" si no se puede leer.
+func ReadText(p string) string { b, _ := os.ReadFile(p); return string(b) }
+
+// WriteIfChanged escribe solo si el contenido es distinto (los escritorios recargan al ver un cambio).
+func WriteIfChanged(p, text string) error {
+	if b, err := os.ReadFile(p); err == nil && string(b) == text {
+		return nil
+	}
+	return os.WriteFile(p, []byte(text), 0o644)
+}
+
+// WriteAtomic escribe en un temporal y lo renombra: quien lo lea a la vez nunca lo ve a medias.
+func WriteAtomic(p, text string) error {
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
+}
+
+// Lines separa en líneas (sin una vacía al final, y quitando el \r de Windows).
+func Lines(s string) []string {
+	if s == "" {
+		return nil
+	}
+	ls := strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+	for i := range ls {
+		ls[i] = strings.TrimSuffix(ls[i], "\r")
+	}
+	return ls
+}
+
+// LastLine es la última línea con texto de una salida (donde ffmpeg y curl dicen el motivo del fallo).
+func LastLine(s, fallback string) string {
+	ls := Lines(strings.TrimSpace(s))
+	if len(ls) == 0 {
+		return fallback
+	}
+	return ls[len(ls)-1]
+}
+
+// Reason es el motivo de un error de archivo sin repetir la operación ni la ruta («permission denied»).
+func Reason(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err.Error()
+	}
+	return err.Error()
+}
+
+// ── Programas ───────────────────────────────────────────────────────────────
+
+// Has dice si hay un programa con ese nombre en el PATH.
+func Has(cmd string) bool {
+	for _, d := range filepath.SplitList(os.Getenv("PATH")) {
+		if IsFile(filepath.Join(d, cmd)) {
+			return true
+		}
+	}
+	return false
+}
+
+// Run ejecuta y devuelve la salida; si falla, un error con lo que dijo el programa.
+func Run(cmd string, args ...string) (string, error) {
+	out, errb, err := Exec(cmd, args...)
+	if ExitedWithError(err) {
+		return "", backend.ErrCommand(strings.Join(append([]string{cmd}, args...), " "), strings.TrimSpace(errb))
+	}
+	if err != nil {
+		return "", backend.ErrCommand(cmd, err.Error())
+	}
+	return out, nil
+}
+
+// Runner ejecuta un programa; en las pruebas se sustituye para no necesitar el escritorio de verdad.
+type Runner func(cmd string, args ...string) (stdout, stderr string, err error)
+
+// Exec es el Runner de verdad.
+func Exec(cmd string, args ...string) (string, string, error) {
+	var out, errb bytes.Buffer
+	c := exec.Command(cmd, args...)
+	c.Stdout, c.Stderr = &out, &errb
+	err := c.Run()
+	return out.String(), errb.String(), err
+}
+
+// ExitedWithError dice si el programa se ejecutó pero terminó mal (y no que falte o no se pueda lanzar).
+func ExitedWithError(err error) bool {
+	var ee *exec.ExitError
+	return errors.As(err, &ee)
+}
+
+// Output es la salida de un programa, acabe como acabe ("" si no está).
+func Output(cmd string, args ...string) string {
+	b, _ := exec.Command(cmd, args...).Output()
+	return string(b)
+}
+
+// OK ejecuta sin mirar la salida y dice si terminó bien.
+func OK(cmd string, args ...string) bool { return exec.Command(cmd, args...).Run() == nil }
+
+// Detach lanza un programa que sigue vivo aunque se cierre NekoWall, y devuelve su pid.
+func Detach(c *exec.Cmd) (int, error) {
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := c.Start(); err != nil {
+		return 0, backend.ErrCommand(filepath.Base(c.Path), err.Error())
+	}
+	pid := c.Process.Pid
+	go c.Wait() // si NekoWall sigue en marcha, no deja un proceso zombi
+	return pid, nil
+}
+
+// RunBounded ejecuta como mucho durante limit; si no acaba, lo mata. Dice si terminó bien a tiempo.
+func RunBounded(c *exec.Cmd, limit time.Duration) bool {
+	if c.Start() != nil {
+		return false
+	}
+	done := make(chan error, 1)
+	go func() { done <- c.Wait() }()
+	select {
+	case err := <-done:
+		return err == nil
+	case <-time.After(limit):
+		c.Process.Kill()
+		<-done
+		return false
+	}
+}
+
+// WaitFor comprueba cada step, como mucho tries veces, hasta que ok sea cierto.
+func WaitFor(tries int, step time.Duration, ok func() bool) bool {
+	for i := 0; i < tries; i++ {
+		if ok() {
+			return true
+		}
+		time.Sleep(step)
+	}
+	return false
+}
+
+// ── Procesos (/proc) ────────────────────────────────────────────────────────
+
+// Pids son los procesos en marcha.
+func Pids() []int {
+	ents, _ := os.ReadDir("/proc")
+	var out []int
+	for _, e := range ents {
+		if pid, err := strconv.Atoi(e.Name()); err == nil {
+			out = append(out, pid)
+		}
+	}
+	return out
+}
+
+// Cmdline son los argumentos de un proceso (vacío si ya no existe).
+func Cmdline(pid int) []string {
+	b, _ := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
+	s := strings.TrimRight(string(b), "\x00")
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\x00")
+}
+
+// IsProgram dice si el proceso sigue vivo y su programa es name.
+func IsProgram(pid int, name string) bool {
+	a := Cmdline(pid)
+	return len(a) > 0 && filepath.Base(a[0]) == name
+}
+
+// PidsOf son los procesos cuyo programa es name.
+func PidsOf(name string) []int {
+	var out []int
+	for _, p := range Pids() {
+		if IsProgram(p, name) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// FirstRunning es el primero de esos programas que está en marcha, o "". Recorre los procesos una sola vez: se usa en
+// cada orden para saber el escritorio.
+func FirstRunning(names ...string) string {
+	best := len(names)
+	for _, p := range Pids() {
+		if a := Cmdline(p); len(a) > 0 {
+			if i := slices.Index(names[:best], filepath.Base(a[0])); i >= 0 {
+				best = i
+			}
+		}
+	}
+	if best == len(names) {
+		return ""
+	}
+	return names[best]
+}
+
+// ProcessNamed dice si hay un proceso con ese nombre (el de `pgrep -x`).
+func ProcessNamed(name string) bool {
+	for _, p := range Pids() {
+		if strings.TrimSpace(ReadText("/proc/"+strconv.Itoa(p)+"/comm")) == name {
+			return true
+		}
+	}
+	return false
+}
+
+// Subcommand dice si el proceso es un NekoWall interno: su PRIMER argumento es exactamente sub (no basta con
+// mencionarlo, como haría un `pgrep -f` en una terminal).
+func Subcommand(pid int, sub string) bool {
+	a := Cmdline(pid)
+	return len(a) > 1 && a[1] == sub
+}
+
+// OtherRunning dice si hay otro proceso (no este) con ese subcomando.
+func OtherRunning(sub string) bool {
+	for _, p := range Pids() {
+		if p != os.Getpid() && Subcommand(p, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+func Term(pid int) { syscall.Kill(pid, syscall.SIGTERM) }
+
+func Alive(pid int) bool { return Exists("/proc/" + strconv.Itoa(pid)) }
+
+// ── Estado «clave=valor» ────────────────────────────────────────────────────
+
+// State es un archivo de estado de ~/.config/nekowall (niri.conf, wlr.conf).
+type State map[string]string
+
+// ReadState lee el archivo; vacío si no existe.
+func ReadState(path string) State {
+	st := State{}
+	for _, l := range Lines(ReadText(path)) {
+		if k, v, ok := strings.Cut(l, "="); ok {
+			st[strings.TrimSpace(k)] = strings.TrimSpace(v)
+		}
+	}
+	return st
+}
+
+// Keys devuelve, ordenadas, las claves que empiezan por prefix, sin él.
+func (s State) Keys(prefix string) []string {
+	var out []string
+	for k := range s {
+		if rest, ok := strings.CutPrefix(k, prefix); ok {
+			out = append(out, rest)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (s State) Write(path string) error {
+	var b strings.Builder
+	for _, k := range s.Keys("") {
+		b.WriteString(k + "=" + s[k] + "\n")
+	}
+	return WriteAtomic(path, b.String())
+}

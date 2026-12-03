@@ -1,0 +1,53 @@
+nekowall — gestor de fondos de pantalla (prototipo)
+
+USO:
+  nekowall import <ruta>...            Indexa archivos o carpetas (sin copiar)
+  nekowall list [--video|--static] [--favorites] [--search TEXTO]
+  nekowall apply <id|ruta> [--monitor PANTALLA]
+                                       Aplica un fondo (en todas las pantallas o en una)
+  nekowall next | previous [--monitor PANTALLA]
+                                       Siguiente / anterior de la biblioteca
+  nekowall restore [--monitor PANTALLA]
+                                       Vuelve al fondo anterior
+  nekowall monitors                    Pantallas conectadas y el fondo de cada una
+  nekowall favorite <id> [--off]       Marca o desmarca favorito
+  nekowall remove <id>... [--forget]   Quita de la biblioteca (no borra el archivo); --forget:
+                                       el archivo ya se borró (no se marca como ignorado)
+  nekowall sync                        Busca fondos nuevos en las carpetas añadidas (y crea
+                                       Imágenes/nekowallpapers, la carpeta propia de NekoWall)
+  nekowall folders [--forget <ruta>]   Carpetas que se revisan (o deja de revisar una)
+  nekowall status                      Backend, capacidades y fondo actual
+  nekowall thumbs [--force]            Genera las miniaturas que falten (ffmpeg)
+  nekowall probe <ruta>...             Resolución y fps de los vídeos (JSON)
+  nekowall optimize <id|ruta> [--width 1920] [--height 1080] [--fps 30] [--replace-in-library]
+                                       Vídeo: copia «<nombre> (1080p30).mp4» junto al original.
+                                       Imagen: copia recortada a la pantalla «<nombre> (1920x1080).jpg».
+                                       Imagen con encuadre: --scale S (o --scale-x SX --scale-y SY para
+                                       estirarla) --x X --y Y [--fill blur|black]
+                                       [--apply [--monitor PANTALLA]]
+                                       (S = píxeles de pantalla por píxel de imagen; X,Y = esquina de la
+                                       imagen en la pantalla). Siempre parte del original.
+                                       Con --replace-in-library la biblioteca usa la copia (y si era
+                                       el fondo puesto, se cambia por la copia)
+  nekowall wlr-desktop-icons on|off|status --gui RUTA
+  nekowall mate-desktop-icons on|off|status --gui RUTA
+                                       Iconos del escritorio de NekoWall (encima del fondo animado)
+  nekowall wlr-shortcut --gui RUTA      Wayfire/sway/labwc…: arranque al iniciar sesión (y atajo en Wayfire)
+  nekowall niri-shortcut --gui RUTA     niri: atajo Meta+Alt+W y arranque de NekoWall (nekowall.kdl)
+  nekowall link-info <enlace>          Título, vista previa y formatos de un enlace (JSON; usa yt-dlp)
+  nekowall link-preview <enlace>       Vista previa corta en H.264 (para vídeos AV1/H.265)
+  nekowall link-download <enlace> --format ID [--convert ALTURA [--reencode]] [--title T] [--out CARPETA]
+                                       Descarga ese formato (sin audio) a nekowallpapers
+  nekowall fit-source <ruta>           Original de una copia ajustada y su tamaño (JSON)
+  nekowall video-settings [--pause-mode 0-3] [--battery on|off] [--battery-level N]
+                                       Pausa del vídeo: 0 pantalla completa/maximizada,
+                                       1 ventana activa, 2 cualquier ventana, 3 nunca
+  nekowall relocate <carpeta-vieja> <carpeta-nueva>
+                                       Tras mover/renombrar una carpeta: actualiza las rutas de
+                                       la biblioteca (conserva favoritos) y las miniaturas
+  nekowall peek                        MATE: muestra u oculta los iconos del escritorio con un vídeo de fondo
+  nekowall help
+
+`list`, `status`, `import`, `sync`, `folders`, `monitors` y `video-settings` aceptan --json (formato para la interfaz gráfica).
+La interfaz gráfica es el programa aparte `nekowall-gui` (carpeta app/).
+Variables: NEKOWALL_DB para elegir la ruta de la base de datos.

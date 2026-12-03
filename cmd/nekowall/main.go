@@ -1,0 +1,736 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+
+// nekowall es el programa de terminal de NekoWall. La interfaz gráfica (nekowall-gui) lo usa para todo: le pide JSON
+// con --json y lee su salida de errores («error: …»).
+package main
+
+import (
+	_ "embed"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/nekowall/internal/core"
+	"github.com/LostXXI/nekowall/internal/jsonv"
+	"github.com/LostXXI/nekowall/internal/library"
+	"github.com/LostXXI/nekowall/internal/mate"
+	"github.com/LostXXI/nekowall/internal/niri"
+	"github.com/LostXXI/nekowall/internal/pause"
+	"github.com/LostXXI/nekowall/internal/plasma"
+	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/nekowall/internal/wlr"
+)
+
+//go:embed ayuda.txt
+var help string
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+// ── Argumentos ──────────────────────────────────────────────────────────────
+
+// options son los argumentos de una orden: «--nombre», «--nombre valor» y sueltos.
+type options []string
+
+// withValue son las opciones a las que sigue un valor.
+var withValue = []string{"--height", "--width", "--fps", "--scale", "--scale-x", "--scale-y", "--x", "--y", "--fill", "--monitor",
+	"--format", "--convert", "--title", "--out", "--gui", "--pause-mode", "--battery", "--battery-level"}
+
+func (o options) has(name string) bool { return slices.Contains(o, name) }
+
+// value es el valor de «--nombre valor» (ok = false si no está).
+func (o options) value(name string) (string, bool) {
+	if i := slices.Index(o, name); i >= 0 && i+1 < len(o) {
+		return o[i+1], true
+	}
+	return "", false
+}
+
+func (o options) or(name, d string) string {
+	if v, ok := o.value(name); ok {
+		return v
+	}
+	return d
+}
+
+// integer es un número entero no negativo.
+func (o options) integer(name string, d int) (int, error) {
+	v, ok := o.value(name)
+	if !ok {
+		return d, nil
+	}
+	n, err := strconv.ParseUint(v, 10, 31)
+	if err != nil {
+		return 0, fmt.Errorf("%s inválido", name)
+	}
+	return int(n), nil
+}
+
+// number es un número con decimales, o nil si no está.
+func (o options) number(name string) (*float64, error) {
+	v, ok := o.value(name)
+	if !ok {
+		return nil, nil
+	}
+	n, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		return nil, fmt.Errorf("%s inválido", name)
+	}
+	return &n, nil
+}
+
+// args son los argumentos sueltos (ni opciones ni sus valores).
+func (o options) args() []string {
+	var out []string
+	for i, a := range o {
+		if !strings.HasPrefix(a, "--") && (i == 0 || !slices.Contains(withValue, o[i-1])) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// first es el primer argumento suelto, o un error que dice qué falta.
+func (o options) first(what string) (string, error) {
+	if a := o.args(); len(a) > 0 {
+		return a[0], nil
+	}
+	return "", errors.New("falta " + what)
+}
+
+func printJSON(v any) { fmt.Println(jsonv.Text(v)) }
+
+// ── Carpetas de NekoWall ────────────────────────────────────────────────────
+
+func dbPath() string {
+	if p := os.Getenv("NEKOWALL_DB"); p != "" {
+		return p
+	}
+	return filepath.Join(sys.DataHome(), "nekowall/library.db")
+}
+
+func thumbsDir() string { return filepath.Join(sys.CacheDir(), "thumbs") }
+
+func thumbPath(id string) string { return filepath.Join(thumbsDir(), id+".jpg") }
+
+// picturesDir es la carpeta de imágenes del usuario (XDG_PICTURES_DIR de ~/.config/user-dirs.dirs; si no, ~/Pictures).
+func picturesDir() string {
+	home := os.Getenv("HOME")
+	for _, l := range sys.Lines(sys.ReadText(filepath.Join(sys.ConfigHome(), "user-dirs.dirs"))) {
+		v, ok := strings.CutPrefix(strings.TrimSpace(l), "XDG_PICTURES_DIR=")
+		if !ok {
+			continue
+		}
+		p := strings.Trim(strings.TrimSpace(v), `"`)
+		if rest, ok := strings.CutPrefix(p, "$HOME"); ok {
+			p = filepath.Join(home, rest)
+		}
+		if p = filepath.Clean(p); filepath.IsAbs(p) && p != filepath.Clean(home) {
+			return p
+		}
+	}
+	return filepath.Join(home, "Pictures")
+}
+
+// defaultFolder es la carpeta propia de NekoWall: «nekowallpapers» dentro de Imágenes. Se crea y se vigila sola; lo que
+// se copia ahí aparece en la biblioteca. Si el usuario deja de vigilarla, no se vuelve a crear. "" si no se puede.
+func defaultFolder(lib *library.Library) string {
+	const key = "default_folder"
+	p, ok, err := lib.State(key)
+	if err != nil {
+		return ""
+	}
+	if ok {
+		if !sys.IsDir(p) {
+			folders, _ := lib.Folders()
+			if slices.Contains(folders, p) && os.MkdirAll(p, 0o755) != nil {
+				return ""
+			}
+		}
+		return p
+	}
+	p = filepath.Join(picturesDir(), "nekowallpapers")
+	if os.MkdirAll(p, 0o755) != nil {
+		return ""
+	}
+	if p, err = sys.Canonical(p); err != nil {
+		return ""
+	}
+	if _, err := lib.Import(p); err != nil { // la registra como carpeta vigilada
+		return ""
+	}
+	if lib.SetState(key, p) != nil {
+		return ""
+	}
+	return p
+}
+
+// linkOfficial vincula los fondos oficiales de neko-void (paquete «neko-backgrounds») como carpeta vigilada, una sola vez
+// y solo en neko-void (se reconoce por marker, un archivo que trae el paquete): en otro sistema dir puede tener cualquier
+// cosa. Si el usuario la quita, no vuelve. Los archivos son del sistema: NekoWall solo los lee.
+func linkOfficial(lib *library.Library, marker, dir string) {
+	const key = "official_folder"
+	if _, done, err := lib.State(key); done || err != nil || !sys.IsFile(marker) || !sys.IsDir(dir) {
+		return
+	}
+	dir, err := sys.Canonical(dir)
+	if err != nil {
+		return
+	}
+	if _, err := lib.Import(dir); err == nil {
+		lib.SetState(key, dir)
+	}
+}
+
+// ── Escritorio ──────────────────────────────────────────────────────────────
+
+// detectBackend elige el escritorio según el entorno; NEKOWALL_BACKEND=mate|plasma|niri|wlroots lo fuerza.
+func detectBackend() backend.Backend {
+	switch os.Getenv("NEKOWALL_BACKEND") {
+	case "mate":
+		return mate.New()
+	case "plasma":
+		return plasma.New()
+	case "niri":
+		return niri.Backend{}
+	case "wlroots", "wlr":
+		return wlr.Backend{}
+	}
+	switch {
+	case niri.IsCurrentDesktop():
+		return niri.Backend{}
+	case wlr.IsCurrentDesktop():
+		return wlr.Backend{}
+	case mate.IsCurrentDesktop():
+		return mate.New()
+	}
+	return plasma.New()
+}
+
+// ── Órdenes ─────────────────────────────────────────────────────────────────
+
+func run(args []string) error {
+	cmd := "help"
+	if len(args) > 0 {
+		cmd, args = args[0], args[1:]
+	}
+	opts := options(args)
+	switch cmd {
+	case "help", "-h", "--help":
+		fmt.Print(help)
+		return nil
+	case "gui":
+		return errors.New("usa el programa `nekowall-gui` (carpeta app/)")
+	case "hud":
+		return errors.New("usa el programa `nekowall-gui --hud` (carpeta app/)")
+
+	// Procesos internos: los vigilantes de los vídeos de fondo (los lanza apply) y la restauración al iniciar sesión.
+	case mate.Watcher:
+		legacy := "" // con ruta: autostart de versiones anteriores
+		if len(args) > 0 {
+			legacy = args[0]
+		}
+		return mate.RunWatcher(legacy)
+	case niri.Watcher:
+		niri.RunWatcher()
+		return nil
+	case wlr.Watcher:
+		wlr.RunWatcher()
+		return nil
+	case "_niri-restore":
+		n, err := niri.Backend{}.Restore()
+		return say(fmt.Sprint("Vídeos de fondo restaurados: ", n), err)
+	case "_wlr-restore":
+		n, err := wlr.Backend{}.Restore()
+		return say(fmt.Sprint("Fondos restaurados: ", n), err)
+
+	// Integración con cada escritorio.
+	case "wlr-desktop-icons":
+		return desktopIcons(cmd, opts, wlr.DesktopIconsEnabled, wlr.SetDesktopIcons)
+	case "mate-desktop-icons":
+		return desktopIcons(cmd, opts, mate.DesktopIconsEnabled, mate.SetDesktopIcons)
+	case "wlr-shortcut":
+		return shortcut(cmd, opts, wlr.RegisterShortcut)
+	case "niri-shortcut":
+		return shortcut(cmd, opts, niri.RegisterShortcut)
+	case "peek":
+		shown, err := mate.TogglePeek()
+		if shown {
+			return say("Escritorio visible (vídeo en pausa)", err)
+		}
+		return say("Vídeo de fondo reanudado", err)
+	}
+
+	f, ok := commands[cmd]
+	if !ok {
+		return fmt.Errorf("comando desconocido: %s (prueba `nekowall help`)", cmd)
+	}
+	lib, err := library.Open(dbPath())
+	if err != nil {
+		return err
+	}
+	defer lib.Close()
+	a := &app{Service: &core.Service{Library: lib, Backend: detectBackend()}, json: opts.has("--json")}
+	return f(a, slices.DeleteFunc(opts, func(s string) bool { return s == "--json" }))
+}
+
+// say imprime el mensaje si no hubo error.
+func say(msg string, err error) error {
+	if err == nil {
+		fmt.Println(msg)
+	}
+	return err
+}
+
+func desktopIcons(cmd string, o options, enabled func() bool, set func(on bool, gui string) (string, error)) error {
+	what := "status"
+	if len(o) > 0 {
+		what = o[0]
+	}
+	if what == "status" {
+		fmt.Println(map[bool]string{true: "on", false: "off"}[enabled()])
+		return nil
+	}
+	if what != "on" && what != "off" {
+		return fmt.Errorf("uso: nekowall %s on|off|status --gui RUTA (no «%s»)", cmd, what)
+	}
+	gui, ok := o.value("--gui")
+	if !ok {
+		return errors.New("falta --gui /ruta/a/nekowall-gui")
+	}
+	return say(set(what == "on", gui))
+}
+
+func shortcut(cmd string, o options, register func(cli, gui string) (string, error)) error {
+	gui, ok := o.value("--gui")
+	if !ok {
+		return fmt.Errorf("uso: nekowall %s --gui /ruta/a/nekowall-gui", cmd)
+	}
+	cli, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return say(register(cli, gui))
+}
+
+// app es lo que necesitan las órdenes que usan la biblioteca.
+type app struct {
+	*core.Service
+	json bool // salida para la interfaz gráfica
+}
+
+var commands = map[string]func(*app, options) error{
+	"import": (*app).cmdImport, "list": (*app).cmdList, "apply": (*app).cmdApply, "next": (*app).cmdNext, "previous": (*app).cmdPrevious,
+	"restore": (*app).cmdRestore, "monitors": (*app).cmdMonitors, "favorite": (*app).cmdFavorite, "remove": (*app).cmdRemove,
+	"sync": (*app).cmdSync, "folders": (*app).cmdFolders, "status": (*app).cmdStatus, "thumbs": (*app).cmdThumbs, "probe": (*app).cmdProbe,
+	"optimize": (*app).cmdOptimize, "link-info": (*app).cmdLinkInfo, "link-preview": (*app).cmdLinkPreview,
+	"link-download": (*app).cmdLinkDownload, "fit-source": (*app).cmdFitSource, "relocate": (*app).cmdRelocate,
+	"video-settings": (*app).cmdVideoSettings,
+}
+
+func (a *app) cmdImport(o options) error {
+	if len(o) == 0 {
+		return errors.New("falta la ruta")
+	}
+	var total library.ImportReport
+	for _, p := range o {
+		r, err := a.Library.Import(p)
+		if err != nil {
+			r.Errors = []library.FileError{{Path: p, Msg: err.Error()}}
+		}
+		total.Added += r.Added
+		total.Duplicates += r.Duplicates
+		total.Unsupported += r.Unsupported
+		total.Errors = append(total.Errors, r.Errors...)
+	}
+	if a.json {
+		errs := []any{}
+		for _, e := range total.Errors {
+			errs = append(errs, map[string]any{"path": e.Path, "error": e.Msg})
+		}
+		printJSON(map[string]any{"added": total.Added, "duplicates": total.Duplicates, "unsupported": total.Unsupported, "errors": errs})
+		return nil
+	}
+	fmt.Printf("Añadidos: %d · duplicados: %d · no soportados: %d · errores: %d\n", total.Added, total.Duplicates, total.Unsupported, len(total.Errors))
+	for _, e := range total.Errors {
+		fmt.Fprintf(os.Stderr, "  %s: %s\n", e.Path, e.Msg)
+	}
+	return nil
+}
+
+func entryJSON(e library.Entry) map[string]any {
+	var size, mtime int64
+	if st, err := os.Stat(e.Path); err == nil {
+		size, mtime = st.Size(), st.ModTime().Unix()
+	}
+	thumb := thumbPath(e.ID)
+	if !sys.Exists(thumb) {
+		thumb = ""
+	}
+	return map[string]any{"id": e.ID, "path": e.Path, "name": backend.Stem(e.Path), "kind": e.Kind, "favorite": e.Favorite,
+		"missing": e.Missing, "size": size, "mtime": mtime, "thumb": thumb}
+}
+
+func (a *app) cmdList(o options) error {
+	var f library.Filter
+	for i := 0; i < len(o); i++ {
+		switch o[i] {
+		case "--video":
+			f.Kind = backend.Video
+		case "--static":
+			f.Kind = backend.Static
+		case "--favorites":
+			f.FavoritesOnly = true
+		case "--search":
+			if i++; i >= len(o) {
+				return errors.New("falta el texto de --search")
+			}
+			f.Query = o[i]
+		default:
+			return fmt.Errorf("opción desconocida: %s", o[i])
+		}
+	}
+	entries, err := a.Library.List(f)
+	if err != nil {
+		return err
+	}
+	if a.json {
+		out := []any{}
+		for _, e := range entries {
+			out = append(out, entryJSON(e))
+		}
+		printJSON(out)
+		return nil
+	}
+	for _, e := range entries {
+		star, missing := " ", ""
+		if e.Favorite {
+			star = "★"
+		}
+		if e.Missing {
+			missing = "  [falta el archivo]"
+		}
+		fmt.Printf("%s %s %-6s %s%s\n", e.ID, star, e.Kind, e.Path, missing)
+	}
+	return nil
+}
+
+// applied cuenta qué fondo se puso (y en qué pantalla).
+func applied(verb string, o options, w *backend.Wallpaper, err error) error {
+	if err != nil {
+		return err
+	}
+	on := ""
+	if m, ok := o.value("--monitor"); ok {
+		on = " (pantalla " + m + ")"
+	}
+	return say(verb+": "+w.Path+on, nil)
+}
+
+func (a *app) cmdApply(o options) error {
+	t, err := o.first("el id o la ruta")
+	if err != nil {
+		return err
+	}
+	w, err := a.ApplyTarget(t, o.or("--monitor", ""))
+	return applied("Aplicado", o, w, err)
+}
+
+func (a *app) cmdNext(o options) error {
+	w, err := a.Step(1, o.or("--monitor", ""))
+	return applied("Aplicado", o, w, err)
+}
+
+func (a *app) cmdPrevious(o options) error {
+	w, err := a.Step(-1, o.or("--monitor", ""))
+	return applied("Aplicado", o, w, err)
+}
+
+func (a *app) cmdRestore(o options) error {
+	w, err := a.RestorePrevious(o.or("--monitor", ""))
+	return applied("Restaurado", o, w, err)
+}
+
+func wallpaperJSON(w *backend.Wallpaper) any {
+	if w == nil {
+		return nil
+	}
+	return map[string]any{"id": w.ID, "path": w.Path, "kind": w.Kind}
+}
+
+func monitorsJSON(ms []core.MonitorStatus) []any {
+	out := []any{}
+	for _, m := range ms {
+		out = append(out, map[string]any{"name": m.Name, "x": m.X, "y": m.Y, "width": m.Width, "height": m.Height, "primary": m.Primary,
+			"current": wallpaperJSON(m.Current)})
+	}
+	return out
+}
+
+func (a *app) cmdMonitors(options) error {
+	s, err := a.Status()
+	if err != nil {
+		return err
+	}
+	if a.json {
+		printJSON(monitorsJSON(s.Monitors))
+		return nil
+	}
+	if len(s.Monitors) == 0 {
+		fmt.Println("Este escritorio no informa de sus pantallas.")
+	}
+	for _, m := range s.Monitors {
+		primary, cur := "", "—"
+		if m.Primary {
+			primary = " (principal)"
+		}
+		if m.Current != nil {
+			cur = m.Current.Path
+		}
+		fmt.Printf("%s%s  %d×%d en (%d, %d)  %s\n", m.Name, primary, m.Width, m.Height, m.X, m.Y, cur)
+	}
+	return nil
+}
+
+func (a *app) cmdFavorite(o options) error {
+	id, err := o.first("el id")
+	if err != nil {
+		return err
+	}
+	on := !o.has("--off")
+	ok, err := a.Library.SetFavorite(id, on)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("id desconocido: %s", id)
+	}
+	if on {
+		return say("Marcado como favorito", nil)
+	}
+	return say("Quitado de favorito", nil)
+}
+
+// fitSource es el original de una copia ajustada (se recuerda al crearla), o el propio archivo.
+func (a *app) fitSource(path string) string {
+	if p, _, _ := a.Library.State("fit_source@" + path); p != "" && sys.IsFile(p) {
+		return p
+	}
+	return path
+}
+
+// cmdRemove quita varios ids a la vez. --forget: el archivo ya se borró (p. ej. a la papelera): no se marca como
+// ignorado, así si el usuario lo recupera vuelve a aparecer.
+func (a *app) cmdRemove(o options) error {
+	forget, ids := o.has("--forget"), o.args()
+	if len(ids) == 0 {
+		return errors.New("falta el id")
+	}
+	// Si era una copia ajustada por NekoWall, su original oculto también sobra: se devuelve para que la interfaz lo mande
+	// a la papelera.
+	originals := []string{}
+	var unknown []string
+	for _, id := range ids {
+		remove := a.Library.Remove
+		if forget {
+			remove = a.Library.Forget
+			if e, _ := a.Library.Get(id); e != nil {
+				src := a.fitSource(e.Path)
+				if hidden, _ := a.Library.IsIgnored(src); hidden && src != e.Path {
+					originals = append(originals, src)
+				}
+			}
+		}
+		ok, err := remove(id)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			unknown = append(unknown, id)
+		}
+	}
+	switch {
+	case len(unknown) > 0:
+		return fmt.Errorf("id desconocido: %s", strings.Join(unknown, ", "))
+	case a.json:
+		printJSON(map[string]any{"removed": len(ids), "originals": originals})
+	case forget:
+		fmt.Println("Quitados de la biblioteca:", len(ids))
+	default:
+		fmt.Println("Quitado de la biblioteca (el archivo original no se toca):", len(ids))
+	}
+	return nil
+}
+
+func (a *app) cmdSync(options) error {
+	own := defaultFolder(a.Library)
+	linkOfficial(a.Library, "/usr/share/mate-background-properties/neko.xml", "/usr/share/backgrounds")
+	r, err := a.Library.SyncFolders()
+	if err != nil {
+		return err
+	}
+	if a.json {
+		printJSON(map[string]any{"added": r.Added, "recent": r.Recent, "removed": r.Removed, "missing": r.Missing,
+			"dirs": append([]string{}, r.Dirs...), "default_dir": own})
+		return nil
+	}
+	fmt.Printf("Fondos nuevos: %d · quitados (borrados de la carpeta): %d · archivos que faltan: %d\n", r.Added, r.Removed, r.Missing)
+	return nil
+}
+
+func (a *app) cmdFolders(o options) error {
+	if dir, ok := o.value("--forget"); ok {
+		if c, err := sys.Canonical(dir); err == nil {
+			dir = c
+		}
+		ok, err := a.Library.ForgetFolder(dir)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("esa carpeta no se estaba revisando: %s", dir)
+		}
+		return say("Ya no se revisa "+dir+" (sus fondos siguen en la biblioteca)", nil)
+	}
+	folders, err := a.Library.Folders()
+	if err != nil {
+		return err
+	}
+	if a.json {
+		printJSON(append([]string{}, folders...))
+		return nil
+	}
+	if len(folders) == 0 {
+		fmt.Println("No hay carpetas: añade una con «nekowall import <carpeta>».")
+	}
+	for _, d := range folders {
+		fmt.Println(d)
+	}
+	return nil
+}
+
+func (a *app) cmdStatus(options) error {
+	missing, err := a.Library.RefreshMissing()
+	if err != nil {
+		return err
+	}
+	s, err := a.Status()
+	if err != nil {
+		return err
+	}
+	c, kde := s.Capabilities, plasma.IsCurrentDesktop()
+	if a.json {
+		printJSON(map[string]any{
+			"backend": s.Backend, "kde": kde, "db": dbPath(), "thumbs_dir": thumbsDir(),
+			"capabilities": map[string]any{"static": c.Static, "video": c.Video, "per_monitor": c.PerMonitor, "pause": c.PauseVideo},
+			"current":      wallpaperJSON(s.Current), "monitors": monitorsJSON(s.Monitors),
+			"counts": map[string]any{"total": s.Counts.Total, "favorites": s.Counts.Favorites, "missing": missing},
+		})
+		return nil
+	}
+	fmt.Printf("Backend: %s (en KDE: %t)\n", s.Backend, kde)
+	fmt.Printf("Capacidades: estáticos=%t vídeo=%t por-monitor=%t pausa=%t\n", c.Static, c.Video, c.PerMonitor, c.PauseVideo)
+	cur := "(desconocido)"
+	if s.Current != nil {
+		cur = s.Current.Path
+	}
+	fmt.Println("Fondo actual:", cur)
+	fmt.Printf("Biblioteca: %d fondos · %d favoritos · %d sin archivo\n", s.Counts.Total, s.Counts.Favorites, missing)
+	return nil
+}
+
+func (a *app) cmdRelocate(o options) error {
+	if len(o) < 2 {
+		return errors.New("uso: nekowall relocate <carpeta-vieja> <carpeta-nueva>")
+	}
+	// La carpeta vieja ya no existe (se movió): solo se normaliza la nueva.
+	dir, err := sys.Canonical(o[1])
+	if err != nil {
+		return fmt.Errorf("%s: %s", o[1], sys.Reason(err))
+	}
+	moved, err := a.Library.Relocate(o[0], dir)
+	if err != nil {
+		return err
+	}
+	thumbs := 0
+	for _, m := range moved {
+		if os.Rename(thumbPath(m.OldID), thumbPath(m.NewID)) == nil {
+			thumbs++
+		}
+	}
+	fmt.Printf("Rutas actualizadas: %d · miniaturas conservadas: %d\n", len(moved), thumbs)
+	return nil
+}
+
+func (a *app) cmdVideoSettings(o options) error {
+	// Cada escritorio guarda la pausa en su sitio; las opciones son las mismas.
+	var load func() pause.Settings
+	var save func(pause.Settings) error
+	var available bool
+	switch b := a.Backend.(type) {
+	case *plasma.Backend:
+		load, save, available = b.PauseSettings, b.SetPauseSettings, b.VideoPluginInstalled()
+	case *mate.Backend:
+		load, save, available = mate.LoadSettings, mate.SaveSettings, b.VideoAvailable()
+	case niri.Backend:
+		load, save, available = niri.LoadSettings, niri.SaveSettings, niri.VideoAvailable()
+	case wlr.Backend:
+		load, save, available = wlr.LoadSettings, wlr.SaveSettings, wlr.VideoAvailable()
+	default:
+		return fmt.Errorf("las opciones de pausa del vídeo no existen en este escritorio (%s)", b.Name())
+	}
+	s := load()
+	set := false
+	number := func(name string, dst *int) error {
+		v, ok := o.value(name)
+		if !ok {
+			return nil
+		}
+		n, err := strconv.ParseUint(v, 10, 8)
+		if err != nil {
+			return fmt.Errorf("%s inválido: %s", name, v)
+		}
+		*dst, set = int(n), true
+		return nil
+	}
+	if err := errors.Join(number("--pause-mode", &s.Mode), number("--battery-level", &s.BatteryPercent)); err != nil {
+		return err
+	}
+	if v, ok := o.value("--battery"); ok {
+		switch v {
+		case "on", "true", "1":
+			s.BatteryPauses = true
+		case "off", "false", "0":
+			s.BatteryPauses = false
+		default:
+			return fmt.Errorf("--battery espera on u off, no «%s»", v)
+		}
+		set = true
+	}
+	if set {
+		if err := s.Validate(); err != nil {
+			return err
+		}
+		if err := save(s); err != nil {
+			return err
+		}
+	}
+	if a.json {
+		printJSON(map[string]any{"pause_mode": s.Mode, "battery_pauses": s.BatteryPauses, "battery_level": s.BatteryPercent, "plugin": available})
+		return nil
+	}
+	yes := map[bool]string{true: "sí", false: "no"}
+	fmt.Println("Pausar el vídeo con:", []string{"ventana maximizada o a pantalla completa", "ventana activa", "cualquier ventana visible", "nunca"}[s.Mode])
+	fmt.Printf("Pausar con batería baja: %s (por debajo del %d %%)\n", yes[s.BatteryPauses], s.BatteryPercent)
+	return nil
+}

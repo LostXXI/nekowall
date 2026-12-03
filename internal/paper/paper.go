@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+
+// Package paper tiene lo que niri y los compositores wlroots hacen igual: imágenes con awww, vídeos con mpvpaper
+// (uno por pantalla) y el estado con los pids de cada uno.
+package paper
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/nekowall/internal/pause"
+	"github.com/LostXXI/nekowall/internal/sys"
+)
+
+// Awww pone una imagen con awww (targets nil = todas las pantallas), arrancando su proceso si hace falta.
+func Awww(path string, targets []string) error {
+	ready := func() bool { _, err := sys.Run("awww", "query"); return err == nil }
+	if !ready() {
+		sys.Detach(exec.Command("awww-daemon"))
+		sys.WaitFor(30, 100*time.Millisecond, ready)
+	}
+	args := []string{"img", "--transition-type", "fade", "--transition-duration", "0.8"}
+	if targets != nil {
+		args = append(args, "-o", strings.Join(targets, ","))
+	}
+	_, err := sys.Run("awww", append(args, path)...)
+	return err
+}
+
+// Kill cierra el proceso guardado en esa clave, si sigue siendo ese programa, y la olvida.
+func Kill(st sys.State, key, program string) {
+	if pid, err := strconv.Atoi(st[key]); err == nil && sys.IsProgram(pid, program) {
+		sys.Term(pid)
+	}
+	delete(st, key)
+}
+
+// StopVideo cierra el mpvpaper de una pantalla.
+func StopVideo(monitor string, st sys.State) {
+	Kill(st, "pid."+monitor, "mpvpaper")
+	os.Remove(pause.PaperSocket(monitor))
+}
+
+// StartVideo pone un vídeo en una pantalla, en esa capa («bottom», «background»).
+func StartVideo(layer, monitor, video string, st sys.State) error {
+	StopVideo(monitor, st)
+	sock := pause.PaperSocket(monitor)
+	os.MkdirAll(filepath.Dir(sock), 0o755)
+	pid, err := sys.Detach(exec.Command("mpvpaper", "-l", layer, "-o", pause.PaperOptions(sock), monitor, video))
+	if err != nil {
+		return err
+	}
+	st["pid."+monitor] = strconv.Itoa(pid)
+	return nil
+}
+
+// Saved es el fondo guardado de una pantalla.
+type Saved struct{ Monitor, Path string }
+
+// SavedOn son los fondos guardados de las pantallas conectadas cuyo archivo sigue existiendo.
+func SavedOn(st sys.State, mons []backend.Monitor) []Saved {
+	var out []Saved
+	for _, m := range st.Keys("mon.") {
+		if p := st["mon."+m]; backend.Find(mons, m) != nil && sys.IsFile(p) {
+			out = append(out, Saved{m, p})
+		}
+	}
+	return out
+}
+
+// Watch pausa y reanuda cada vídeo según want. Termina cuando ya no queda ningún mpvpaper de NekoWall.
+// want recibe las pantallas con vídeo y los ajustes, y devuelve si hay que pausar cada una.
+func Watch(stateFile string, want func(monitors []string, s pause.Settings) map[string]bool) {
+	paused := map[string]bool{}
+	for tick := 0; ; tick++ {
+		st := sys.ReadState(stateFile)
+		var videos []string
+		for _, m := range st.Keys("pid.") {
+			if pid, err := strconv.Atoi(st["pid."+m]); err == nil && sys.IsProgram(pid, "mpvpaper") {
+				videos = append(videos, m)
+			}
+		}
+		if len(videos) == 0 {
+			return
+		}
+		for m, w := range want(videos, pause.LoadFile(stateFile)) {
+			was, known := paused[m]
+			// Cada ~5 s se reenvía aunque no haya cambiado: si el vídeo quedó en pausa (o en marcha) por otra
+			// causa, se corrige solo.
+			if (!known || was != w || tick%6 == 0) && pause.Set(pause.PaperSocket(m), w) {
+				paused[m] = w
+			}
+		}
+		time.Sleep(800 * time.Millisecond)
+	}
+}
+
+// SpawnWatcher arranca `nekowall <sub>` en segundo plano si no está ya en marcha.
+func SpawnWatcher(sub string) {
+	if sys.OtherRunning(sub) {
+		return
+	}
+	if exe, err := os.Executable(); err == nil {
+		sys.Detach(exec.Command(exe, sub))
+	}
+}

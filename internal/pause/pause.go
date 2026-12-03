@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+
+// Package pause tiene lo común a los vídeos de fondo de MATE, niri y wlroots: ajustes de pausa, batería,
+// órdenes a mpv y el fotograma que va debajo del vídeo.
+package pause
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/nekowall/internal/sys"
+)
+
+// Modos de pausa (los mismos que el plugin de vídeo de KDE).
+const (
+	WhenBig     = 0 // ventana maximizada o a pantalla completa
+	WhenActive  = 1 // ventana activa
+	WhenVisible = 2 // cualquier ventana visible
+	Never       = 3
+)
+
+// Settings son las opciones de Ajustes → «Vídeo: pausa y ahorro».
+type Settings struct {
+	Mode           int
+	BatteryPauses  bool
+	BatteryPercent int
+}
+
+// Default son los valores por defecto del plugin de KDE (main.xml de Smart Video Wallpaper Reborn).
+func Default() Settings { return Settings{Mode: WhenBig, BatteryPauses: true, BatteryPercent: 10} }
+
+// Validate comprueba los rangos.
+func (s Settings) Validate() error {
+	if s.Mode < 0 || s.Mode > 3 || s.BatteryPercent < 0 || s.BatteryPercent > 100 {
+		return fmt.Errorf("valores fuera de rango: modo %d (0-3), batería %d %% (0-100)", s.Mode, s.BatteryPercent)
+	}
+	return nil
+}
+
+func atMost(v string, max, d int) int {
+	if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= max {
+		return n
+	}
+	return d
+}
+
+// Load lee los ajustes de un estado; lo que falte o no valga toma el valor por defecto.
+func Load(get func(key string) (string, bool)) Settings {
+	s := Default()
+	if v, ok := get("pause_mode"); ok {
+		s.Mode = atMost(v, 3, s.Mode)
+	}
+	if v, ok := get("battery_pauses"); ok {
+		s.BatteryPauses = v == "true"
+	}
+	if v, ok := get("battery_level"); ok {
+		s.BatteryPercent = atMost(v, 100, s.BatteryPercent)
+	}
+	return s
+}
+
+// Save escribe los ajustes en un estado.
+func (s Settings) Save(set func(key, value string)) {
+	set("pause_mode", strconv.Itoa(s.Mode))
+	set("battery_pauses", strconv.FormatBool(s.BatteryPauses))
+	set("battery_level", strconv.Itoa(s.BatteryPercent))
+}
+
+// LoadFile y SaveFile son lo mismo sobre un archivo de estado de NekoWall.
+func LoadFile(path string) Settings {
+	st := sys.ReadState(path)
+	return Load(func(k string) (string, bool) { v, ok := st[k]; return v, ok })
+}
+
+func SaveFile(path string, s Settings) error {
+	st := sys.ReadState(path)
+	s.Save(func(k, v string) { st[k] = v })
+	return st.Write(path)
+}
+
+// LowBattery dice si hay que pausar por batería: descargándose y por debajo del nivel elegido.
+func (s Settings) LowBattery() bool {
+	if !s.BatteryPauses {
+		return false
+	}
+	const base = "/sys/class/power_supply"
+	ents, _ := os.ReadDir(base)
+	for _, e := range ents {
+		read := func(f string) string { return strings.TrimSpace(sys.ReadText(filepath.Join(base, e.Name(), f))) }
+		if read("type") == "Battery" && read("status") == "Discharging" {
+			if c, err := strconv.Atoi(read("capacity")); err == nil {
+				return c < s.BatteryPercent
+			}
+		}
+	}
+	return false
+}
+
+// Send manda una orden (JSON) al mpv de ese socket.
+func Send(socket, command string) bool {
+	c, err := net.Dial("unix", socket)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	_, err = c.Write([]byte(command + "\n"))
+	return err == nil
+}
+
+// Set pausa o reanuda el mpv de ese socket.
+func Set(socket string, paused bool) bool {
+	return Send(socket, fmt.Sprintf(`{"command":["set_property","pause",%t]}`, paused))
+}
+
+// PaperSocket es el socket IPC del mpvpaper de una pantalla (niri y wlroots).
+func PaperSocket(monitor string) string {
+	return filepath.Join(sys.RuntimeDir(), "mpvpaper-"+monitor+".sock")
+}
+
+// PaperOptions son las opciones de mpv para mpvpaper: en bucle, sin audio y sin la configuración ni los scripts
+// personales de mpv (un script de controles dibujaría su barra encima del fondo) ni mensajes en pantalla.
+func PaperOptions(socket string) string {
+	return "config=no load-scripts=no osc=no osd-level=0 osd-bar=no input-cursor=no input-default-bindings=no " +
+		"no-audio loop-file=inf hwdec=auto panscan=1.0 input-ipc-server=" + socket
+}
+
+// StillFrame es un fotograma del vídeo (~/.cache/nekowall/frame-<id>.jpg), para poner debajo de él. Se reutiliza
+// mientras sea más reciente que el vídeo. "" si no se pudo crear.
+func StillFrame(video string) string {
+	if os.MkdirAll(sys.CacheDir(), 0o755) != nil {
+		return ""
+	}
+	out := filepath.Join(sys.CacheDir(), "frame-"+backend.IDForPath(video)+".jpg")
+	if sys.Fresh(out, video) {
+		return out
+	}
+	// El segundo 1; si el vídeo es más corto, el primer fotograma.
+	for _, at := range []string{"1", "0"} {
+		c := exec.Command("ffmpeg", "-v", "error", "-y", "-nostdin", "-ss", at, "-i", video, "-frames:v", "1", "-q:v", "3", out)
+		c.Stderr = os.Stderr
+		if c.Run() == nil && sys.NotEmpty(out) {
+			return out
+		}
+	}
+	return ""
+}

@@ -1,0 +1,424 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+
+// Package plasma pone los fondos en KDE Plasma (Wayland).
+//
+// Imágenes: `plasma-apply-wallpaperimage` (plasma-workspace). Validado en Plasma 6.7.5.
+// Vídeo: plugin «Smart Video Wallpaper Reborn», configurado enviando un script a
+// `org.kde.plasmashell /PlasmaShell evaluateScript` (con gdbus). El formato de `VideoUrls` se copió de lo que
+// Plasma escribió realmente.
+//
+// Varias pantallas: Plasma tiene un escritorio (contenedor) por pantalla. El script elige el de la pantalla
+// pedida comparando `screenGeometry(d.screen)` con la posición que da `kscreen-doctor -j` (comprobado en
+// Plasma 6.7.5 con dos pantallas reales).
+package plasma
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/nekowall/internal/jsonv"
+	"github.com/LostXXI/nekowall/internal/pause"
+	"github.com/LostXXI/nekowall/internal/sys"
+)
+
+const (
+	VideoPlugin = "luisbocanegra.smart.video.wallpaper.reborn"
+	imagePlugin = "org.kde.image"
+	applyTool   = "plasma-apply-wallpaperimage"
+)
+
+// Backend es el escritorio KDE Plasma.
+type Backend struct {
+	run sys.Runner
+	// configPath es el archivo donde Plasma guarda la configuración de applets y fondos.
+	configPath string
+	// pluginDirs son las carpetas donde buscar plugins de fondo instalados.
+	pluginDirs []string
+}
+
+func New() *Backend {
+	dirs := []string{"/usr/share/plasma/wallpapers"}
+	if h := os.Getenv("HOME"); h != "" {
+		dirs = append(dirs, filepath.Join(h, ".local/share/plasma/wallpapers"))
+	}
+	return &Backend{sys.Exec, filepath.Join(sys.ConfigHome(), "plasma-org.kde.plasma.desktop-appletsrc"), dirs}
+}
+
+// IsCurrentDesktop mira XDG_CURRENT_DESKTOP; lo que se puede hacer de verdad se comprueba al aplicar.
+func IsCurrentDesktop() bool { return sys.CurrentDesktopIs("KDE") }
+
+func (b *Backend) Name() string { return "plasma" }
+
+func (b *Backend) VideoPluginInstalled() bool {
+	for _, d := range b.pluginDirs {
+		if sys.IsDir(filepath.Join(d, VideoPlugin)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *Backend) Capabilities() backend.Capabilities {
+	return backend.Capabilities{Static: true, Video: b.VideoPluginInstalled(), PerMonitor: true}
+}
+
+// call ejecuta un programa y traduce los fallos a errores comprensibles. label es cómo llamarlo en el error.
+func (b *Backend) call(label, program string, args ...string) (string, error) {
+	stdout, stderr, err := b.run(program, args...)
+	if err == nil {
+		return stdout, nil
+	}
+	if errors.Is(err, exec.ErrNotFound) {
+		return "", backend.ErrUnavailable("no se encontró `%s` (¿instalado y en PATH?)", program)
+	}
+	if !sys.ExitedWithError(err) {
+		return "", fmt.Errorf("error de E/S: %w", err)
+	}
+	var parts []string
+	for _, s := range []string{stderr, stdout} {
+		if s = strings.TrimSpace(s); s != "" {
+			parts = append(parts, s)
+		}
+	}
+	detail := strings.Join(parts, " | ")
+	// Un plasmashell colgado o ausente no expone /PlasmaShell (visto en un equipo real).
+	for _, dead := range []string{"UnknownObject", "ServiceUnknown", "NameHasNoOwner", "Timeout"} {
+		if strings.Contains(detail, dead) {
+			return "", backend.ErrUnavailable("plasmashell no responde por D-Bus (¿colgado o no iniciado?)")
+		}
+	}
+	if detail == "" {
+		detail = "sin salida; comprueba que plasmashell responde"
+	}
+	return "", backend.ErrCommand(label, detail)
+}
+
+// evaluate ejecuta un script de Plasma y devuelve lo que imprimió (`print`).
+func (b *Backend) evaluate(script string) (string, error) {
+	return b.call("gdbus … evaluateScript", "gdbus", "call", "--session", "--timeout", "5",
+		"--dest", "org.kde.plasmashell", "--object-path", "/PlasmaShell",
+		"--method", "org.kde.PlasmaShell.evaluateScript", script)
+}
+
+// Monitors son las pantallas encendidas según `kscreen-doctor -j` (tamaño lógico: modo ÷ escala, girado si toca).
+func (b *Backend) Monitors() []backend.Monitor {
+	out, _, _ := b.run("kscreen-doctor", "-j")
+	return parseKscreen(out)
+}
+
+func (b *Backend) Apply(w *backend.Wallpaper, monitor string) error {
+	if !sys.IsFile(w.Path) {
+		return backend.ErrNotFound(w.Path)
+	}
+	if w.Kind == backend.Video && !b.VideoPluginInstalled() {
+		return backend.ErrUnsupported("falta el plugin de vídeo `%s` (Smart Video Wallpaper Reborn)", VideoPlugin)
+	}
+	if monitor != "" {
+		return b.applyOn(w, monitor)
+	}
+	if w.Kind == backend.Video {
+		_, err := b.evaluate(allDesktops(videoBody(w.Path)))
+		return err
+	}
+	_, err := b.call(applyTool+" "+w.Path, applyTool, w.Path)
+	return err
+}
+
+// applyOn aplica en UNA pantalla: el script cambia solo el escritorio cuya geometría empieza en la posición de
+// esa pantalla, y avisa si no encontró ninguno.
+func (b *Backend) applyOn(w *backend.Wallpaper, name string) error {
+	mons := b.Monitors()
+	m := backend.Find(mons, name)
+	if m == nil {
+		list := strings.Join(backend.Names(mons), ", ")
+		if list == "" {
+			list = "ninguna detectada; ¿está kscreen-doctor?"
+		}
+		return backend.ErrUnsupported("no hay ninguna pantalla «%s» (hay: %s)", name, list)
+	}
+	body := imageBody(w.Path)
+	if w.Kind == backend.Video {
+		body = videoBody(w.Path)
+	}
+	out, err := b.evaluate(fmt.Sprintf(`var n = 0; var ds = desktops();
+for (var i = 0; i < ds.length; i++) {
+  var d = ds[i];
+  if (d.screen < 0) continue;
+  var g = screenGeometry(d.screen);
+  if (g.x != %d || g.y != %d) continue;
+  %s
+  n++;
+}
+print('aplicados=' + n);`, m.X, m.Y, body))
+	if err != nil {
+		return err
+	}
+	if strings.Contains(out, "aplicados=0") {
+		return backend.ErrCommand("evaluateScript", "Plasma no tiene ningún escritorio en la pantalla "+name)
+	}
+	return nil
+}
+
+func (b *Backend) Current(monitor string) (*backend.Wallpaper, error) {
+	// Número de pantalla de Plasma = prioridad − 1 (la lista ya viene ordenada por prioridad).
+	screen := -1
+	if monitor != "" {
+		for i, m := range b.Monitors() {
+			if m.Name == monitor {
+				screen = i
+				break
+			}
+		}
+	}
+	text, err := os.ReadFile(b.configPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("error de E/S: %w", err)
+	}
+	return parseCurrent(string(text), screen), nil
+}
+
+// PauseSettings lee las opciones de pausa del primer escritorio; lo que falte toma el valor por defecto.
+func (b *Backend) PauseSettings() pause.Settings { return parsePause(sys.ReadText(b.configPath)) }
+
+// SetPauseSettings escribe las opciones de pausa en todos los escritorios. Plasma las aplica al momento.
+func (b *Backend) SetPauseSettings(s pause.Settings) error {
+	if err := s.Validate(); err != nil {
+		return err
+	}
+	_, err := b.evaluate(allDesktops(fmt.Sprintf(`%s
+  d.writeConfig("PauseMode", %d);
+  d.writeConfig("BatteryPausesVideo", %t);
+  d.writeConfig("PauseBatteryLevel", %d);`, configGroup(VideoPlugin), s.Mode, s.BatteryPauses, s.BatteryPercent)))
+	return err
+}
+
+// ── Scripts de Plasma ───────────────────────────────────────────────────────
+// Los saltos de línea tienen que ser de verdad: gdbus estropea los «\n» escritos dentro del script.
+
+// allDesktops repite un cuerpo (que usa la variable `d`) en todos los escritorios.
+func allDesktops(body string) string {
+	return "var ds = desktops();\nfor (var i = 0; i < ds.length; i++) {\n  var d = ds[i];\n  " + body + "\n}\n"
+}
+
+func configGroup(plugin string) string {
+	return fmt.Sprintf(`d.currentConfigGroup = ["Wallpaper", "%s", "General"];`, plugin)
+}
+
+// activate elige el plugin de fondo del escritorio `d` y su grupo de configuración.
+func activate(plugin string) string {
+	return fmt.Sprintf("d.wallpaperPlugin = \"%s\";\n  %s", plugin, configGroup(plugin))
+}
+
+// videoBody activa el plugin de vídeo con un único vídeo. Los campos son los que Plasma escribe.
+func videoBody(path string) string {
+	videos := jsonv.Text([]any{map[string]any{
+		"filename": "file://" + path, "enabled": true, "duration": 0, "customDuration": 0, "playbackRate": 0,
+		"alternativePlaybackRate": 0, "loop": false, "dayNightPhase": 4,
+	}})
+	return activate(VideoPlugin) + "\n  d.writeConfig(\"VideoUrls\", JSON.stringify(" + videos + "));"
+}
+
+// imageBody pone una imagen (lo mismo que hace plasma-apply-wallpaperimage).
+func imageBody(path string) string {
+	return activate(imagePlugin) + "\n  d.writeConfig(\"Image\", " + jsonv.Text("file://"+path) + ");"
+}
+
+// ── Lectura de la configuración ─────────────────────────────────────────────
+
+// parseKscreen lee `kscreen-doctor -j`. Plasma numera sus pantallas por prioridad (1 = principal).
+func parseKscreen(text string) []backend.Monitor {
+	v, _ := jsonv.Parse([]byte(text))
+	type item struct {
+		prio int
+		m    backend.Monitor
+	}
+	var items []item
+	for _, o := range v.Get("outputs").List() {
+		if !o.Get("enabled").BoolOr(false) {
+			continue
+		}
+		scale := max(o.Get("scale").NumOr(0), 0.1)
+		w, h := o.Get("size", "width").NumOr(0)/scale, o.Get("size", "height").NumOr(0)/scale
+		// rotation: 1 normal, 2 izquierda, 4 invertida, 8 derecha
+		if r := o.Get("rotation").Int(); r == 2 || r == 8 {
+			w, h = h, w
+		}
+		prio := int(o.Get("priority").NumOr(99))
+		items = append(items, item{prio, backend.Monitor{
+			Name: o.Get("name").StrOr(""), X: o.Get("pos", "x").Int(), Y: o.Get("pos", "y").Int(),
+			Width: int(math.Round(w)), Height: int(math.Round(h)), Primary: prio == 1,
+		}})
+	}
+	sort.SliceStable(items, func(i, j int) bool { return items[i].prio < items[j].prio })
+	var out []backend.Monitor
+	for _, it := range items {
+		out = append(out, it.m)
+	}
+	return out
+}
+
+type section int
+
+const (
+	other section = iota
+	root
+	image
+	video
+)
+
+// header interpreta el título de una sección ([Containments][N]…): el escritorio y qué parte es.
+func header(line string) (id string, s section) {
+	parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(line, "["), "]"), "][")
+	if len(parts) < 2 || parts[0] != "Containments" {
+		return "", other
+	}
+	switch {
+	case len(parts) == 2:
+		return parts[1], root
+	case len(parts) == 5 && parts[2] == "Wallpaper" && parts[4] == "General" && parts[3] == imagePlugin:
+		return parts[1], image
+	case len(parts) == 5 && parts[2] == "Wallpaper" && parts[4] == "General" && parts[3] == VideoPlugin:
+		return parts[1], video
+	}
+	return "", other
+}
+
+func isHeader(line string) bool { return strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") }
+
+type containment struct {
+	plugin, image, videos string
+	screen                int
+	hasPlugin, hasImage   bool
+}
+
+// parseCurrent determina el fondo activo de la pantalla screen (o del primer escritorio, con −1). Plasma
+// conserva la configuración de plugins que ya no están activos (p. ej. `Image=` con el vídeo activo), así que
+// manda `wallpaperplugin=`.
+func parseCurrent(text string, screen int) *backend.Wallpaper {
+	var order []*containment
+	byID := map[string]*containment{}
+	var c *containment
+	sec := other
+	for _, line := range sys.Lines(text) {
+		line = strings.TrimSpace(line)
+		if isHeader(line) {
+			var id string
+			if id, sec = header(line); sec == other {
+				continue
+			}
+			if c = byID[id]; c == nil {
+				c = &containment{screen: -1}
+				byID[id] = c
+				order = append(order, c)
+			}
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		switch {
+		case !ok || sec == other:
+		case sec == root && k == "wallpaperplugin":
+			c.plugin, c.hasPlugin = v, true
+		case sec == root && k == "lastScreen":
+			if n, err := strconv.Atoi(v); err == nil {
+				c.screen = n
+			}
+		case sec == image && k == "Image":
+			c.image, c.hasImage = v, true
+		case sec == video && k == "VideoUrls":
+			c.videos = v
+		}
+	}
+	// Primer contenedor de escritorio (los paneles no tienen wallpaperplugin) de esa pantalla.
+	var chosen *containment
+	for _, x := range order {
+		if x.hasPlugin && (screen < 0 || x.screen == screen) {
+			chosen = x
+			break
+		}
+	}
+	if chosen == nil {
+		for _, x := range order {
+			if x.hasImage {
+				chosen = x
+				break
+			}
+		}
+	}
+	switch {
+	case chosen == nil:
+		return nil
+	case chosen.plugin == VideoPlugin:
+		return firstEnabledVideo(chosen.videos)
+	case !chosen.hasImage:
+		return nil
+	}
+	return backend.FromPath(percentDecode(strings.TrimPrefix(chosen.image, "file://")))
+}
+
+func firstEnabledVideo(text string) *backend.Wallpaper {
+	v, _ := jsonv.Parse([]byte(text))
+	for _, e := range v.List() {
+		if !e.Get("enabled").BoolOr(true) {
+			continue
+		}
+		f, ok := e.Get("filename").Str()
+		if !ok {
+			return nil
+		}
+		// Plasma guarda la ruta sin codificar (espacios literales): no se decodifica.
+		return backend.FromPath(strings.TrimPrefix(f, "file://"))
+	}
+	return nil
+}
+
+// percentDecode deja tal cual los «%» que no son un código (una ruta puede llevarlos).
+func percentDecode(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '%' && i+2 < len(s) {
+			if n, err := strconv.ParseUint(s[i+1:i+3], 16, 8); err == nil {
+				b.WriteByte(byte(n))
+				i += 2
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+// parsePause lee la primera sección `[Containments][N][Wallpaper][<plugin de vídeo>][General]`.
+func parsePause(text string) pause.Settings {
+	values := map[string]string{}
+	inside, seen := false, false
+	for _, line := range sys.Lines(text) {
+		line = strings.TrimSpace(line)
+		if isHeader(line) {
+			if inside && seen {
+				break // solo el primer escritorio
+			}
+			_, s := header(line)
+			inside = s == video
+			seen = seen || inside
+		} else if k, v, ok := strings.Cut(line, "="); ok && inside {
+			values[k] = v
+		}
+	}
+	names := map[string]string{"pause_mode": "PauseMode", "battery_pauses": "BatteryPausesVideo", "battery_level": "PauseBatteryLevel"}
+	return pause.Load(func(k string) (string, bool) {
+		v, ok := values[names[k]]
+		return strings.ToLower(v), ok
+	})
+}

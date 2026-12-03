@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/nekowall/internal/jsonv"
+	"github.com/LostXXI/nekowall/internal/sys"
+)
+
+// Análisis (ffprobe) y conversión (ffmpeg) de vídeos e imágenes. La conversión crea una copia junto al original
+// («<nombre> (1080p30).mp4»); el original no se toca.
+
+type mediaInfo struct {
+	width, height int
+	fps, duration float64
+	codec         string
+	size          string
+}
+
+// parseRate: «30000/1001» → 29.97. 0 si no se puede leer.
+func parseRate(s string) float64 {
+	a, b, frac := strings.Cut(s, "/")
+	n, _ := strconv.ParseFloat(a, 64)
+	if !frac {
+		return n
+	}
+	if d, _ := strconv.ParseFloat(b, 64); d > 0 {
+		return n / d
+	}
+	return 0
+}
+
+// probe lee el tamaño y los fps de un archivo o enlace.
+func probe(target string) (mediaInfo, error) {
+	stdout, stderr, err := sys.Exec("ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+		"stream=width,height,avg_frame_rate,r_frame_rate,codec_name:format=duration,size", "-of", "json", target)
+	if err != nil {
+		if !sys.ExitedWithError(err) {
+			return mediaInfo{}, fmt.Errorf("no se pudo ejecutar ffprobe: %w", err)
+		}
+		return mediaInfo{}, errors.New(strings.TrimSpace(stderr))
+	}
+	v, ok := jsonv.Parse([]byte(stdout))
+	if !ok {
+		return mediaInfo{}, errors.New("ffprobe no respondió con JSON")
+	}
+	st, format := v.Get("streams").At(0), v.Get("format")
+	i := mediaInfo{width: st.Get("width").Int(), height: st.Get("height").Int(), codec: st.Get("codec_name").StrOr(""), size: format.Get("size").StrOr("")}
+	if i.width == 0 || i.height == 0 {
+		return i, errors.New("no tiene pista de vídeo")
+	}
+	if i.fps = parseRate(st.Get("avg_frame_rate").StrOr("")); i.fps <= 0 {
+		i.fps = parseRate(st.Get("r_frame_rate").StrOr(""))
+	}
+	i.duration, _ = strconv.ParseFloat(format.Get("duration").StrOr(""), 64)
+	return i, nil
+}
+
+// collectVideos son los vídeos (por extensión) de esas rutas, recorriendo carpetas.
+func collectVideos(paths []string) []string {
+	var out []string
+	var walk func(string)
+	walk = func(p string) {
+		if sys.IsDir(p) {
+			ents, _ := os.ReadDir(p)
+			for _, e := range ents {
+				walk(filepath.Join(p, e.Name()))
+			}
+		} else if backend.KindOf(p) == backend.Video {
+			out = append(out, p)
+		}
+	}
+	for _, p := range paths {
+		if c, err := sys.Canonical(p); err == nil {
+			p = c
+		}
+		walk(p)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// targetSize es el tamaño de salida: altura máxima maxH sin agrandar nunca, ancho par y proporcional.
+func targetSize(i mediaInfo, maxH int) (w, h int) {
+	if i.height <= maxH {
+		return i.width &^ 1, i.height &^ 1
+	}
+	return int(math.Round(float64(i.width)*float64(maxH)/float64(i.height)/2)) * 2, maxH &^ 1
+}
+
+// targetFps son los fps de salida: nunca más que el original.
+func targetFps(i mediaInfo, maxFps int) int {
+	if src := int(math.Round(i.fps)); src > 0 {
+		return min(src, maxFps)
+	}
+	return maxFps
+}
+
+// outputPath: «/carpeta/Video 4K.mp4» → «/carpeta/Video 4K (1080p30).mp4».
+func outputPath(src string, h, fps int) string {
+	return filepath.Join(filepath.Dir(src), fmt.Sprintf("%s (%dp%d).mp4", backend.Stem(src), h, fps))
+}
+
+// partPath es el archivo a medio escribir: oculto, porque la revisión de carpetas se salta los que empiezan por «.».
+func partPath(out, ext string) string {
+	return filepath.Join(filepath.Dir(out), "."+backend.Stem(out)+".part."+ext)
+}
+
+// converted es el resultado de una conversión.
+type converted struct {
+	out, encoder string
+	reused       bool
+}
+
+// convert pasa un vídeo a H.264 con esa altura y esos fps como máximo. force: aunque no cambie el tamaño ni los fps
+// (para pasar AV1/H.265 a H.264, que se reproduce bien en casi cualquier equipo). Informa del avance en bar.
+func convert(src string, maxH, maxFps int, force bool, bar progress) (converted, error) {
+	i, err := probe(src)
+	if err != nil {
+		return converted{}, err
+	}
+	w, h := targetSize(i, maxH)
+	fps := targetFps(i, maxFps)
+	out := outputPath(src, h, fps)
+	changeFps := math.Abs(i.fps-float64(fps)) > 0.5
+	if !force && !changeFps && h >= i.height&^1 {
+		return converted{}, fmt.Errorf("no hace falta: el vídeo ya es %d×%d a %.0f fps", i.width, i.height, math.Round(i.fps))
+	}
+	if _, err := probe(out); err == nil {
+		return converted{out, "existente", true}, nil
+	}
+	filter := fmt.Sprintf("scale=%d:%d", w, h)
+	if changeFps {
+		filter = fmt.Sprintf("fps=%d,%s", fps, filter)
+	}
+	// Medido (T480s, 4K→1080p de 14 s): libx264 veryfast 9,6 s y 3,7 MB con SSIM 0,987, frente a 14-15 s y 7-12 MB por
+	// VA-API (scale_vaapi falla al redimensionar con iHD + ffmpeg 6.1, y el camino híbrido es más lento). Por eso se
+	// convierte con el procesador, a prioridad baja (nice) para que el escritorio no se trabe.
+	tmp := partPath(out, "mp4")
+	c := exec.Command("nice", "-n", "10", "ffmpeg", "-hide_banner", "-v", "error", "-nostdin", "-y", "-nostats", "-progress", "pipe:1",
+		"-i", src, "-vf", filter, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
+		"-map", "0:v:0", "-map", "0:a?", "-c:a", "copy", "-movflags", "+faststart", tmp)
+	err = runFfmpeg(c, tmp, i.duration, bar)
+	if err == nil {
+		err = os.Rename(tmp, out)
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return converted{}, err
+	}
+	bar.report(100)
+	return converted{out, "libx264", false}, nil
+}
+
+// runFfmpeg ejecuta y va informando del avance según la duración del vídeo.
+func runFfmpeg(c *exec.Cmd, tmp string, duration float64, bar progress) error {
+	var stderr bytes.Buffer
+	c.Stderr = &stderr
+	stdout, err := c.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := c.Start(); err != nil {
+		return fmt.Errorf("no se pudo ejecutar ffmpeg: %w", err)
+	}
+	last := -1
+	for s := bufio.NewScanner(stdout); s.Scan(); {
+		v, ok := strings.CutPrefix(s.Text(), "out_time_us=")
+		us, err := strconv.ParseFloat(v, 64)
+		if !ok || err != nil || duration <= 0 {
+			continue
+		}
+		if pct := int(min(max(us/1e6/duration*100, 0), 99)); pct != last {
+			last = pct
+			bar.report(pct)
+		}
+	}
+	io.Copy(io.Discard, stdout)
+	if c.Wait() != nil || !sys.NotEmpty(tmp) {
+		return errors.New(sys.LastLine(stderr.String(), "ffmpeg falló"))
+	}
+	return nil
+}
+
+// progress es la parte de la barra de la interfaz que corresponde a una tarea (p. ej. 60-100 % cuando antes hubo una
+// descarga). La interfaz lee las líneas «progress N» de la salida.
+type progress struct{ from, span int }
+
+var wholeBar = progress{0, 100}
+
+func (p progress) report(pct int) {
+	fmt.Println("progress", p.from+min(max(pct, 0), 100)*p.span/100)
+}
+
+// ── Imágenes ────────────────────────────────────────────────────────────────
+
+// dirWritable prueba a crear un archivo (los permisos solos no bastan para saberlo).
+func dirWritable(dir string) bool {
+	f, err := os.CreateTemp(dir, ".nekowall-escritura-")
+	if err != nil {
+		return false
+	}
+	f.Close()
+	os.Remove(f.Name())
+	return true
+}
+
+// frame es cómo queda la imagen en una pantalla de sw×sh: sx/sy = píxeles de pantalla por píxel de la imagen en
+// horizontal y en vertical (distintos = imagen estirada); (x, y) = esquina superior izquierda de la imagen en la
+// pantalla (puede ser negativa). Lo que no cubra se rellena con la imagen desenfocada, o de negro.
+type frame struct {
+	sw, sh       int
+	sx, sy, x, y float64
+	black        bool
+}
+
+// coverFrame es lo que hace el escritorio por defecto: cubrir la pantalla, centrada.
+func coverFrame(iw, ih, sw, sh int) frame {
+	s := max(float64(sw)/float64(iw), float64(sh)/float64(ih))
+	return frame{sw: sw, sh: sh, sx: s, sy: s, x: (float64(sw) - float64(iw)*s) / 2, y: (float64(sh) - float64(ih)*s) / 2}
+}
+
+// filter es el filtro de ffmpeg del encuadre de una imagen de iw×ih. Solo se escala la parte visible (rápido aunque el
+// zoom sea grande).
+func (f frame) filter(iw, ih int) (string, error) {
+	if !(f.sx > 0 && f.sy > 0) || math.IsInf(f.sx+f.sy, 0) {
+		return "", errors.New("escala no válida")
+	}
+	// En cada eje: parte de la imagen que cae dentro de la pantalla (en píxeles de la imagen) y dónde y con qué tamaño va.
+	axis := func(img, screen int, scale, pos float64) (from, size, dst, at int, ok bool) {
+		a := max(-pos/scale, 0)
+		b := min((float64(screen)-pos)/scale, float64(img))
+		if b-a < 1 {
+			return 0, 0, 0, 0, false
+		}
+		from = int(math.Floor(a))
+		size = max(min(int(math.Ceil(b)), img)-from, 1)
+		dst = max(int(math.Round(float64(size)*scale)), 1)
+		return from, size, dst, int(math.Round(pos + float64(from)*scale)), true
+	}
+	cx, cw, dw, px, okx := axis(iw, f.sw, f.sx, f.x)
+	cy, ch, dh, py, oky := axis(ih, f.sh, f.sy, f.y)
+	if !okx || !oky {
+		return "", errors.New("la imagen quedó fuera de la pantalla")
+	}
+	fg := fmt.Sprintf("crop=%d:%d:%d:%d,scale=%d:%d:flags=lanczos", cw, ch, cx, cy, dw, dh)
+	if f.black {
+		return fmt.Sprintf("color=c=black:s=%dx%d:d=1[bg];[0:v]%s[fg];[bg][fg]overlay=%d:%d:shortest=1,format=yuvj444p", f.sw, f.sh, fg, px, py), nil
+	}
+	return fmt.Sprintf("[0:v]split=2[a][b];"+
+		"[a]scale=%d:%d:force_original_aspect_ratio=increase,crop=%[1]d:%[2]d,gblur=sigma=30,eq=brightness=-0.06[bg];"+
+		"[b]%[3]s[fg];[bg][fg]overlay=%[4]d:%[5]d,format=yuvj444p", f.sw, f.sh, fg, px, py), nil
+}
+
+// freePath es el primer nombre libre: name(1), name(2)… (así nunca se pisa un archivo que el escritorio está mostrando).
+func freePath(dir string, name func(n int) string) string {
+	for n := 1; ; n++ {
+		if p := filepath.Join(dir, name(n)); !sys.Exists(p) {
+			return p
+		}
+	}
+}
+
+// freeImagePath: «fondo (1920x1080).jpg», «fondo (1920x1080-2).jpg»…
+func freeImagePath(dir, stem string, sw, sh int) string {
+	return freePath(dir, func(n int) string {
+		if n == 1 {
+			return fmt.Sprintf("%s (%dx%d).jpg", stem, sw, sh)
+		}
+		return fmt.Sprintf("%s (%dx%d-%d).jpg", stem, sw, sh, n)
+	})
+}
+
+// fitImage ajusta una imagen a la pantalla y guarda un JPG de máxima calidad junto al original (que no se toca). Con f
+// nil: como la muestra el escritorio (cubrir y centrar), y solo si sobra imagen. Si la carpeta del original no admite
+// escritura (p. ej. los fondos del sistema), la copia va a fallbackDir (la carpeta nekowallpapers).
+func fitImage(src string, sw, sh int, fallbackDir string, f *frame) (converted, error) {
+	i, err := probe(src)
+	if err != nil {
+		return converted{}, err
+	}
+	if f == nil {
+		if i.width <= sw && i.height <= sh {
+			return converted{}, fmt.Errorf("no hace falta: la imagen ya es %d×%d (tu pantalla es %d×%d)", i.width, i.height, sw, sh)
+		}
+		c := coverFrame(i.width, i.height, sw, sh)
+		f = &c
+	}
+	filter, err := f.filter(i.width, i.height)
+	if err != nil {
+		return converted{}, err
+	}
+	dir := filepath.Dir(src)
+	if !dirWritable(dir) {
+		if dir = fallbackDir; dir == "" {
+			return converted{}, errors.New("no se puede escribir en la carpeta de la imagen")
+		}
+	}
+	out := freeImagePath(dir, backend.Stem(src), f.sw, f.sh)
+	tmp := partPath(out, "jpg")
+	wholeBar.report(10)
+	// Máxima calidad de JPG: medido con una ilustración 1915×2456 → 1,7 MB y SSIM 0,979 (con -q:v 2: 0,97 MB pero SSIM
+	// 0,956, se notaba en los detalles finos).
+	_, stderr, err := sys.Exec("nice", "-n", "10", "ffmpeg", "-hide_banner", "-v", "error", "-nostdin", "-y", "-i", src,
+		"-filter_complex", filter, "-frames:v", "1", "-qmin", "1", "-q:v", "1", tmp)
+	if err != nil || !sys.NotEmpty(tmp) {
+		os.Remove(tmp)
+		return converted{}, errors.New(sys.LastLine(stderr, "ffmpeg falló"))
+	}
+	if err := os.Rename(tmp, out); err != nil {
+		return converted{}, err
+	}
+	wholeBar.report(100)
+	return converted{out, "ffmpeg (jpg)", false}, nil
+}
