@@ -90,7 +90,7 @@ func desktopMate(capture bool) int {
 	}
 	m := icons.NewCaja()
 	if m == nil {
-		fmt.Fprintln(os.Stderr, "Los iconos del escritorio de NekoWall funcionan en Wayland y en MATE (compilado con «-tags caja»).")
+		fmt.Fprintln(os.Stderr, "Los iconos del escritorio de NekoWall funcionan en Wayland y en MATE.")
 		return 1
 	}
 	qml.Images(m.Draw)

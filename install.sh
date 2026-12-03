@@ -24,9 +24,7 @@ DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 COMUNES="git go gcc qt6-base-devel qt6-declarative-devel qt6-svg xdg-utils ffmpeg6 glib yt-dlp"
 KDE="qt6-wayland layer-shell-qt kf6-qqc2-desktop-style qt6-multimedia libkf6screen"
 command -v pkg-config >/dev/null 2>&1 || COMUNES="$COMUNES pkg-config"     # o pkgconf, que hace lo mismo
-# Los iconos de NekoWall en MATE (imitan a Caja) miden y dibujan los nombres con Pango, leen los ajustes con
-# GIO y las posiciones que tiene Caja con AT-SPI: se compilan con sus cabeceras.
-MATE="mpv xwinwrap xprop xdotool xrandr wmctrl qt6-multimedia pango-devel cairo-devel glib-devel at-spi2-core-devel"
+MATE="mpv xwinwrap xprop xdotool xrandr wmctrl qt6-multimedia"
 NIRI="mpvpaper awww layer-shell-qt qt6-wayland qt6-multimedia"
 WLR="mpvpaper swaybg wlr-randr lswt layer-shell-qt qt6-wayland qt6-multimedia"
 # Arch / Artix (pacman). mpvpaper y lswt están en AUR: se instalan con yay o paru si los hay.
@@ -492,13 +490,10 @@ preguntar "¿Compilar NekoWall ahora? (unos minutos la primera vez)" || { paso "
 cd "$DIR"
 # Todo lo que descarga y genera Go se queda en build/, no en tu carpeta personal.
 export GOMODCACHE="$DIR/build/go/mod" GOCACHE="$DIR/build/go/cache" GOFLAGS="-modcacherw" GOTOOLCHAIN=local
-ETIQUETAS=""
-[ "$ESCRITORIO" = mate ] && ETIQUETAS="-tags=caja"     # iconos del escritorio imitando a Caja
 paso "Compilando el núcleo…"
 hacer go build -trimpath -ldflags "-s -w" -o build/nekowall ./cmd/nekowall
 paso "Compilando la interfaz…"
-# shellcheck disable=SC2086
-hacer go build -trimpath $ETIQUETAS -ldflags "-s -w" -o build/nekowall-gui ./cmd/nekowall-gui
+hacer go build -trimpath -ldflags "-s -w" -o build/nekowall-gui ./cmd/nekowall-gui
 
 # ── 3. Instalar para tu usuario ─────────────────────────────────────────────
 preguntar "¿Instalar NekoWall en ~/.local/bin y añadirlo al menú?" || { paso "Compilado en $DIR (sin instalar)."; exit 0; }

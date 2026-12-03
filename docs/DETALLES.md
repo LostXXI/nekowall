@@ -94,11 +94,8 @@ Para cambiarlo: *Ajustes del sistema → Teclado → Atajos → NekoWall*.
 
 ```bash
 sudo xbps-install -S git go gcc pkg-config qt6-base-devel qt6-declarative-devel qt6-svg \
-    ffmpeg6 glib mpv xwinwrap xprop xdotool xrandr wmctrl qt6-multimedia yt-dlp \
-    pango-devel cairo-devel glib-devel at-spi2-core-devel
+    ffmpeg6 glib mpv xwinwrap xprop xdotool xrandr wmctrl qt6-multimedia yt-dlp
 ```
-
-(Las cuatro últimas son para los iconos del escritorio de NekoWall, que imitan a Caja: ver abajo.)
 
 (En neko-void usa `doas` en lugar de `sudo` si así lo elegiste al instalar.)
 
@@ -263,10 +260,9 @@ go build -trimpath -ldflags "-s -w" -o build/nekowall ./cmd/nekowall
 go build -trimpath -ldflags "-s -w" -o build/nekowall-gui ./cmd/nekowall-gui
 ```
 
-En **MATE** añade `-tags caja` al segundo: son los iconos del escritorio que imitan a Caja (Pango, cairo, GIO y AT-SPI).
 Hace falta Go 1.25 o posterior.
 
-Comprobar que todo funciona (opcional): `go test ./...` (en MATE, también con `-tags caja`). Probarlo sin instalar:
+Comprobar que todo funciona (opcional): `go test ./...`. Probarlo sin instalar:
 
 ```bash
 ./build/nekowall import ~/Pictures/Wallpapers   # indexa tu carpeta de fondos
@@ -400,7 +396,7 @@ Las bibliotecas y programas que usa NekoWall (Qt, mpv, ffmpeg, yt-dlp…) conser
 ## Notas de desarrollo
 
 ### Arquitectura
-Todo es Go, salvo el QML y un puente pequeño con Qt en C++ (cgo lo compila: no hay cmake ni moc).
+Todo es Go, salvo el QML y un puente pequeño con Qt en C++, `internal/qml/puente.cpp` (cgo lo compila: no hay cmake ni moc).
 
 - `internal/backend`: el contrato de cada escritorio. `internal/paper`: el modelo de un fondo.
 - `internal/library`: biblioteca SQLite (`mattn/go-sqlite3`, con SQLite incluido).
@@ -453,7 +449,8 @@ tarjeta activa. La ilustración opcional la elige el usuario en Ajustes; se copi
 
 `nekowall-gui --desktop` en X11 abre una ventana transparente (Marco compone) que imita el escritorio de
 Caja 1.28. El código está en `internal/caja/layout.go` (colocación, traducida de `caja-icon-container.c` y
-`caja-icon-canvas-item.c`), `internal/caja/gtk.*` (Pango, cairo, GIO y AT-SPI) y
+`caja-icon-canvas-item.c`), `internal/caja/caja.go` (nombres, ajustes y archivos) y `internal/caja/gtk.go` (las funciones
+de Pango, cairo, GIO y AT-SPI, que se cargan al ejecutar con `purego`: no hacen falta para compilar) y
 `internal/icons/caja.go` (qué iconos hay y dónde, y el modelo); la ventana es `app/qml/DesktopIconsX11.qml` y el contenido,
 compartido con la de Wayland (pcmanfm-qt), `app/qml/DesktopIconsContent.qml`.
 

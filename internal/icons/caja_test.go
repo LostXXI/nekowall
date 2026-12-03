@@ -1,5 +1,3 @@
-//go:build caja
-
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
 
@@ -17,6 +15,9 @@ import (
 
 func cajaDesk(t *testing.T, files ...string) (*Model, *cajaDesktop) {
 	t.Helper()
+	if err := caja.Open(); err != nil {
+		t.Skip("sin las bibliotecas de MATE: ", err)
+	}
 	dir := desktopDir()
 	os.RemoveAll(dir)
 	os.RemoveAll(filepath.Dir(caja.MetadataFile()))

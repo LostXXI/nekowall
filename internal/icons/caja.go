@@ -1,11 +1,10 @@
-//go:build caja
-
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
 
 package icons
 
 import (
+	"fmt"
 	"image"
 	"math"
 	"net/url"
@@ -36,10 +35,14 @@ type cajaDesktop struct {
 	readOnly    bool        // no guardar las posiciones nuevas
 }
 
-// NewCaja crea el escritorio de MATE.
+// NewCaja crea el escritorio de MATE. nil si faltan sus bibliotecas.
 func NewCaja() *Model { return newCaja(false) }
 
 func newCaja(readOnly bool) *Model {
+	if err := caja.Open(); err != nil {
+		fmt.Fprintln(os.Stderr, "error: faltan bibliotecas de MATE:", err)
+		return nil
+	}
 	m := newModel()
 	if m == nil {
 		return nil

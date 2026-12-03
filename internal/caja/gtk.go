@@ -1,356 +1,248 @@
-//go:build caja
-
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
 
 package caja
 
-// #cgo pkg-config: pangocairo gio-2.0 atspi-2
-// #cgo CFLAGS: -O2
-// #include "gtk.h"
-// #include <stdlib.h>
-import "C"
-
 import (
-	"image"
-	"math"
-	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
+	"fmt"
+	"sync"
 	"unsafe"
 
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/ebitengine/purego"
 )
 
-// take copia un texto de C y lo libera.
-func take(s *C.char) string {
-	defer C.free(unsafe.Pointer(s))
-	return C.GoString(s)
+// Las funciones de GTK y GNOME que hacen falta para verse como Caja: Pango y cairo (nombres), GIO (archivos, ajustes y metadatos) y
+// AT-SPI (dónde tiene Caja cada icono). Se cargan al ejecutar, solo en MATE, que ya trae todas esas bibliotecas: así no hacen
+// falta para compilar ni para los demás escritorios.
+//
+// Los tipos tienen que coincidir con los de C, y eso no lo comprueba el compilador: gboolean, gint y las enumeraciones son int32;
+// guint, uint32; gssize, int; gulong, uint; gint64, int64; gdouble, float64. Los «string» se copian; los textos que hay que liberar llegan como ptr y se
+// leen con take.
+type ptr = unsafe.Pointer
+
+// rect es PangoRectangle y AtspiRect.
+type rect struct{ x, y, width, height int32 }
+
+var (
+	gFree             func(ptr)
+	gObjectUnref      func(ptr)
+	gTypeIs           func(instance ptr, kind uintptr) int32
+	gSignalConnect    func(instance ptr, signal string, f uintptr, data, destroy ptr, flags int32) uint
+	gDgettext         func(domain, text string) string
+	gDngettext        func(domain, one, many string, n uint) string
+	gPrintf           func(format string, n uint32) ptr // con un solo número, que en Linux se pasa igual que si no fuera variable
+	gCollateKey       func(name string, length int) ptr
+	gFormatSize       func(size uint64, flags int32) ptr
+	gDateTimeNew      func(unix int64) ptr
+	gDateTimeFormat   func(d ptr, format string) ptr
+	gDateTimeUnref    func(ptr)
+	gVariantIsType    func(v ptr, kind string) int32
+	gVariantString    func(v, length ptr) string
+	gVariantStrings   func(v, length ptr) ptr
+	gVariantPrint     func(v ptr, annotate int32) ptr
+	gVariantUnref     func(ptr)
+	gKeyFileNew       func() ptr
+	gKeyFileFree      func(ptr)
+	gKeyFileLoad      func(k ptr, file string, flags int32, err ptr) int32
+	gKeyFileSave      func(k ptr, file string, err ptr) int32
+	gKeyFileGet       func(k ptr, group, key string, err ptr) ptr
+	gKeyFileSet       func(k ptr, group, key, value string)
+	bindCodeset       func(domain, codeset string) ptr
+	schemaSource      func() ptr
+	schemaLookup      func(source ptr, name string, recursive int32) ptr
+	schemaHasKey      func(schema ptr, key string) int32
+	schemaKeys        func(schema ptr) ptr
+	schemaUnref       func(ptr)
+	gStrfreev         func(ptr)
+	settingsNew       func(schema string) ptr
+	settingsValue     func(s ptr, key string) ptr
+	fileForPath       func(path string) ptr
+	fileForURI        func(uri string) ptr
+	fileQueryInfo     func(f ptr, attributes string, flags int32, cancel, err ptr) ptr
+	fileSetString     func(f ptr, attribute, value string, flags int32, cancel, err ptr) int32
+	infoDisplayName   func(info ptr) string
+	infoContentType   func(info ptr) string
+	infoIcon          func(info ptr) ptr
+	infoSize          func(info ptr) int64
+	infoString        func(info ptr, attribute string) string
+	infoUint32        func(info ptr, attribute string) uint32
+	infoUint64        func(info ptr, attribute string) uint64
+	themedIconType    func() uintptr
+	themedIconNames   func(icon ptr) ptr
+	contentTypeIsA    func(kind, parent string) int32
+	contentTypeText   func(kind string) ptr
+	contentTypeMime   func(kind string) ptr
+	fontMapDefault    func() ptr
+	fontMapContext    func(fontMap ptr) ptr
+	contextOptions    func(ctx, options ptr)
+	contextDpi        func(ctx ptr, dpi float64)
+	showLayout        func(cr, layout ptr)
+	fontDescription   func(font string) ptr
+	fontDescFree      func(ptr)
+	layoutNew         func(ctx ptr) ptr
+	layoutText        func(l ptr, text string, length int32)
+	layoutAutoDir     func(l ptr, on int32)
+	layoutAlignment   func(l ptr, how int32)
+	layoutSpacing     func(l ptr, n int32)
+	layoutWrap        func(l ptr, how int32)
+	layoutAttributes  func(l, attrs ptr)
+	layoutFont        func(l, desc ptr)
+	layoutWidth       func(l ptr, n int32)
+	layoutHeight      func(l ptr, n int32)
+	layoutEllipsize   func(l ptr, how int32)
+	layoutExtents     func(l ptr, ink, logical *rect)
+	layoutLineCount   func(l ptr) int32
+	layoutIter        func(l ptr) ptr
+	iterLineExtents   func(it ptr, ink, logical *rect)
+	iterNextLine      func(it ptr) int32
+	iterFree          func(ptr)
+	attrListNew       func() ptr
+	attrListInsert    func(list, attr ptr)
+	attrListUnref     func(ptr)
+	attrInsertHyphens func(on int32) ptr
+	optionsNew        func() ptr
+	optionsFree       func(ptr)
+	optionsAntialias  func(o ptr, v int32)
+	optionsHint       func(o ptr, v int32)
+	optionsOrder      func(o ptr, v int32)
+	surfaceForData    func(pix ptr, format, w, h, stride int32) ptr
+	surfaceFree       func(ptr)
+	cairoNew          func(surface ptr) ptr
+	cairoFree         func(ptr)
+	cairoColor        func(cr ptr, r, g, b, a float64)
+	cairoMoveTo       func(cr ptr, x, y float64)
+	atspiInit         func() int32
+	atspiDesktop      func(i int32) ptr
+	atspiName         func(o, err ptr) ptr
+	atspiRole         func(o, err ptr) ptr
+	atspiChildren     func(o, err ptr) int32
+	atspiChild        func(o ptr, i int32, err ptr) ptr
+	atspiComponent    func(o ptr) ptr
+	atspiExtents      func(c ptr, coords int32, err ptr) ptr
+)
+
+type symbols map[string]any
+
+var libraries = []struct {
+	file string
+	fns  symbols
+}{
+	{"libglib-2.0.so.0", symbols{
+		"g_free": &gFree, "g_dgettext": &gDgettext, "g_dngettext": &gDngettext, "g_strdup_printf": &gPrintf, "g_utf8_collate_key_for_filename": &gCollateKey,
+		"g_format_size_full": &gFormatSize, "g_date_time_new_from_unix_local": &gDateTimeNew, "g_date_time_format": &gDateTimeFormat,
+		"g_date_time_unref": &gDateTimeUnref, "g_variant_is_of_type": &gVariantIsType, "g_variant_get_string": &gVariantString,
+		"g_variant_get_strv": &gVariantStrings, "g_variant_print": &gVariantPrint, "g_variant_unref": &gVariantUnref,
+		"g_key_file_new": &gKeyFileNew, "g_key_file_free": &gKeyFileFree, "g_key_file_load_from_file": &gKeyFileLoad,
+		"g_key_file_save_to_file": &gKeyFileSave, "g_key_file_get_string": &gKeyFileGet, "g_key_file_set_string": &gKeyFileSet,
+		"g_strfreev": &gStrfreev,
+	}},
+	{"libgobject-2.0.so.0", symbols{
+		"g_object_unref": &gObjectUnref, "g_type_check_instance_is_a": &gTypeIs, "g_signal_connect_data": &gSignalConnect,
+	}},
+	{"libgio-2.0.so.0", symbols{
+		"g_settings_schema_source_get_default": &schemaSource, "g_settings_schema_source_lookup": &schemaLookup,
+		"g_settings_schema_has_key": &schemaHasKey, "g_settings_schema_list_keys": &schemaKeys, "g_settings_schema_unref": &schemaUnref,
+		"g_settings_new": &settingsNew, "g_settings_get_value": &settingsValue,
+		"g_file_new_for_path": &fileForPath, "g_file_new_for_uri": &fileForURI, "g_file_query_info": &fileQueryInfo,
+		"g_file_set_attribute_string": &fileSetString, "g_file_info_get_display_name": &infoDisplayName,
+		"g_file_info_get_content_type": &infoContentType, "g_file_info_get_icon": &infoIcon, "g_file_info_get_size": &infoSize,
+		"g_file_info_get_attribute_string": &infoString, "g_file_info_get_attribute_uint32": &infoUint32,
+		"g_file_info_get_attribute_uint64": &infoUint64, "g_themed_icon_get_type": &themedIconType,
+		"g_themed_icon_get_names": &themedIconNames, "g_content_type_is_a": &contentTypeIsA,
+		"g_content_type_get_description": &contentTypeText, "g_content_type_get_mime_type": &contentTypeMime,
+	}},
+	{"libcairo.so.2", symbols{
+		"cairo_font_options_create": &optionsNew, "cairo_font_options_destroy": &optionsFree,
+		"cairo_font_options_set_antialias": &optionsAntialias, "cairo_font_options_set_hint_style": &optionsHint,
+		"cairo_font_options_set_subpixel_order": &optionsOrder, "cairo_image_surface_create_for_data": &surfaceForData,
+		"cairo_surface_destroy": &surfaceFree, "cairo_create": &cairoNew, "cairo_destroy": &cairoFree,
+		"cairo_set_source_rgba": &cairoColor, "cairo_move_to": &cairoMoveTo,
+	}},
+	{"libpango-1.0.so.0", symbols{
+		"pango_font_map_create_context": &fontMapContext, "pango_font_description_from_string": &fontDescription,
+		"pango_font_description_free": &fontDescFree, "pango_layout_new": &layoutNew, "pango_layout_set_text": &layoutText,
+		"pango_layout_set_auto_dir": &layoutAutoDir, "pango_layout_set_alignment": &layoutAlignment, "pango_layout_set_spacing": &layoutSpacing,
+		"pango_layout_set_wrap": &layoutWrap, "pango_layout_set_attributes": &layoutAttributes,
+		"pango_layout_set_font_description": &layoutFont, "pango_layout_set_width": &layoutWidth, "pango_layout_set_height": &layoutHeight,
+		"pango_layout_set_ellipsize": &layoutEllipsize, "pango_layout_get_extents": &layoutExtents,
+		"pango_layout_get_line_count": &layoutLineCount, "pango_layout_get_iter": &layoutIter,
+		"pango_layout_iter_get_line_extents": &iterLineExtents, "pango_layout_iter_next_line": &iterNextLine,
+		"pango_layout_iter_free": &iterFree, "pango_attr_list_new": &attrListNew, "pango_attr_list_insert": &attrListInsert,
+		"pango_attr_list_unref": &attrListUnref, "pango_attr_insert_hyphens_new": &attrInsertHyphens,
+	}},
+	{"libpangocairo-1.0.so.0", symbols{
+		"pango_cairo_font_map_get_default": &fontMapDefault, "pango_cairo_context_set_font_options": &contextOptions,
+		"pango_cairo_context_set_resolution": &contextDpi, "pango_cairo_show_layout": &showLayout,
+	}},
 }
 
-// with llama a f con textos de C.
-func with[T any](f func(c []*C.char) T, texts ...string) T {
-	c := make([]*C.char, len(texts))
-	for i, t := range texts {
-		c[i] = C.CString(t)
-		defer C.free(unsafe.Pointer(c[i]))
-	}
-	return f(c)
+var accessibility = symbols{
+	"atspi_init": &atspiInit, "atspi_get_desktop": &atspiDesktop, "atspi_accessible_get_name": &atspiName,
+	"atspi_accessible_get_role_name": &atspiRole, "atspi_accessible_get_child_count": &atspiChildren,
+	"atspi_accessible_get_child_at_index": &atspiChild, "atspi_accessible_get_component_iface": &atspiComponent,
+	"atspi_component_get_extents": &atspiExtents,
 }
 
-// ── Nombres ─────────────────────────────────────────────────────────────────
-
-// Font mide y dibuja los nombres con Pango, como Caja: mismos cortes, «…» y suavizado.
-type Font struct {
-	ctx, desc unsafe.Pointer
-	width     C.int // ancho máximo
-	limit     C.int // líneas como mucho (0: todas)
+func load(file string, fns symbols) error {
+	lib, err := purego.Dlopen(file, purego.RTLD_NOW|purego.RTLD_LOCAL)
+	if err != nil {
+		return err
+	}
+	return bind(lib, file, fns)
 }
 
-// NewFont prepara una letra («Sans 10»). scale es el tamaño del icono / 48.
-func NewFont(font string, s Settings, limit int, scale float64) *Font {
-	// + 1e-9: 135 × 32/48 debe dar 90, como en Caja, no 89,999… (lo decide un píxel al cortar el nombre).
-	f := &Font{width: C.int(math.Floor(maxTextWidth*scale + 1e-9)), limit: C.int(limit)}
-	with(func(c []*C.char) int {
-		C.cj_font(c[0], C.double(s.Dpi), c[1], c[2], c[3], &f.ctx, &f.desc)
-		return 0
-	}, font, s.Antialias, s.Hinting, s.Order)
-	return f
-}
-
-func (f *Font) Free() { C.cj_font_free(f.ctx, f.desc) }
-
-// breakable pone un espacio de ancho cero tras «_», «-» y «.» para poder cortar ahí (salvo en números como 1.2.3).
-func breakable(s string) string {
-	var b strings.Builder
-	digit := func(i int) bool { return i < len(s) && s[i] >= '0' && s[i] <= '9' }
-	for i := 0; i < len(s); i++ {
-		b.WriteByte(s[i])
-		if s[i] == '_' || s[i] == '-' || s[i] == '.' && (!digit(i+1) || digit(i+2) && digit(i+3)) {
-			b.WriteString("​")
-		}
-	}
-	return b.String()
-}
-
-func (f *Font) size(text string) C.cj_size {
-	return with(func(c []*C.char) C.cj_size { return C.cj_measure(f.ctx, f.desc, c[0], f.width, f.limit) }, breakable(text))
-}
-
-// Measure mide un nombre con sus pies de icono (measure_label_text).
-func (f *Font) Measure(name, captions string) Label {
-	n := f.size(name)
-	var c C.cj_size
-	if captions != "" {
-		c = f.size(captions)
-	}
-	below := int(c.height) + 2*TextPaddingUp
-	return Label{Width: int(max(n.width, c.width)) + 2*TextPadding, Height: int(n.height) + below, Editable: int(n.height) + 2*TextPaddingUp,
-		forLayout: int(n.layout) + below, entire: int(n.entire) + below}
-}
-
-// Draw dibuja el nombre en blanco (ARGB32 premultiplicado), con sombra salvo si está seleccionado.
-func (f *Font) Draw(name, captions string, l Label, shadow bool) (pix []byte, width, height int) {
-	width, height = max(1, l.Width), max(1, l.Height+1)
-	pix = make([]byte, width*height*4)
-	alpha := 0.
-	if shadow {
-		alpha = .8
-	}
-	draw := func(text string, y int) {
-		with(func(c []*C.char) int {
-			C.cj_render(f.ctx, f.desc, c[0], f.width, f.limit, (*C.uchar)(&pix[0]), C.int(width), C.int(height), C.int(y), C.double(alpha))
-			return 0
-		}, breakable(text))
-	}
-	draw(name, TextPaddingUp)
-	if captions != "" {
-		draw(captions, l.Editable)
-	}
-	return
-}
-
-// ── Ajustes ─────────────────────────────────────────────────────────────────
-
-// Settings son los ajustes de MATE que cambian cómo se ve el escritorio.
-type Settings struct {
-	Font, InterfaceFont        string // la del escritorio y la del sistema, con la que Caja coloca al arrancar
-	Antialias, Hinting, Order  string
-	Dpi                        float64
-	Limit, PlaceLimit          int // líneas del nombre: en el escritorio y al colocar
-	IconTheme                  string
-	IconSize                   int
-	Computer, Home             bool
-	Trash, Network             bool
-	DirectoriesFirst           bool
-	SingleClick, ShowHidden    bool
-	ConfirmTrash               bool
-	Thumbnails, IconText       bool
-	Captions                   []string
-	IsoDates, IecUnits         bool
-	KeepAligned, LockPositions bool
-}
-
-func setting(schema, key, def string) string {
-	return with(func(c []*C.char) string {
-		if v := C.cj_setting(c[0], c[1]); v != nil {
-			return take(v)
-		}
-		return def
-	}, "org.mate."+schema, key)
-}
-
-// Load lee los ajustes; si falta alguno, vale el predeterminado de MATE.
-func Load() Settings {
-	on := func(schema, key string, def bool) bool {
-		return setting(schema, key, strconv.FormatBool(def)) == "true"
-	}
-	const desktop, view, prefs, font = "caja.desktop", "caja.icon-view", "caja.preferences", "font-rendering"
-	s := Settings{
-		Font: setting(desktop, "font", ""), InterfaceFont: setting("interface", "font-name", "Sans 10"),
-		Antialias: setting(font, "antialiasing", "rgba"), Hinting: setting(font, "hinting", "slight"), Order: setting(font, "rgba-order", "rgb"),
-		IconTheme: setting("interface", "icon-theme", ""), IconSize: 48,
-		Computer: on(desktop, "computer-icon-visible", true), Home: on(desktop, "home-icon-visible", true),
-		Trash: on(desktop, "trash-icon-visible", true), Network: on(desktop, "network-icon-visible", false),
-		DirectoriesFirst: on(prefs, "sort-directories-first", true), SingleClick: setting(prefs, "click-policy", "double") == "single",
-		ShowHidden: on(prefs, "show-hidden-files", false), ConfirmTrash: on(prefs, "confirm-trash", true),
-		Thumbnails: setting(prefs, "show-image-thumbnails", "") != "never", IconText: setting(prefs, "show-icon-text", "") != "never",
-		Captions: strings.Split(setting(view, "captions", "none\nsize\ndate_modified"), "\n"),
-		IsoDates: setting(prefs, "date-format", "locale") == "iso", IecUnits: on(prefs, "use-iec-units", false),
-		KeepAligned: Flag("keep-aligned", true), LockPositions: Flag("lock-icons-position", false),
-	}
-	if s.Font == "" {
-		s.Font = "Sans 10"
-	}
-	if s.Limit, _ = strconv.Atoi(setting(desktop, "text-ellipsis-limit", "3")); s.Limit < 0 {
-		s.Limit = 0
-	}
-	for zoom, size := range map[string]int{"smallest": 16, "smaller": 24, "small": 32, "large": 72, "larger": 96, "largest": 192} {
-		if setting(view, "default-zoom-level", "standard") == zoom {
-			s.IconSize = size
-		}
-	}
-	// ["3"] o ["2", "small:1", …]: al colocar usa el del zoom estándar (get_text_ellipsis_limit_for_zoom).
-	s.PlaceLimit = 3
-	limits := strings.Split(setting(view, "text-ellipsis-limit", "3"), "\n")
-	for _, prefix := range []string{"", "standard:"} {
-		for _, l := range limits {
-			if v, ok := strings.CutPrefix(l, prefix); ok {
-				if n, err := strconv.Atoi(v); err == nil {
-					s.PlaceLimit = n
-				}
-			}
-		}
-	}
-	if s.Dpi = xsettingsDpi(); s.Dpi <= 0 {
-		s.Dpi, _ = strconv.ParseFloat(setting(font, "dpi", "0"), 64)
-	}
-	return s
-}
-
-// CaptionCount es cuántos pies de icono se muestran con ese tamaño (pieces_by_level de fm-icon-container.c).
-func CaptionCount(iconSize int) int {
-	switch {
-	case iconSize <= 32:
-		return 0
-	case iconSize <= 48:
-		return 1
-	case iconSize <= 96:
-		return 2
-	}
-	return 3
-}
-
-var onSettings func()
-
-//export cjSettingsChanged
-func cjSettingsChanged() { onSettings() }
-
-// Watch llama a f, en el hilo principal, cuando cambia algún ajuste de MATE.
-func Watch(f func()) {
-	onSettings = f
-	for _, s := range []string{"caja.desktop", "caja.icon-view", "caja.preferences", "interface", "font-rendering"} {
-		with(func(c []*C.char) int { C.cj_settings_watch(c[0]); return 0 }, "org.mate."+s)
-	}
-}
-
-// ── Archivos ────────────────────────────────────────────────────────────────
-
-// File es lo que GIO dice de un archivo, que es lo que muestra Caja.
-type File struct {
-	Name, Icons string // los nombres de icono, separados por «|», en el orden en que GTK los busca
-	Captions    []string
-	Position    *image.Point
-}
-
-// Query lee un archivo con esos pies de icono. nil si no se puede.
-func Query(path string, dir bool, s Settings, captions []string) *File {
-	info := with(func(c []*C.char) unsafe.Pointer { return C.cj_file_info(c[0]) }, path)
-	if info == nil {
-		return nil
-	}
-	defer C.cj_file_free(info)
-	f := &File{Name: take(C.cj_file_name(info)), Icons: take(C.cj_file_icons(info)), Position: position(take(C.cj_file_position(info)))}
-	// Texto en los iconos (EMBEDDING_TEXT): los que usarían «text-x-generic» llevan la hoja en blanco de los temas.
-	if !dir && s.IconText && C.cj_file_is_text(info) != 0 && strings.Contains("|"+f.Icons+"|", "|text-x-generic|") {
-		f.Icons = "text-x-preview|" + f.Icons
-	}
-	for _, kind := range captions {
-		if kind != "none" && kind != "" {
-			f.Captions = append(f.Captions, caption(info, path, dir, kind, s))
-		}
-	}
-	return f
-}
-
-func caption(info unsafe.Pointer, path string, dir bool, kind string, s Settings) string {
-	switch kind {
-	case "size":
-		if dir {
-			l, _ := os.ReadDir(path)
-			return take(C.cj_item_count(C.uint(len(l))))
-		}
-	case "permissions", "octal_permissions":
-		st, err := os.Stat(path)
+func bind(lib uintptr, file string, fns symbols) error {
+	for name, f := range fns {
+		at, err := purego.Dlsym(lib, name)
 		if err != nil {
-			return "--"
+			return fmt.Errorf("%s: %w", file, err)
 		}
-		if kind == "permissions" {
-			return map[bool]string{true: "d", false: "-"}[dir] + st.Mode().Perm().String()[1:]
-		}
-		m := uint64(st.Mode().Perm())
-		for bit, n := range map[os.FileMode]uint64{os.ModeSetuid: 0o4000, os.ModeSetgid: 0o2000, os.ModeSticky: 0o1000} {
-			if st.Mode()&bit != 0 {
-				m |= n
-			}
-		}
-		return strconv.FormatUint(m, 8)
-	case "where":
-		return filepath.Dir(path)
+		purego.RegisterFunc(f, at)
 	}
-	flag := func(b bool) C.int {
-		if b {
-			return 1
-		}
-		return 0
-	}
-	return with(func(c []*C.char) string {
-		if t := C.cj_file_caption(info, c[0], flag(s.IsoDates), flag(s.IecUnits)); t != nil {
-			return take(t)
-		}
-		return "--"
-	}, kind)
+	return nil
 }
 
-func position(v string) *image.Point {
-	a, b, _ := strings.Cut(v, ",")
-	x, errX := strconv.Atoi(strings.TrimSpace(a))
-	y, errY := strconv.Atoi(strings.TrimSpace(b))
-	if errX != nil || errY != nil {
+// Open carga las bibliotecas. Va antes que todo lo demás de este paquete (salvo Layout); si falla, aquí no se puede imitar a Caja.
+var Open = sync.OnceValue(func() error {
+	for _, l := range libraries {
+		if err := load(l.file, l.fns); err != nil {
+			return err
+		}
+	}
+	return bind(purego.RTLD_DEFAULT, "libc", symbols{"bind_textdomain_codeset": &bindCodeset})
+})
+
+// openAccessibility solo hace falta al sustituir a Caja: si no está, los iconos se colocan sin saber dónde los tenía.
+var openAccessibility = sync.OnceValue(func() error { return load("libatspi.so.0", accessibility) })
+
+// take copia un texto de GLib y lo libera ("" si no hay).
+func take(p ptr) string {
+	if p == nil {
+		return ""
+	}
+	defer gFree(p)
+	return text(p)
+}
+
+// text copia un texto de C.
+func text(p ptr) string {
+	n := 0
+	for *(*byte)(unsafe.Add(p, n)) != 0 {
+		n++
+	}
+	return string(unsafe.Slice((*byte)(p), n))
+}
+
+// texts copia una lista de textos de C, que acaba en NULL.
+func texts(list ptr) (out []string) {
+	if list == nil {
 		return nil
 	}
-	return &image.Point{X: x, Y: y}
-}
-
-const positionKey = "caja-icon-position"
-
-// MetadataFile guarda las posiciones de los iconos especiales y las opciones del escritorio.
-func MetadataFile() string { return filepath.Join(sys.ConfigHome(), "caja/desktop-metadata") }
-
-func metadata(group, key string) string {
-	return with(func(c []*C.char) string { return take(C.cj_key_get(c[0], c[1], c[2])) }, MetadataFile(), group, key)
-}
-
-func setMetadata(group, key, value string) {
-	os.MkdirAll(filepath.Dir(MetadataFile()), 0o755)
-	with(func(c []*C.char) C.int { return C.cj_key_set(c[0], c[1], c[2], c[3]) }, MetadataFile(), group, key, value)
-}
-
-// Flag es una opción del escritorio: «keep-aligned» o «lock-icons-position».
-func Flag(name string, def bool) bool {
-	if v := strings.TrimSpace(metadata("directory", "caja-icon-view-"+name)); v != "" {
-		return v == "true"
+	for i := 0; ; i++ {
+		p := *(*ptr)(unsafe.Add(list, i*int(unsafe.Sizeof(list))))
+		if p == nil {
+			return out
+		}
+		out = append(out, text(p))
 	}
-	return def
-}
-
-func SetFlag(name string, on bool) {
-	setMetadata("directory", "caja-icon-view-"+name, strconv.FormatBool(on))
-}
-
-// SpecialPosition es la posición guardada de Equipo, Carpeta personal, Red o Papelera.
-func SpecialPosition(key string) *image.Point { return position(metadata(key, positionKey)) }
-
-func pos(x, y float64) string { return strconv.Itoa(int(x)) + "," + strconv.Itoa(int(y)) }
-
-func SaveSpecial(key string, x, y float64) { setMetadata(key, positionKey, pos(x, y)) }
-
-// Save guarda la posición de un archivo donde la guarda Caja (metadatos de GVfs).
-func Save(path string, x, y float64) {
-	with(func(c []*C.char) C.int { return C.cj_file_set_position(c[0], c[1]) }, path, pos(x, y))
-}
-
-func TrashFull() bool { return C.cj_trash_full() != 0 }
-
-// Translate da un texto en el idioma del usuario según las traducciones de ese programa («caja»).
-func Translate(text, domain string) string {
-	return with(func(c []*C.char) string { return take(C.cj_translate(c[0], c[1])) }, domain, text)
-}
-
-// Collate es la clave para ordenar un nombre como Caja.
-func Collate(name string) string {
-	return with(func(c []*C.char) string { return take(C.cj_collate(c[0])) }, name)
-}
-
-var captured map[string]image.Point
-
-//export cjIcon
-func cjIcon(name *C.char, x, y C.int) { captured[C.GoString(name)] = image.Pt(int(x), int(y)) }
-
-// Icons pregunta a Caja (por accesibilidad) dónde tiene cada icono: nombre visible → esquina de su recuadro en la pantalla.
-func Icons() map[string]image.Point {
-	captured = map[string]image.Point{}
-	C.cj_caja_icons()
-	return captured
 }
