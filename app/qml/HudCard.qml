@@ -7,6 +7,7 @@ import QtQuick.Effects
 
 Item {
     id: card
+    property real u: 1                       // tamaño de los textos (ver Hud.qml)
 
     required property var modelData
     required property int index
@@ -68,7 +69,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 color: "#c8d0d8"
-                font.pixelSize: 15
+                font.pixelSize: 15 * card.u
                 text: card.modelData.missing ? "Archivo no encontrado"
                       : card.thumb === "" ? "Generando miniatura…" : "Cargando…"
             }
@@ -118,8 +119,8 @@ Item {
         id: badge
         property alias text: label.text
         base: "#2c2c2c"
-        height: label.implicitHeight + 8
-        width: label.implicitWidth + 18
+        height: label.implicitHeight + 8 * card.u
+        width: label.implicitWidth + 18 * card.u
         radius: height / 2
         Text {
             id: label
@@ -127,7 +128,7 @@ Item {
             color: badge.textColor
             style: Text.Raised
             styleColor: badge.textShadow
-            font.pixelSize: 13
+            font.pixelSize: 13 * card.u
             font.weight: Font.Bold
         }
     }

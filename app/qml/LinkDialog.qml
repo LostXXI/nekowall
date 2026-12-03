@@ -129,25 +129,28 @@ Popup {
     contentItem: ColumnLayout {
         spacing: 12
 
-        Label { text: "Descargar desde un enlace"; font.pixelSize: 18; font.weight: Font.DemiBold }
+        Texto { text: "Descargar desde un enlace"; size: 1.35; font.weight: Font.DemiBold }
 
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: 8
+            columns: win.narrow ? 2 : 3
             TextField {
                 id: urlField
                 Layout.fillWidth: true
+                Layout.columnSpan: win.narrow ? 2 : 1
                 placeholderText: "Pega aquí el enlace: YouTube, Reddit, una página con vídeo o el enlace directo a un vídeo…"
                 selectByMouse: true
                 onAccepted: dlg.analyze()
             }
             Button {
                 text: "Pegar"
+                Layout.fillWidth: win.narrow
                 icon.name: "edit-paste"
                 onClicked: { const u = Bridge.clipboardUrl(); if (u !== "") { urlField.text = u; dlg.analyze() } else urlField.paste() }
             }
             Button {
                 text: "Analizar"
+                Layout.fillWidth: win.narrow
                 icon.name: "search"
                 highlighted: true
                 enabled: !dlg.analyzing && urlField.text.trim() !== ""
@@ -155,22 +158,27 @@ Popup {
             }
         }
 
-        RowLayout {
+        GridLayout {                 // con poco ancho, la vista previa va arriba y las opciones debajo
+            id: split
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 16
+            columns: win.narrow ? 1 : 2
+            columnSpacing: 16
+            rowSpacing: 10
 
             // ── Vista previa (fija) ─────────────────────────────────────────────
             Item {
                 id: area
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.fillHeight: !win.narrow
+                Layout.preferredHeight: win.narrow ? dlg.height * 0.32 : -1
 
                 Rectangle {
                     id: frame
-                    width: Math.min(area.width, area.height * 16 / 9)
+                    width: Math.max(1, Math.min(area.width, (area.height - caption.room) * 16 / 9))
                     height: width * 9 / 16
                     anchors.centerIn: parent
+                    anchors.verticalCenterOffset: -caption.room / 2
                     color: "black"
                     radius: 6
                     clip: true
@@ -207,7 +215,7 @@ Popup {
                         visible: running
                     }
                     // Mensajes cuando no hay nada que ver
-                    Label {
+                    Texto {
                         anchors.centerIn: parent
                         width: parent.width - 60
                         horizontalAlignment: Text.AlignHCenter
@@ -223,18 +231,21 @@ Popup {
                         anchors.margins: 12
                         visible: !!(dlg.info && dlg.info.preview)
                         enabled: !dlg.makingPreview
-                        text: dlg.makingPreview ? "Preparando la vista previa…" : dlg.playing ? "⏸ Detener" : "▶ Reproducir vista previa"
+                        text: dlg.makingPreview ? (win.narrow ? "Preparando…" : "Preparando la vista previa…")
+                              : dlg.playing ? "⏸ Detener" : win.narrow ? "▶ Ver" : "▶ Reproducir vista previa"
                         onClicked: dlg.playing ? (dlg.playing = false) : dlg.startPreview()
                     }
                 }
-                Label {
+                Texto {
+                    id: caption                    // debajo de la vista previa, sin taparla ni salirse
+                    readonly property real room: text === "" ? 0 : implicitHeight + 8
                     anchors.top: frame.bottom
                     anchors.topMargin: 6
                     anchors.horizontalCenter: frame.horizontalCenter
-                    width: frame.width
+                    width: area.width
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
-                    font.pixelSize: 12
+                    size: 0.9
                     opacity: 0.7
                     text: dlg.previewError !== "" ? dlg.previewError
                           : dlg.info && dlg.heavyCodec(dlg.info.preview_codec)
@@ -246,7 +257,8 @@ Popup {
             // ── Formatos (carrusel que se desplaza) ─────────────────────────────
             ScrollView {
                 id: rail
-                Layout.preferredWidth: 340
+                Layout.fillWidth: win.narrow
+                Layout.preferredWidth: Math.max(340, win.em * 19)
                 Layout.fillHeight: true
                 clip: true
                 contentWidth: availableWidth
@@ -256,20 +268,20 @@ Popup {
                     width: rail.availableWidth
                     spacing: 8
 
-                    Label {
+                    Texto {
                         Layout.fillWidth: true
                         visible: !!dlg.info
                         text: dlg.info ? dlg.info.title : ""
                         font.weight: Font.DemiBold
                         wrapMode: Text.Wrap
                     }
-                    Label {
+                    Texto {
                         visible: !!(dlg.info && dlg.info.duration)
                         text: dlg.info ? "Duración " + dlg.durationText(dlg.info.duration) : ""
                         opacity: 0.75
-                        font.pixelSize: 12
+                        size: 0.9
                     }
-                    Label {
+                    Texto {
                         visible: dlg.formats.length > 0
                         text: "Formato (de menor a mayor)"
                         font.weight: Font.DemiBold
@@ -295,7 +307,7 @@ Popup {
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 2
-                                    Label {
+                                    Texto {
                                         Layout.fillWidth: true
                                         font.weight: Font.DemiBold
                                         text: card.modelData.codec === "imagen"
@@ -305,10 +317,10 @@ Popup {
                                                 + " · " + card.modelData.codec + (card.modelData.reencode ? " (convertido)" : "")
                                                 + (dlg.sizeText(card.modelData) ? " · " + dlg.sizeText(card.modelData) : "")
                                     }
-                                    Label {
+                                    Texto {
                                         Layout.fillWidth: true
                                         wrapMode: Text.Wrap
-                                        font.pixelSize: 12
+                                        size: 0.9
                                         opacity: 0.75
                                         visible: text !== ""
                                         text: {
@@ -327,12 +339,12 @@ Popup {
                         }
                     }
 
-                    Label {
+                    Texto {
                         Layout.fillWidth: true
                         Layout.topMargin: 10
                         visible: dlg.formats.length > 0
                         wrapMode: Text.Wrap
-                        font.pixelSize: 12
+                        size: 0.9
                         opacity: 0.7
                         text: "Se descarga sin audio (un fondo no lo necesita y pesa menos) a la carpeta nekowallpapers, "
                               + "y aparece sola en tu biblioteca."
@@ -343,29 +355,31 @@ Popup {
             }
         }
 
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: 8
-            Label {
-                Layout.fillWidth: true
+            columns: win.narrow ? 1 : 2
+            Texto {
                 text: "Solo descarga contenido que tengas permiso para usar."
                 opacity: 0.6
-                font.pixelSize: 12
-                elide: Text.ElideRight
+                size: 0.9
             }
-            Button { text: "Cancelar"; onClicked: dlg.close() }
-            Button {
-                text: "Descargar"
-                icon.name: "download"
-                enabled: dlg.choice >= 0 && dlg.formats.length > 0 && !Bridge.taskActive
-                onClicked: dlg.download(false)
-            }
-            Button {
-                text: "Descargar y aplicar"
-                icon.name: "dialog-ok-apply"
-                highlighted: true
-                enabled: dlg.choice >= 0 && dlg.formats.length > 0 && !Bridge.taskActive
-                onClicked: dlg.download(true)
+            Flow {
+                Layout.fillWidth: win.narrow
+                spacing: 8
+                Button { text: "Cancelar"; onClicked: dlg.close() }
+                Button {
+                    text: "Descargar"
+                    icon.name: "download"
+                    enabled: dlg.choice >= 0 && dlg.formats.length > 0 && !Bridge.taskActive
+                    onClicked: dlg.download(false)
+                }
+                Button {
+                    text: "Descargar y aplicar"
+                    icon.name: "dialog-ok-apply"
+                    highlighted: true
+                    enabled: dlg.choice >= 0 && dlg.formats.length > 0 && !Bridge.taskActive
+                    onClicked: dlg.download(true)
+                }
             }
         }
     }

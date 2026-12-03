@@ -52,12 +52,14 @@ uso desde la terminal y notas de desarrollo. Para instalar, mira el [README](../
   usa la copia, conserva el favorito y, si era el fondo puesto, lo cambia por la copia. El original no se borra.
   Ejemplo medido: 1915×2456 PNG de 10,1 MB → 1,7 MB (SSIM 0,979) en 0,7 s.
 - **Ahorro**: pausa del vídeo con ventanas maximizadas / activas / visibles y con batería baja.
+- **Colores del sistema según el fondo** (opcional; *Ajustes → Colores del sistema* o `nekowall colors on`): mira
+  [cómo funciona](#colores-del-sistema-según-el-fondo).
 - **CLI** (`nekowall`) para usar todo desde la terminal o desde scripts.
 - Cerrado no ocupa memoria: no deja procesos en segundo plano.
 
 ## Opciones de install.sh
 
-`--dry-run` (muestra lo que haría sin tocar nada) · `--kde` / `--mate` / `--niri` (forzar escritorio) ·
+`--dry-run` (muestra lo que haría sin tocar nada) · `--kde` / `--mate` / `--xfce` / `--lxqt` / `--x11` / `--niri` / `--wlroots` (forzar escritorio) ·
 `--deps-only` (solo dependencias) · `--uninstall` (desinstalar) · `--yes` o `-y` (sin preguntas) · `--help`. Los nombres en español de
 versiones anteriores (`--simular`, `--solo-dependencias`, `--si`) siguen funcionando. Usa `sudo` o `doas` solo para instalar paquetes; no lo
 ejecutes como root.
@@ -123,6 +125,51 @@ Abre NekoWall → **Ajustes → Registrar atajo**: funciona al momento, sin cerr
   arrancar al iniciar sesión.
 - Sin compositor con desenfoque, el selector usa un fondo oscuro en lugar de cristal.
 
+### Instalar en XFCE, LXQt o un gestor de ventanas de X11
+
+#### 1. Dependencias
+
+Las mismas que en MATE, de los repositorios de tu distribución.
+
+#### 2. Compilar e instalar
+
+Mira [Compilar](#compilar-todos-los-escritorios) e [Instalar el programa](#instalar-el-programa-todos-los-escritorios).
+
+#### 3. Atajo Meta+Alt+W y arranque
+
+```bash
+~/.local/bin/nekowall x11-shortcut --gui ~/.local/bin/nekowall-gui     # con --remove los quita
+```
+
+| Escritorio | Dónde se escribe |
+| --- | --- |
+| XFCE | Atajos de teclado de XFCE (también Meta+Alt+D) |
+| LXQt | Atajos globales de LXQt (también Meta+Alt+D) |
+| i3 | `~/.config/i3/config` (o `~/.i3/config`) |
+| Openbox | `~/.config/openbox/autostart` y `rc.xml` |
+| IceWM | `~/.icewm/startup` (solo lo lee la sesión «IceWM Session») y `keys` |
+| JWM | `~/.jwmrc` |
+| bspwm | `~/.config/bspwm/bspwmrc` y `~/.config/sxhkd/sxhkdrc` (hace falta `sxhkd` en marcha) |
+| Fluxbox | `~/.fluxbox/startup` y `keys` |
+| Otros | Arranque en `~/.config/autostart/nekowall-x11.desktop`; el atajo se añade a mano |
+
+En los archivos solo se añade un bloque marcado «NekoWall (inicio…)» … «NekoWall (fin)». Si no tenías el archivo, se parte
+del del sistema.
+
+#### Cómo funciona en X11
+
+- **Imágenes**: en XFCE las pone xfdesktop (`xfconf`, por pantalla y en todos los espacios de trabajo); en LXQt, pcmanfm-qt. Donde
+  no hay programa de escritorio, NekoWall las dibuja en la ventana raíz (`_XROOTPMAP_ID`): no hacen falta feh ni nitrogen.
+- **Vídeos**: `mpv` + `xwinwrap` por pantalla, como en MATE. El vigilante `nekowall _x11-video` los pausa y los vuelve a lanzar
+  si se cierran solos.
+- **Iconos del escritorio**: el vídeo tapa los de XFCE y LXQt. Para verlos juntos, activa en Ajustes los iconos de NekoWall
+  (o `nekowall x11-desktop-icons on --gui …`). Necesitan un compositor: XFCE trae uno; en los demás, por ejemplo `picom`. No
+  funcionan en los gestores de mosaico (i3, bspwm).
+- **Estado**: `~/.config/nekowall/x11.conf`. Al iniciar sesión, `nekowall _x11-restore` vuelve a poner los fondos.
+- *Probado en una máquina virtual con Void: XFCE, LXQt, i3, Openbox, IceWM, JWM, bspwm y Fluxbox, con imagen, vídeo, pausa, selector
+  y vuelta del fondo al entrar. Dos pantallas reales en XFCE, LXQt, i3 y Fluxbox. El escritorio de pcmanfm (GTK, el de LXDE) está
+  escrito, pero sin probar.*
+
 ### Instalar en niri
 
 #### 1. Dependencias
@@ -176,9 +223,11 @@ yay -S mpvpaper lswt        # están en AUR (vídeos de fondo y su pausa)
 En Void: `sudo xbps-install -S mpvpaper swaybg wlr-randr lswt layer-shell-qt qt6-wayland qt6-multimedia`.
 
 Después de compilar, `~/.local/bin/nekowall wlr-shortcut --gui ~/.local/bin/nekowall-gui` deja el fondo
-restaurándose al iniciar sesión (autostart XDG y, en Wayfire, `[autostart]` de `wayfire.ini`) y, en
-**Wayfire**, el atajo **Meta+Alt+W** (`[command]` de `wayfire.ini`). En sway/labwc/Hyprland el atajo se añade
-a mano, por ejemplo en sway: `bindsym Mod4+Mod1+w exec ~/.local/bin/nekowall-gui --hud`.
+restaurándose al iniciar sesión y el atajo **Meta+Alt+W**: en **Wayfire**, en `wayfire.ini` (`[autostart]` y `[command]`);
+en **sway**, en `~/.config/sway/config`; en **labwc**, en `~/.config/labwc/autostart` y `rc.xml`. En sway y labwc es un bloque
+marcado «NekoWall (inicio…)» … «NekoWall (fin)»; si no tenías ese archivo, se parte del del sistema. En Hyprland y river el
+arranque va por el autostart XDG y el atajo se añade a mano; en Hyprland:
+`bind = SUPER ALT, W, exec, ~/.local/bin/nekowall-gui --hud`.
 
 #### Cómo funciona con wlroots
 
@@ -353,6 +402,28 @@ nekowall help
 Variables: `NEKOWALL_DB` (ruta de la biblioteca), `NEKOWALL_CLI` (ruta de `nekowall` para la interfaz),
 `NEKOWALL_REDUCED_MOTION=1` (sin animaciones; también se respeta «Velocidad de animación = 0» de KDE).
 
+## Colores del sistema según el fondo
+
+Desactivado por defecto. Se activa en *Ajustes → Colores del sistema* o con `nekowall colors on`. Necesita `matugen` y, fuera de
+KDE, `adw-gtk3` (en Arch, `adw-gtk-theme`); para las carpetas, `papirus-icon-theme`. `./install.sh` pregunta si los instala.
+
+- **De dónde salen los colores**: [Matugen](https://github.com/InioX/matugen) analiza la imagen (en un vídeo, un fotograma; con
+  varias pantallas, el fondo de la principal). No usa ni cambia tu configuración de Matugen. Tarda cerca de un segundo, aparte:
+  el fondo cambia igual de rápido.
+- **Programas GTK 3**: un tema propio, `NekoWall-a` o `NekoWall-b`, en `~/.local/share/themes`: es adw-gtk3 con otros colores. Los dos
+  nombres se alternan para que los programas abiertos lo vuelvan a leer (en i3, Openbox y similares hay que reabrirlos).
+- **Programas GTK 4**: un bloque marcado en `~/.config/gtk-4.0/gtk.css`. Se ve al volver a abrirlos.
+- **Carpetas**: un tema de iconos propio en `~/.local/share/icons` que hereda de Papirus y pinta solo las carpetas, con el color
+  exacto. No usa `papirus-folders`, que cambia los archivos del sistema, necesita permisos de administrador y tiene 25 colores.
+- **KDE Plasma**: solo el color de énfasis (`plasma-apply-colorscheme --accent-color`).
+- **niri con Noctalia**: no se puede activar, porque Noctalia ya lo hace.
+- **sway, labwc…**: la sesión necesita D-Bus (`dbus-run-session sway`); sin él, GTK no guarda el tema y NekoWall lo avisa.
+- **Tono** (`--tone`): como el tema que tenías, oscuro o claro.
+- **Al desactivarlo** vuelven el tema y los iconos que tenías (guardados en `~/.config/nekowall/colors.conf`) y se borran los temas de
+  NekoWall. El desinstalador hace lo mismo.
+- Los bordes de las ventanas dependen del gestor y no cambian en todos los escritorios. Los programas Qt no cambian, salvo en KDE.
+- *Probado en una máquina virtual con XFCE, MATE, LXQt, i3 y labwc. En KDE, la orden se probó con una configuración aparte.*
+
 ## Gráficas antiguas
 
 Con una gráfica de OpenGL 2.1 o menos (Intel hasta la primera generación de Core, Radeon anteriores a la HD 2000 y NVIDIA
@@ -370,8 +441,8 @@ una de esas gráficas.
 
 ## Limitaciones conocidas
 
-- Escritorios soportados: **KDE Plasma 6 (Wayland)**, **MATE (X11)**, **niri** y los compositores wlroots (Wayfire, sway,
-  labwc…). XFCE, LXQt, i3, Openbox… aún no.
+- Escritorios soportados: **KDE Plasma 6 (Wayland)**, **MATE**, **XFCE**, **LXQt** y los gestores de ventanas de X11 (i3, Openbox,
+  IceWM, JWM, bspwm, Fluxbox…), **niri** y los compositores wlroots (Wayfire, sway, labwc…). GNOME, Cinnamon y COSMIC, no.
 - En MATE, con un vídeo de fondo los iconos de Caja quedan tapados (funcionan, pero no se ven): usa los iconos de
   NekoWall o Meta+Alt+D.
 - En X11 sin compositor con desenfoque el selector usa un fondo oscuro en lugar de cristal.
@@ -392,6 +463,23 @@ una de esas gráficas.
 Las bibliotecas y programas que usa NekoWall (Qt, mpv, ffmpeg, yt-dlp…) conservan sus propias licencias.
 
 ---
+
+## Paquete para Void / neko-void
+
+`packaging/void/nekowall/` es una plantilla de `xbps-src`. Con ella se instala NekoWall sin compilar nada en cada equipo.
+
+Para publicar una versión:
+
+1. Crea y sube la etiqueta: `git tag v0.1.0 && git push origin v0.1.0`.
+2. Copia la carpeta `nekowall` en `srcpkgs/` de [void-packages](https://github.com/void-linux/void-packages), pon en `version` el
+   número de la etiqueta y calcula la suma del archivo: `xgensum -i nekowall` (del paquete `xtools`).
+3. Pruébala: `./xbps-src pkg nekowall` y `sudo xbps-install --repository=hostdir/binpkgs nekowall`.
+4. Para neko-void, mándala a [neko-pkgs](https://github.com/Neko-Void-Linux/neko-pkgs) con un *pull request* (lee antes su
+   `CONTRIBUTING.md` y su política sobre IA: piden que la descripción la escribas tú y que los commits vayan firmados con `git commit -s`).
+
+El paquete no instala los programas de vídeo, porque dependen del escritorio: los indica al instalarse. Tampoco toca la
+configuración de cada usuario. Antes de quitarlo, cada uno puede devolver su escritorio a como estaba con `nekowall colors off`,
+`nekowall x11-shortcut --remove` y, si usa los iconos de NekoWall, desactivándolos en Ajustes.
 
 ## Notas de desarrollo
 
@@ -414,6 +502,10 @@ Todo es Go, salvo el QML y un puente pequeño con Qt en C++, `internal/qml/puent
   por IPC de mpv según las ventanas (xprop: maximizada/completa, activa, cualquiera, nunca) y la batería; se
   relanza al iniciar sesión con `~/.config/autostart/nekowall-video.desktop`. Estado y ajustes en
   `~/.config/nekowall/mate.conf`.
+- `internal/x11`: XFCE, LXQt y gestores de ventanas de X11. `internal/xvideo`: el vídeo en X11 (vigilante, mpv y xwinwrap), común con
+  MATE. `internal/xwin`: lo que se habla directamente con X11 (xgb): orden de las ventanas y fondo de la ventana raíz.
+- `internal/rcfile`: el bloque marcado de NekoWall en los archivos de configuración ajenos, y edición de `.ini`.
+- `internal/colors`: colores del sistema según el fondo.
 - `internal/plasma`: backend de KDE Plasma (`plasma-apply-wallpaperimage` para imágenes; script por
   D-Bus a `org.kde.plasmashell /PlasmaShell evaluateScript` para el plugin de vídeo).
 - `internal/apps`: programas predeterminados (`mimeapps.list`) y lanzadores. `internal/gpu`: gráficas antiguas.

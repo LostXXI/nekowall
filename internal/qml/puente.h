@@ -63,7 +63,7 @@ void nk_images(void);                                    // «image://icono/nomb
 void *nk_window(const char *file);
 void *nk_desktop_window(const char *file, void *model, const char *screen);   // con «dm» = model; screen "" = X11, toda la pantalla
 uint32_t nk_window_id(void *window);
-void nk_window_cover(void *window);                      // X11: ocupa todas las pantallas
+void nk_window_cover(void *window, int all);                      // X11: ocupa todas las pantallas
 void nk_window_close(void *window);
 void nk_window_call(void *window, const char *method);   // llama a una función sin argumentos de la ventana
 void nk_blur_behind(void *window);

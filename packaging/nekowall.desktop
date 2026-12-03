@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=NekoWall
+GenericName=Gestor de fondos de pantalla
+Comment=Cambia fondos de pantalla estáticos y animados
+Exec=nekowall-gui
+Icon=preferences-desktop-wallpaper
+Terminal=false
+Categories=Settings;DesktopSettings;Qt;
+Actions=hud;
+
+[Desktop Action hud]
+Name=Selector rápido
+Exec=nekowall-gui --hud
+X-KDE-Shortcuts=Meta+Alt+W

@@ -8,11 +8,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 
 	"github.com/LostXXI/nekowall/internal/icons"
 	"github.com/LostXXI/nekowall/internal/qml"
+	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/nekowall/internal/xwin"
 )
 
 // runDesktop son los iconos del escritorio de NekoWall: un proceso aparte y ligero, de una sola instancia.
@@ -28,10 +31,10 @@ func runDesktop() int {
 	if !startUI(true) {
 		return 1
 	}
-	if strings.HasPrefix(qml.GetInfo().Platform, "wayland") {
-		return desktopWayland()
+	if capture || sys.CurrentDesktopIs("MATE") {
+		return desktopMate(capture)
 	}
-	return desktopMate(capture)
+	return desktopPcmanfm(strings.HasPrefix(qml.GetInfo().Platform, "wayland"))
 }
 
 // lockDesktop: solo unos iconos a la vez. El candado se suelta solo al terminar el proceso.
@@ -44,8 +47,8 @@ func lockDesktop() bool {
 	return err != nil || syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB) == nil
 }
 
-// desktopWayland pone un escritorio por pantalla, como pcmanfm-qt, también al conectar y desconectar pantallas.
-func desktopWayland() int {
+// desktopPcmanfm pone un escritorio por pantalla, como pcmanfm-qt, también al conectar y desconectar pantallas.
+func desktopPcmanfm(wayland bool) int {
 	profile := "" // el mismo de su escritorio (--profile=lxqt …)
 	for _, a := range os.Args {
 		if p, ok := strings.CutPrefix(a, "--profile="); ok {
@@ -53,16 +56,24 @@ func desktopWayland() int {
 		}
 	}
 	qml.Images(nil)
+	file := "DesktopIcons.qml"
+	if !wayland {
+		file = "DesktopIconsX11.qml"
+	}
 	windows := map[string]*qml.Window{}
 	sync := func() {
 		names := []string{}
-		for _, s := range qml.GetInfo().Screens {
+		for i, s := range qml.GetInfo().Screens {
 			names = append(names, s.Name)
 			if windows[s.Name] != nil {
 				continue
 			}
-			if m := icons.NewPcmanfm(s.Name, profile); m != nil {
-				if w := qml.OpenDesktop("DesktopIcons.qml", m.Object(), s.Name); w != nil {
+			id := s.Name
+			if !wayland {
+				id = strconv.Itoa(i)
+			}
+			if m := icons.NewPcmanfm(id, profile); m != nil {
+				if w := qml.OpenDesktop(file, m.Object(), s.Name); w != nil {
 					windows[s.Name] = w
 				}
 			}
@@ -73,12 +84,26 @@ func desktopWayland() int {
 				delete(windows, name)
 			}
 		}
+		if !wayland {
+			var ids []uint32
+			for _, w := range windows {
+				ids = append(ids, w.ID())
+			}
+			xwin.KeepAbove(ids...)
+		}
 	}
 	sync()
 	if len(windows) == 0 {
 		return 1
 	}
 	qml.On("screens", func() { qml.Post(sync) }) // Qt avisa antes de quitar la pantalla de su lista
+	if !wayland {
+		qml.On("geometry", func() {
+			for _, w := range windows {
+				w.Cover(false)
+			}
+		})
+	}
 	return qml.Exec()
 }
 
@@ -90,7 +115,6 @@ func desktopMate(capture bool) int {
 	}
 	m := icons.NewCaja()
 	if m == nil {
-		fmt.Fprintln(os.Stderr, "Los iconos del escritorio de NekoWall funcionan en Wayland y en MATE.")
 		return 1
 	}
 	qml.Images(m.Draw)
@@ -98,7 +122,7 @@ func desktopMate(capture bool) int {
 	if w == nil {
 		return 1
 	}
-	m.KeepAboveVideo(w)
-	qml.On("geometry", func() { w.Cover(); m.Relayout() })
+	xwin.KeepAbove(w.ID())
+	qml.On("geometry", func() { w.Cover(true); m.Relayout() })
 	return qml.Exec()
 }

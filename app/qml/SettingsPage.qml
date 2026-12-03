@@ -10,17 +10,18 @@ ScrollView {
     id: page
     contentWidth: availableWidth
     readonly property bool videoDesktop: Bridge.backend === "plasma" || Bridge.backend === "mate"
-                                         || Bridge.backend === "niri" || Bridge.backend === "wlroots"
+                                         || Bridge.backend === "niri" || Bridge.backend === "wlroots" || Bridge.otherX11
+    readonly property bool ownIcons: Bridge.backend === "wlroots" || Bridge.backend === "mate" || Bridge.otherX11
+    // Escritorios cuyos iconos quedan debajo del vídeo
+    readonly property bool iconsCovered: Bridge.backend === "mate" || Bridge.backend === "xfce" || Bridge.backend === "lxqt"
     clip: true
 
-    component SectionTitle: Label {
+    component SectionTitle: Texto {
         Layout.topMargin: 18
-        font.pixelSize: 20
+        size: 1.5
         font.weight: Font.DemiBold
     }
-    component Hint: Label {
-        Layout.fillWidth: true
-        wrapMode: Text.Wrap
+    component Hint: Texto {
         opacity: 0.75
     }
     component KeyCap: Rectangle {
@@ -44,9 +45,21 @@ ScrollView {
             id: warnRow
             anchors { fill: parent; margins: 10 }
             spacing: 10
-            Label { text: "⚠"; font.pixelSize: 20; color: "#f0a020"; Layout.alignment: Qt.AlignTop }
-            Label { id: warnText; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Texto { text: "⚠"; size: 1.5; color: "#f0a020"; Layout.alignment: Qt.AlignTop; Layout.fillWidth: false }
+            Texto { id: warnText }
         }
+    }
+    // Controles en fila, que pasan a la línea siguiente si no caben.
+    component Line: Flow {
+        Layout.fillWidth: true
+        spacing: 10
+    }
+    component InLine: Label {                // texto centrado con los botones de su fila
+        property Item beside
+        width: Math.min(implicitWidth, parent.width)
+        height: Math.max(implicitHeight, beside ? beside.height : 0)
+        verticalAlignment: Text.AlignVCenter
+        wrapMode: Text.Wrap
     }
     component PathLabel: TextField {
         Layout.fillWidth: true
@@ -58,40 +71,38 @@ ScrollView {
         width: Math.min(page.availableWidth - 8, 860)
         spacing: 8
 
-        Label { text: "Ajustes"; font.pixelSize: 26; font.weight: Font.DemiBold }
+        Texto { text: "Ajustes"; size: 1.95; font.weight: Font.DemiBold }
 
         SectionTitle { text: "Selector rápido (HUD)" }
         Hint { text: "Carrusel a pantalla completa para cambiar de fondo al instante. ←/→ para moverte, Enter para aplicar, Esc para cerrar." }
-        RowLayout {
-            spacing: 10
-            Label { text: "Atajo de teclado:" }
-            KeyCap { text: Bridge.shortcut }
+        Line {
+            InLine { text: "Atajo de teclado:"; beside: openNow }
+            KeyCap { text: Bridge.shortcut; height: openNow.height }
             Button {
                 text: "Registrar atajo"
                 icon.name: "input-keyboard"
-                visible: Bridge.backend === "mate" || Bridge.backend === "niri" || Bridge.backend === "wlroots"
+                visible: Bridge.backend !== "plasma" && Bridge.backend !== ""
                 onClicked: Bridge.backend === "niri" ? Bridge.registerNiriShortcut()
-                         : Bridge.backend === "wlroots" ? Bridge.registerWlrShortcut() : Bridge.registerMateShortcut()
+                         : Bridge.backend === "wlroots" ? Bridge.registerWlrShortcut()
+                         : Bridge.otherX11 ? Bridge.registerX11Shortcut() : Bridge.registerMateShortcut()
             }
             Button {
-                // En niri no hay ventana de atajos (se escriben en un archivo): el botón no aparece.
-                visible: Bridge.backend !== "niri" && Bridge.backend !== "wlroots"
-                text: Bridge.backend === "mate" ? "Cambiar en Atajos de teclado…" : "Cambiar en Ajustes del sistema…"
+                // Donde los atajos se escriben en un archivo no hay ventana que abrir.
+                visible: Bridge.backend !== "niri" && Bridge.backend !== "wlroots" && Bridge.backend !== "x11"
+                text: Bridge.backend === "xfce" ? "Cambiar en Teclado…" : Bridge.backend === "lxqt" ? "Cambiar en Atajos de LXQt…" : Bridge.backend === "mate" ? "Cambiar en Atajos de teclado…" : "Cambiar en Ajustes del sistema…"
                 icon.name: "configure-shortcuts"
                 onClicked: Bridge.openShortcutSettings()
             }
-            Button { text: "Abrir ahora"; icon.name: "view-preview"; onClicked: Bridge.openHud() }
+            Button { id: openNow; text: "Abrir ahora"; icon.name: "view-preview"; onClicked: Bridge.openHud() }
         }
-        RowLayout {
-            spacing: 10
-            visible: Bridge.backend === "mate"
-            Label { text: "Mostrar los iconos del escritorio (con vídeo de fondo):" }
-            KeyCap { text: "Meta+Alt+D" }
-            Label { text: "(se registra con «Registrar atajo»)"; opacity: 0.7 }
+        Line {
+            visible: page.iconsCovered
+            InLine { text: "Mostrar los iconos del escritorio (con vídeo de fondo):"; beside: peekKey }
+            KeyCap { id: peekKey; text: "Meta+Alt+D" }
+            InLine { text: "(se registra con «Registrar atajo»)"; opacity: 0.7; beside: peekKey }
         }
 
-        RowLayout {
-            spacing: 10
+        Line {
             CheckBox {
                 text: "Mostrar ilustración en el selector"
                 checked: Bridge.showMascot
@@ -127,15 +138,23 @@ ScrollView {
                   : "Para fondos de vídeo instala mpvpaper (en Arch/Artix está en AUR: yay -S mpvpaper)."
         }
         Hint {
-            visible: Bridge.backend === "mate" && !Bridge.videoPluginInstalled
-            text: "Para fondos de vídeo en MATE instala mpv y xwinwrap:  doas xbps-install mpv xwinwrap"
+            visible: (Bridge.backend === "mate" || Bridge.otherX11) && !Bridge.videoPluginInstalled
+            text: "Para fondos de vídeo en " + Bridge.desktopName + " instala mpv y xwinwrap:  sudo xbps-install mpv xwinwrap"
         }
         Warning {
-            visible: Bridge.backend === "mate" && Bridge.videoPluginInstalled
-            text: "<b>En MATE, los iconos del escritorio y un fondo animado no pueden verse a la vez.</b> "
-                  + "El escritorio de MATE (Caja) no permite iconos con fondo transparente, así que el vídeo los tapa. "
-                  + "Siguen funcionando: el clic derecho del escritorio y el doble clic sobre un icono responden igual. "
+            visible: Bridge.backend === "mate" && Bridge.videoPluginInstalled && !Bridge.desktopIcons
+            text: "<b>Con el escritorio de Caja, los iconos y un fondo animado no pueden verse a la vez.</b> "
+                  + "Caja no permite iconos con fondo transparente, así que el vídeo los tapa. "
+                  + "Para verlos juntos, activa más abajo <b>los iconos del escritorio de NekoWall</b>. "
+                  + "Sin ellos, el clic derecho del escritorio y el doble clic sobre un icono siguen respondiendo. "
                   + "Pulsa <b>Meta+Alt+D</b> para pausar el vídeo y ver los iconos; vuelve a pulsarlo para seguir. "
+                  + "Con un fondo de imagen, los iconos se ven siempre."
+        }
+        Warning {
+            visible: (Bridge.backend === "xfce" || Bridge.backend === "lxqt") && Bridge.videoPluginInstalled && !Bridge.desktopIcons
+            text: "<b>El vídeo de fondo tapa los iconos del escritorio de " + Bridge.desktopName + "</b>, que no pueden ser transparentes. "
+                  + "Para verlos juntos, activa más abajo <b>los iconos del escritorio de NekoWall</b>. "
+                  + "Sin ellos, pulsa <b>Meta+Alt+D</b> para pausar el vídeo y ver los iconos; vuelve a pulsarlo para seguir. "
                   + "Con un fondo de imagen, los iconos se ven siempre."
         }
         Hint {
@@ -143,15 +162,17 @@ ScrollView {
             text: "El plugin de vídeo de Plasma (Smart Video Wallpaper Reborn) no está instalado: estas opciones no tendrán efecto."
         }
         GridLayout {
-            columns: 2
+            Layout.fillWidth: true
+            columns: page.availableWidth < win.em * 32 ? 1 : 2
             columnSpacing: 12
             rowSpacing: 8
             visible: page.videoDesktop
             enabled: Bridge.videoPluginInstalled
-            Label { text: "Pausar el vídeo cuando haya:" }
+            Texto { text: "Pausar el vídeo cuando haya:"; Layout.fillWidth: parent.columns === 1 }
             ComboBox {
                 id: pauseBox
-                Layout.preferredWidth: 340
+                Layout.fillWidth: true
+                Layout.maximumWidth: win.em * 23
                 model: ["Una ventana maximizada o a pantalla completa", "Una ventana activa",
                         "Cualquier ventana visible (máximo ahorro)", "Nunca"]
                 currentIndex: Bridge.pauseMode
@@ -182,11 +203,12 @@ ScrollView {
             interval: 600
             onTriggered: Bridge.setVideoSettings(pauseBox.currentIndex, batteryBox.checked, levelBox.value)
         }
-        Hint { visible: Bridge.backend === "plasma"; text: "Medido en este equipo: con el vídeo en pausa, Plasma pasa de ~17 % a ~3,5 % de CPU." }
+        Hint { visible: Bridge.backend === "plasma"; text: "Medido en un portátil: con el vídeo en pausa, Plasma pasa de ~17 % a ~3,5 % de CPU." }
 
-        Label { text: "Al importar vídeos más grandes que tu pantalla (" + Bridge.screenWidth + "×" + Bridge.screenHeight + "):"; Layout.topMargin: 8 }
+        Texto { text: "Al importar vídeos más grandes que tu pantalla (" + Bridge.screenWidth + "×" + Bridge.screenHeight + "):"; Layout.topMargin: 8 }
         ComboBox {
-            Layout.preferredWidth: 420
+            Layout.fillWidth: true
+            Layout.maximumWidth: win.em * 26
             readonly property var values: ["ask", "30", "60", "keep"]
             model: ["Preguntar cada vez",
                     "Convertir a " + Math.min(Bridge.screenHeight, Bridge.screenWidth) + "p · 30 fps",
@@ -198,13 +220,13 @@ ScrollView {
         }
         Hint { text: "La conversión crea una copia junto al original («nombre (1080p30).mp4») y la biblioteca usa la copia. El original no se toca. También puedes optimizar un vídeo que ya está en la biblioteca: clic derecho → «Optimizar para mi pantalla…»." }
 
-        SectionTitle { text: "Iconos del escritorio"; visible: Bridge.backend === "wlroots" || Bridge.backend === "mate" }
-        CheckBox {
-            visible: Bridge.backend === "wlroots" || Bridge.backend === "mate"
+        SectionTitle { text: "Iconos del escritorio"; visible: page.ownIcons }
+        Casilla {
+            visible: page.ownIcons
             text: "Usar los iconos del escritorio de NekoWall (se ven encima del fondo animado)"
             checked: Bridge.desktopIcons
             onToggled: Bridge.setDesktopIcons(checked)
-            Component.onCompleted: if (Bridge.backend === "wlroots" || Bridge.backend === "mate") Bridge.loadDesktopIcons()
+            Component.onCompleted: if (page.ownIcons) Bridge.loadDesktopIcons()
         }
         Hint {
             visible: Bridge.backend === "mate"
@@ -221,6 +243,65 @@ ScrollView {
                   + "sus mismos ajustes, perfil y posiciones, y lo reemplaza en el inicio (vuelve al desactivarla)."
         }
 
+        Hint {
+            visible: Bridge.otherX11
+            text: Bridge.backend === "xfce"
+                  ? "NekoWall dibuja la carpeta Escritorio encima del vídeo y oculta los iconos de XFCE (vuelven al desactivarlo). Tienen su "
+                    + "propia colocación: no siguen las posiciones de XFCE. Necesita el compositor de XFCE, que viene activado."
+                  : Bridge.backend === "lxqt"
+                  ? "NekoWall sustituye al escritorio de pcmanfm-qt (vuelve al desactivarlo) e imita sus iconos, ajustes y posiciones, encima "
+                    + "del vídeo. Necesita un compositor, por ejemplo picom."
+                  : "NekoWall dibuja la carpeta Escritorio encima del fondo. Necesita un compositor (por ejemplo picom) y no funciona en "
+                    + "gestores de ventanas de mosaico, como i3 o bspwm."
+        }
+
+        SectionTitle { text: "Colores del sistema" }
+        Casilla {
+            id: colorsBox
+            text: "Colores del sistema según el fondo"
+            checked: Bridge.colors.on === true
+            enabled: checked || !(Bridge.colors.needed || Bridge.colors.busy)
+            onToggled: Bridge.setColors(checked, Bridge.colors.folders !== false, Bridge.colors.tone || "auto")
+            Component.onCompleted: Bridge.loadColors()
+        }
+        Hint {
+            text: Bridge.backend === "plasma"
+                  ? "Al cambiar de fondo, NekoWall pone como color de énfasis de Plasma el color principal de la imagen (en un vídeo, de un "
+                    + "fotograma). Al desactivarlo vuelve el que tenías."
+                  : "Al cambiar de fondo, los programas GTK toman los colores de la imagen (en un vídeo, de un fotograma). "
+                    + "Al desactivarlo vuelven tu tema y tus iconos. "
+                    + (Bridge.backend === "x11" ? "Los programas abiertos lo muestran al volver a abrirlos." : "Los de GTK 4 lo muestran al volver a abrirlos.")
+        }
+        Hint { visible: !!Bridge.colors.busy; text: (Bridge.colors.busy || "") + "." }
+        Hint {
+            visible: !!Bridge.colors.needed
+            text: "Para usarlo instala estos paquetes:  " + (Bridge.colors.needed || "")
+        }
+        Casilla {
+            visible: Bridge.backend !== "plasma"
+            text: "También las carpetas (iconos Papirus)"
+            checked: Bridge.colors.folders !== false && !Bridge.colors.optional
+            enabled: colorsBox.checked && !Bridge.colors.optional
+            onToggled: Bridge.setColors(true, checked, Bridge.colors.tone || "auto")
+        }
+        Hint {
+            visible: Bridge.backend !== "plasma" && !!Bridge.colors.optional
+            text: "Para el color de las carpetas instala:  " + (Bridge.colors.optional || "")
+        }
+        Line {
+            visible: Bridge.backend !== "plasma"
+            enabled: colorsBox.checked
+            InLine { text: "Tono:"; beside: toneBox }
+            ComboBox {
+                id: toneBox
+                readonly property var values: ["auto", "dark", "light"]
+                model: ["Como tu tema", "Oscuro", "Claro"]
+                currentIndex: Math.max(0, values.indexOf(Bridge.colors.tone))
+                onActivated: (i) => Bridge.setColors(true, Bridge.colors.folders !== false, values[i])
+                Accessible.name: "Tono de los colores"
+            }
+        }
+
         SectionTitle { text: "Animaciones" }
         Hint {
             text: (Bridge.backend === "plasma"
@@ -235,14 +316,16 @@ ScrollView {
         Hint {
             text: "Backend: " + (Bridge.backend || "detectando…")
                   + (Bridge.backend === "plasma" ? " (KDE Plasma)" : Bridge.backend === "mate" ? " (MATE, X11)"
+                     : Bridge.backend === "xfce" ? " (XFCE, X11)" : Bridge.backend === "lxqt" ? " (LXQt, X11)" : Bridge.backend === "x11" ? " (gestor de ventanas de X11)"
                      : Bridge.backend === "niri" ? " (niri, Wayland · imágenes con Noctalia o awww)"
                      : Bridge.backend === "wlroots" ? " (Wayfire, sway u otro compositor wlroots)" : "")
                   + " · Fondos de vídeo: " + (Bridge.videoSupported
-                        ? (Bridge.backend === "mate" ? "disponibles (mpv + xwinwrap)"
+                        ? (Bridge.backend === "mate" || Bridge.otherX11 ? "disponibles (mpv + xwinwrap)"
                            : (Bridge.backend === "niri" || Bridge.backend === "wlroots") ? "disponibles (mpvpaper)"
                                                      : "disponibles (plugin Smart Video Wallpaper Reborn)")
                         : Bridge.backend === "plasma" ? "no disponibles; instala un plugin de vídeo para Plasma 6"
-                                                      : "aún no implementados en este escritorio")
+                                                      : (Bridge.backend === "mate" || Bridge.otherX11) ? "no disponibles; instala mpv y xwinwrap"
+                                                      : "no disponibles; instala mpvpaper")
         }
 
         SectionTitle { text: "Miniaturas" }
@@ -262,8 +345,6 @@ ScrollView {
         SectionTitle { text: "Pendiente (aún no implementado)" }
         Hint {
             text: "• Rotación automática de fondos\n"
-                  + "• Fondos distintos por monitor\n"
-                  + "• Carpetas vigiladas e importación/exportación de colecciones\n"
                   + "• Quedarse en la bandeja del sistema para abrir el HUD más rápido"
         }
         Item { Layout.preferredHeight: 20 }

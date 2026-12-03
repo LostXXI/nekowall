@@ -527,21 +527,24 @@ extern "C" void *nk_desktop_window(const char *file, void *model, const char *sc
         delete o;
         return nullptr;
     }
-    if (!*screen) {
-        // Tipo «escritorio» (_NET_WM_WINDOW_TYPE_DESKTOP): propiedad que respeta el plugin xcb de Qt (NetWmType Desktop = 2).
-        w->setProperty("_q_xcb_wm_window_type", 2);
-        nk_window_cover(o);
-    }
     for (QScreen *s : QGuiApplication::screens())
         if (s->name() == text(screen))
             w->setScreen(s);
+    if (QGuiApplication::platformName() == QLatin1String("xcb")) {
+        // Tipo «escritorio» (_NET_WM_WINDOW_TYPE_DESKTOP): propiedad que respeta el plugin xcb de Qt (NetWmType Desktop = 2).
+        w->setProperty("_q_xcb_wm_window_type", 2);
+        nk_window_cover(o, !*screen);
+    }
     w->show();
     return o;
 }
 
 static QQuickWindow *win(void *w) { return qobject_cast<QQuickWindow *>(static_cast<QObject *>(w)); }
 extern "C" uint32_t nk_window_id(void *window) { return uint32_t(win(window)->winId()); }
-extern "C" void nk_window_cover(void *window) { win(window)->setGeometry(QGuiApplication::primaryScreen()->virtualGeometry()); }
+extern "C" void nk_window_cover(void *window, int all)
+{
+    win(window)->setGeometry(all ? QGuiApplication::primaryScreen()->virtualGeometry() : win(window)->screen()->availableGeometry());
+}
 extern "C" void nk_window_close(void *window) { static_cast<QObject *>(window)->deleteLater(); }
 
 extern "C" void nk_window_call(void *window, const char *method) { QMetaObject::invokeMethod(static_cast<QObject *>(window), method); }
