@@ -74,30 +74,12 @@ Item {
             }
         }
 
-        Image {
+        Miniatura {
             id: img
             anchors.fill: parent
-            source: card.thumb !== "" ? "file://" + card.thumb : ""
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            sourceSize.width: 420   // las tarjetas miden ≤ ~420 px: no decodificar más
-            visible: false
-        }
-        Rectangle {
-            id: mask
-            anchors.fill: parent
             radius: 10
-            visible: false
-            layer.enabled: true
-        }
-        MultiEffect {
-            anchors.fill: parent
-            source: img
-            visible: img.status === Image.Ready
-            maskEnabled: true
-            maskSource: mask
-            maskThresholdMin: 0.5
-            maskSpreadAtMin: 1.0
+            source: card.thumb !== "" ? "file://" + card.thumb : ""
+            sourceSize.width: 420   // las tarjetas miden ≤ ~420 px: no decodificar más
         }
 
         // Etiquetas: tipo, favorito y «actual»

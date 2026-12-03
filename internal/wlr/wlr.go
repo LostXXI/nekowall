@@ -1,0 +1,356 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+
+// Package wlr pone los fondos en compositores wlroots (Wayfire, sway, labwc, Hyprland, river…).
+//
+//   - Pantallas: `wlr-randr --json`.
+//   - Imágenes: si pcmanfm-qt está dibujando el escritorio (iconos), se le pone el fondo a él
+//     (`pcmanfm-qt --set-wallpaper`): pinta su propio fondo opaco bajo los iconos, así que otro programa de fondos
+//     quedaría tapado o taparía los iconos. Si no, awww (si está) o swaybg (uno por pantalla).
+//   - Vídeos: un mpvpaper por pantalla, con un fotograma del vídeo debajo como imagen. Con pcmanfm-qt, su fondo
+//     pasa a ser un SVG transparente en mosaico y el vídeo va en la capa «background», debajo: se ven SUS iconos y
+//     el vídeo en movimiento. (Con un fondo de *color* transparente Wayfire deja de pedirle fotogramas al vídeo y
+//     se congela; con el SVG en mosaico no.)
+//   - Pausa: el vigilante `nekowall _wlr-video` mira las ventanas con lswt (protocolo foreign-toplevel).
+//   - Estado: ~/.config/nekowall/wlr.conf. Al iniciar sesión, `nekowall _wlr-restore` vuelve a poner los fondos
+//     (autostart XDG y, en Wayfire, también su `[autostart]`; ahí además el atajo Meta+Alt+W).
+package wlr
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/nekowall/internal/jsonv"
+	"github.com/LostXXI/nekowall/internal/paper"
+	"github.com/LostXXI/nekowall/internal/pause"
+	"github.com/LostXXI/nekowall/internal/sys"
+)
+
+// Watcher es el subcomando interno del vigilante.
+const Watcher = "_wlr-video"
+
+func statePath() string { return filepath.Join(sys.ConfigHome(), "nekowall/wlr.conf") }
+
+// Backend es un compositor wlroots.
+type Backend struct{}
+
+// compositor es el compositor en uso (en minúsculas), o "".
+func compositor() string {
+	known := []string{"wayfire", "sway", "labwc", "hyprland", "river", "wlroots", "dwl", "cagebreak"}
+	for _, p := range strings.Split(strings.ToLower(os.Getenv("XDG_CURRENT_DESKTOP")), ":") {
+		if slices.Contains(known, p) {
+			return p
+		}
+	}
+	for _, v := range [][2]string{{"WAYFIRE_SOCKET", "wayfire"}, {"SWAYSOCK", "sway"},
+		{"HYPRLAND_INSTANCE_SIGNATURE", "hyprland"}, {"LABWC_PID", "labwc"}} {
+		if _, ok := os.LookupEnv(v[0]); ok {
+			return v[1]
+		}
+	}
+	// P. ej. abierto desde un escritorio lanzado con XDG_CURRENT_DESKTOP=LXQt: el compositor en marcha.
+	return strings.ToLower(sys.FirstRunning("wayfire", "sway", "labwc", "Hyprland", "river", "dwl"))
+}
+
+func IsCurrentDesktop() bool {
+	_, wayland := os.LookupEnv("WAYLAND_DISPLAY")
+	return wayland && compositor() != ""
+}
+
+func (Backend) Name() string { return "wlroots" }
+
+func (Backend) Capabilities() backend.Capabilities {
+	// Con pcmanfm-qt hay un solo fondo para todas las pantallas.
+	return backend.Capabilities{Static: true, Video: VideoAvailable(), PerMonitor: !pcmanfmDesktop(), PauseVideo: sys.Has("lswt")}
+}
+
+// VideoAvailable dice si está mpvpaper.
+func VideoAvailable() bool { return sys.Has("mpvpaper") }
+
+// parseOutputs lee `wlr-randr --json`. Solo pantallas encendidas; la primera (de izquierda a derecha) es la principal.
+func parseOutputs(text string) []backend.Monitor {
+	v, _ := jsonv.Parse([]byte(text))
+	var mons []backend.Monitor
+	for _, o := range v.List() {
+		name, ok := o.Get("name").Str()
+		if !ok || !o.Get("enabled").BoolOr(true) {
+			continue
+		}
+		for _, m := range o.Get("modes").List() {
+			if !m.Get("current").BoolOr(false) {
+				continue
+			}
+			w, h := m.Get("width").Int(), m.Get("height").Int()
+			if t := o.Get("transform").StrOr("normal"); strings.Contains(t, "90") || strings.Contains(t, "270") {
+				w, h = h, w
+			}
+			pos := o.Get("position")
+			mons = append(mons, backend.Monitor{Name: name, X: pos.Get("x").Int(), Y: pos.Get("y").Int(), Width: w, Height: h})
+			break
+		}
+	}
+	return backend.LeftToRight(mons)
+}
+
+func (Backend) Monitors() []backend.Monitor {
+	out, _ := sys.Run("wlr-randr", "--json")
+	return parseOutputs(out)
+}
+
+// setImage pone una imagen en targets; all = esas son todas las pantallas.
+func setImage(path string, targets []string, all bool, st sys.State) error {
+	if pcmanfmDesktop() {
+		// pcmanfm-qt tiene un solo fondo para todas las pantallas (por línea de órdenes).
+		return pcmanfmSetWallpaper(path, "zoom")
+	}
+	if sys.Has("awww") {
+		if all {
+			targets = nil
+		}
+		return paper.Awww(path, targets)
+	}
+	if !sys.Has("swaybg") {
+		return backend.ErrUnavailable("falta swaybg (o awww) para poner imágenes de fondo")
+	}
+	for _, t := range targets {
+		paper.Kill(st, "bg."+t, "swaybg")
+		pid, err := sys.Detach(exec.Command("swaybg", "-o", t, "-m", "fill", "-i", path))
+		if err != nil {
+			return err
+		}
+		st["bg."+t] = strconv.Itoa(pid)
+	}
+	return nil
+}
+
+func startVideo(monitor, video string, st sys.State) error {
+	if !VideoAvailable() {
+		return backend.ErrUnavailable("falta mpvpaper para los fondos de vídeo (en Arch/Artix está en AUR: yay -S mpvpaper)")
+	}
+	// Con pcmanfm-qt (iconos): su fondo se vuelve transparente y el vídeo va debajo, así se ven sus iconos.
+	if pcmanfmDesktop() {
+		svg, err := transparentSVG()
+		if err != nil {
+			return err
+		}
+		if err := pcmanfmSetWallpaper(svg, "tile"); err != nil {
+			return err
+		}
+	}
+	return paper.StartVideo("background", monitor, video, st)
+}
+
+// stillUnder pone un fotograma del vídeo como imagen debajo de él. Con pcmanfm-qt no: iría en SU fondo y taparía
+// el vídeo.
+func stillUnder(video string, targets []string, all bool, st sys.State) {
+	if pcmanfmDesktop() {
+		return
+	}
+	if f := pause.StillFrame(video); f != "" {
+		setImage(f, targets, all, st)
+	}
+}
+
+// Restore vuelve a poner los fondos guardados al iniciar sesión (swaybg y mpvpaper no se recuerdan solos) y dice
+// cuántos.
+func (b Backend) Restore() (int, error) {
+	st, n := sys.ReadState(statePath()), 0
+	var videos []string
+	for _, s := range paper.SavedOn(st, b.Monitors()) {
+		one := []string{s.Monitor}
+		var err error
+		if backend.KindOf(s.Path) == backend.Video {
+			stillUnder(s.Path, one, false, st)
+			if err = startVideo(s.Monitor, s.Path, st); err == nil {
+				videos = append(videos, s.Monitor)
+			}
+		} else {
+			err = setImage(s.Path, one, false, st)
+		}
+		if err == nil {
+			n++
+		}
+	}
+	if err := st.Write(statePath()); err != nil {
+		return n, err
+	}
+	if len(videos) > 0 {
+		raisePcmanfmDesktop(videos)
+	}
+	if len(st.Keys("pid.")) > 0 {
+		spawnWatcher()
+	}
+	return n, nil
+}
+
+func (b Backend) Apply(w *backend.Wallpaper, monitor string) error {
+	if !sys.IsFile(w.Path) {
+		return backend.ErrNotFound(w.Path)
+	}
+	mons := b.Monitors()
+	if len(mons) == 0 {
+		return backend.ErrUnavailable("no puedo leer las pantallas (instala wlr-randr)")
+	}
+	if pcmanfmDesktop() {
+		monitor = ""
+	}
+	targets, err := backend.Targets(monitor, mons)
+	if err != nil {
+		return err
+	}
+	all := monitor == ""
+	st := sys.ReadState(statePath())
+	if w.Kind == backend.Static {
+		for _, t := range targets {
+			paper.StopVideo(t, st)
+		}
+		if err := setImage(w.Path, targets, all, st); err != nil {
+			return err
+		}
+	} else {
+		stillUnder(w.Path, targets, all, st)
+		for _, t := range targets {
+			if err := startVideo(t, w.Path, st); err != nil {
+				return err
+			}
+		}
+		raisePcmanfmDesktop(targets)
+	}
+	for _, t := range targets {
+		st["mon."+t] = w.Path
+	}
+	if err := st.Write(statePath()); err != nil {
+		return err
+	}
+	if w.Kind == backend.Video {
+		spawnWatcher()
+	}
+	if exe, err := os.Executable(); err == nil {
+		writeAutostart(exe, st["gui"])
+	}
+	return nil
+}
+
+func (b Backend) Current(monitor string) (*backend.Wallpaper, error) {
+	if monitor == "" {
+		monitor = backend.PrimaryName(b.Monitors())
+	}
+	return backend.FromPath(sys.ReadState(statePath())["mon."+monitor]), nil
+}
+
+// ── Arranque y atajo ────────────────────────────────────────────────────────
+
+// writeAutostart: arranque al iniciar sesión (XDG y, en Wayfire, `[autostart]`) y atajo Meta+Alt+W (en Wayfire).
+func writeAutostart(cli, gui string) error {
+	auto := filepath.Join(sys.ConfigHome(), "autostart")
+	if err := os.MkdirAll(auto, 0o755); err != nil {
+		return err
+	}
+	desktop := "[Desktop Entry]\nType=Application\nName=NekoWall (fondo de pantalla)\nExec=\"" + cli + "\" _wlr-restore\n" +
+		"NoDisplay=true\nX-GNOME-Autostart-enabled=true\n"
+	if err := sys.WriteIfChanged(filepath.Join(auto, "nekowall-fondo.desktop"), desktop); err != nil {
+		return err
+	}
+	// Wayfire no lee el autostart XDG: su propio wayfire.ini.
+	ini := wayfireIni()
+	if compositor() != "wayfire" && !sys.IsFile(ini) {
+		return nil
+	}
+	text := iniSet(sys.ReadText(ini), "autostart", "nekowall", cli+" _wlr-restore")
+	if gui != "" {
+		text = iniSet(text, "command", "binding_nekowall", "<super> <alt> KEY_W")
+		text = iniSet(text, "command", "command_nekowall", gui+" --hud")
+	}
+	return sys.WriteIfChanged(ini, text)
+}
+
+func wayfireIni() string { return filepath.Join(sys.ConfigHome(), "wayfire.ini") }
+
+// RegisterShortcut guarda la ruta de nekowall-gui (para el atajo) y escribe el arranque y el atajo.
+func RegisterShortcut(cli, gui string) (string, error) {
+	st := sys.ReadState(statePath())
+	st["gui"] = gui
+	if err := st.Write(statePath()); err != nil {
+		return "", err
+	}
+	if err := writeAutostart(cli, gui); err != nil {
+		return "", err
+	}
+	if c := compositor(); c != "wayfire" && c != "" {
+		return fmt.Sprintf("En %s añade el atajo a mano: Meta+Alt+W → \"%s\" --hud (ver docs/DETALLES.md)", c, gui), nil
+	}
+	return "Atajo Meta+Alt+W registrado en ~/.config/wayfire.ini (Wayfire lo aplica al momento)", nil
+}
+
+// ── Pausa del vídeo (lswt) ──────────────────────────────────────────────────
+
+func LoadSettings() pause.Settings        { return pause.LoadFile(statePath()) }
+func SaveSettings(s pause.Settings) error { return pause.SaveFile(statePath(), s) }
+
+// toplevel es una ventana según lswt.
+type toplevel struct {
+	big, active, minimized bool
+	outputs                []string
+}
+
+// parseToplevels lee `lswt -j`. Acepta una lista o un objeto con `toplevels`.
+func parseToplevels(text string) []toplevel {
+	v, _ := jsonv.Parse([]byte(text))
+	if t := v.Get("toplevels"); t.IsList() {
+		v = t
+	}
+	var out []toplevel
+	for _, t := range v.List() {
+		is := func(k string) bool { return t.Get(k).BoolOr(false) }
+		w := toplevel{big: is("maximized") || is("fullscreen"), active: is("activated"), minimized: is("minimized")}
+		for _, o := range t.Get("outputs").List() {
+			if s, ok := o.Str(); ok {
+				w.outputs = append(w.outputs, s)
+			}
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+// shouldPause decide si pausar el vídeo de la pantalla m. Las ventanas sin pantalla conocida cuentan en todas.
+func shouldPause(mode int, wins []toplevel, m string) bool {
+	if mode == pause.Never {
+		return false
+	}
+	for _, w := range wins {
+		if w.minimized || len(w.outputs) > 0 && !slices.Contains(w.outputs, m) {
+			continue
+		}
+		if mode == pause.WhenVisible || mode == pause.WhenActive && w.active || mode == pause.WhenBig && w.big {
+			return true
+		}
+	}
+	return false
+}
+
+func spawnWatcher() {
+	if sys.Has("lswt") {
+		paper.SpawnWatcher(Watcher)
+	}
+}
+
+// RunWatcher es `nekowall _wlr-video`: pausa y reanuda cada vídeo según las ventanas.
+func RunWatcher() {
+	paper.Watch(statePath(), func(monitors []string, s pause.Settings) map[string]bool {
+		low := s.LowBattery()
+		out, _ := sys.Run("lswt", "-j")
+		wins := parseToplevels(out)
+		want := map[string]bool{}
+		for _, m := range monitors {
+			want[m] = low || shouldPause(s.Mode, wins, m)
+		}
+		return want
+	})
+}

@@ -58,7 +58,7 @@ uso desde la terminal y notas de desarrollo. Para instalar, mira el [README](../
 ## Opciones de install.sh
 
 `--dry-run` (muestra lo que haría sin tocar nada) · `--kde` / `--mate` / `--niri` (forzar escritorio) ·
-`--deps-only` (solo dependencias) · `--yes` o `-y` (sin preguntas) · `--help`. Los nombres en español de
+`--deps-only` (solo dependencias) · `--uninstall` (desinstalar) · `--yes` o `-y` (sin preguntas) · `--help`. Los nombres en español de
 versiones anteriores (`--simular`, `--solo-dependencias`, `--si`) siguen funcionando. Usa `sudo` o `doas` solo para instalar paquetes; no lo
 ejecutes como root.
 
@@ -72,8 +72,8 @@ distribución; los nombres de paquetes pueden variar).
 #### 1. Dependencias
 
 ```bash
-sudo xbps-install -S git rust cargo gcc cmake make qt6-base-devel qt6-declarative-devel \
-    kf6-kwindowsystem-devel qt6-wayland layer-shell-qt kf6-qqc2-desktop-style \
+sudo xbps-install -S git go gcc pkg-config qt6-base-devel qt6-declarative-devel qt6-svg \
+    qt6-wayland layer-shell-qt kf6-qqc2-desktop-style \
     ffmpeg6 glib qt6-multimedia libkf6screen yt-dlp
 ```
 
@@ -93,12 +93,12 @@ Para cambiarlo: *Ajustes del sistema → Teclado → Atajos → NekoWall*.
 #### 1. Dependencias
 
 ```bash
-sudo xbps-install -S git rust cargo gcc cmake make qt6-base-devel qt6-declarative-devel \
+sudo xbps-install -S git go gcc pkg-config qt6-base-devel qt6-declarative-devel qt6-svg \
     ffmpeg6 glib mpv xwinwrap xprop xdotool xrandr wmctrl qt6-multimedia yt-dlp \
-    pango-devel cairo-devel glib-devel libxcb-devel at-spi2-core-devel
+    pango-devel cairo-devel glib-devel at-spi2-core-devel
 ```
 
-(Las cinco últimas son para los iconos del escritorio de NekoWall, que imitan a Caja: ver abajo.)
+(Las cuatro últimas son para los iconos del escritorio de NekoWall, que imitan a Caja: ver abajo.)
 
 (En neko-void usa `doas` en lugar de `sudo` si así lo elegiste al instalar.)
 
@@ -116,7 +116,7 @@ Abre NekoWall → **Ajustes → Registrar atajo**: funciona al momento, sin cerr
 
 - Caja no puede dibujar sus iconos con fondo transparente, así que con un **vídeo** de fondo el vídeo **tapa
   los iconos de Caja** (siguen ahí: el clic derecho y el doble clic llegan a Caja a través del vídeo).
-- **Iconos y vídeo a la vez:** *Ajustes → Iconos del escritorio → Usar los iconos del escritorio de NekoWall*
+- **Iconos y vídeo a la vez:** `./install.sh` lo ofrece la primera vez; después, *Ajustes → Iconos del escritorio → Usar los iconos del escritorio de NekoWall*
   (o `nekowall mate-desktop-icons on --gui ~/.local/bin/nekowall-gui`). NekoWall dibuja el escritorio por su
   cuenta, **encima** del vídeo, imitando a Caja (ver «Iconos del escritorio en MATE» más abajo). Al
   desactivarlo vuelve el escritorio de Caja tal como estaba.
@@ -131,7 +131,7 @@ Abre NekoWall → **Ajustes → Registrar atajo**: funciona al momento, sin cerr
 #### 1. Dependencias
 
 ```bash
-sudo xbps-install -S git rust cargo gcc cmake make qt6-base-devel qt6-declarative-devel \
+sudo xbps-install -S git go gcc pkg-config qt6-base-devel qt6-declarative-devel qt6-svg \
     ffmpeg6 glib yt-dlp mpvpaper awww layer-shell-qt qt6-wayland qt6-multimedia
 ```
 
@@ -170,7 +170,7 @@ Para quitarlo: borra ese archivo y la línea `include`.
 `./install.sh` detecta estos compositores (o usa `--wlroots`). En **Arch/Artix** instala con `pacman`:
 
 ```bash
-sudo pacman -S --needed git base-devel rust cmake qt6-base qt6-declarative ffmpeg glib2 yt-dlp \
+sudo pacman -S --needed git base-devel go qt6-base qt6-declarative ffmpeg glib2 yt-dlp \
     swaybg wlr-randr layer-shell-qt qt6-wayland qt6-multimedia
 yay -S mpvpaper lswt        # están en AUR (vídeos de fondo y su pausa)
 ```
@@ -220,7 +220,8 @@ a mano, por ejemplo en sway: `bindsym Mod4+Mod1+w exec ~/.local/bin/nekowall-gui
     Pegar en carpeta, Papelera, Eliminar, Renombrar, Fijar en la posición actual, Propiedades), Papelera
     (Abrir, Fijar, Vaciar) y escritorio (Pegar, Seleccionar todo, Invertir, Crear nuevo ▸, Ordenar ▸,
     Mostrar ocultos, Ocultar iconos, Crear lanzador…, Preferencias del escritorio…) + abrir en el gestor de
-    archivos, terminal aquí y cambiar el fondo. Las carpetas se abren con pcmanfm-qt si está (como él).
+    archivos, terminal aquí y cambiar el fondo. Las carpetas se abren con tu gestor de archivos
+    predeterminado (el de `inode/directory` en `mimeapps.list`: Dolphin, Thunar…).
   - «Preferencias del escritorio» propias (las de pcmanfm-qt no abren sin su escritorio) que escriben en su
     `settings.conf`. Sin pcmanfm-qt se usa `~/.config/nekowall/escritorio/` con el mismo formato.
   - Al activarlo, en Wayfire la línea de `pcmanfm-qt --desktop` de `[autostart]` queda comentada (vuelve al
@@ -255,20 +256,22 @@ a mano, por ejemplo en sway: `bindsym Mod4+Mod1+w exec ~/.local/bin/nekowall-gui
 git clone https://github.com/LostXXI/nekowall.git
 cd nekowall
 
-# 1) Núcleo y CLI (Rust) → target/release/nekowall
-cargo build --release
+# 1) Núcleo y CLI → build/nekowall
+go build -trimpath -ldflags "-s -w" -o build/nekowall ./cmd/nekowall
 
-# 2) Interfaz gráfica (Qt/QML) → app/build/nekowall-gui
-cmake -S app -B app/build -DCMAKE_BUILD_TYPE=Release
-cmake --build app/build -j"$(nproc)"
+# 2) Interfaz gráfica (Qt/QML) → build/nekowall-gui
+go build -trimpath -ldflags "-s -w" -o build/nekowall-gui ./cmd/nekowall-gui
 ```
 
-Comprobar que todo funciona (opcional): `cargo test`. Probarlo sin instalar:
+En **MATE** añade `-tags caja` al segundo: son los iconos del escritorio que imitan a Caja (Pango, cairo, GIO y AT-SPI).
+Hace falta Go 1.25 o posterior.
+
+Comprobar que todo funciona (opcional): `go test ./...` (en MATE, también con `-tags caja`). Probarlo sin instalar:
 
 ```bash
-./target/release/nekowall import ~/Pictures/Wallpapers   # indexa tu carpeta de fondos
-./app/build/nekowall-gui                                  # ventana principal
-./app/build/nekowall-gui --hud                            # selector rápido
+./build/nekowall import ~/Pictures/Wallpapers   # indexa tu carpeta de fondos
+./build/nekowall-gui                            # ventana principal
+./build/nekowall-gui --hud                      # selector rápido
 ```
 
 ### Instalar el programa (todos los escritorios)
@@ -278,7 +281,7 @@ lado) y crea el acceso del menú:
 
 ```bash
 mkdir -p ~/.local/bin ~/.local/share/applications
-install -m755 target/release/nekowall app/build/nekowall-gui ~/.local/bin/
+install -m755 build/nekowall build/nekowall-gui ~/.local/bin/
 
 cat > ~/.local/share/applications/nekowall.desktop <<EOF
 [Desktop Entry]
@@ -301,10 +304,24 @@ EOF
 
 En KDE ejecuta además `kbuildsycoca6` para que el menú lo vea al momento.
 
-Para desinstalar: borra `~/.local/bin/nekowall`, `~/.local/bin/nekowall-gui` y
-`~/.local/share/applications/nekowall.desktop` (en MATE también `~/.config/autostart/nekowall-video.desktop`
-si había un vídeo puesto). Tus datos están en `~/.local/share/nekowall/`, `~/.cache/nekowall/` y
-`~/.config/nekowall/`.
+## Desinstalar
+
+`./install.sh --uninstall` (con `--dry-run` solo muestra lo que haría):
+
+1. Para los vídeos, devuelve los iconos a pcmanfm-qt o Caja, y quita el arranque y los atajos (autostart, `wayfire.ini`,
+   `niri/nekowall.kdl`, atajos de MATE). Si el instalador desactivó otro gestor de fondos, ofrece volver a activarlo.
+2. Borra los dos programas, el acceso del menú y del escritorio, y lo compilado en la carpeta del código.
+3. **Paquetes:** `install.sh` compara los paquetes instalados antes y después, y apunta solo los nuevos en
+   `~/.local/share/nekowall/instalador/paquetes` (con sus dependencias y los de AUR). Al desinstalar propone quitar los de
+   esa lista que ya no necesita ningún otro paquete. Puedes escribir los que quieras conservar. Lo que estaba
+   antes de NekoWall no está en la lista, así que no se toca.
+   - Versiones anteriores de `install.sh` no apuntaban nada. En Arch/Artix se deduce de `/var/log/pacman.log`; en Void no se
+     puede saber, y el script lo dice en vez de adivinar.
+4. Pregunta si borras también la biblioteca y los ajustes (`~/.local/share/nekowall/`, `~/.config/nekowall/` y
+   `~/.cache/nekowall/`). Por defecto **no**, tampoco con `--yes`. Los fondos no se borran nunca.
+
+A mano: borra `~/.local/bin/nekowall`, `~/.local/bin/nekowall-gui` y `~/.local/share/applications/nekowall.desktop`, y los
+`nekowall-*.desktop` de `~/.config/autostart/`.
 
 ## Atajos de la ventana
 
@@ -330,17 +347,34 @@ nekowall optimize <id|ruta> [--height 1080] [--fps 30] [--replace-in-library]
 nekowall video-settings [--pause-mode 0-3] [--battery on|off] [--battery-level N]
 nekowall relocate <carpeta-vieja> <carpeta-nueva>   Tras mover una carpeta de fondos
 nekowall mate-desktop-icons on|off|status --gui RUTA   MATE: iconos de NekoWall (imitan a Caja) encima del vídeo
+nekowall gpu [auto|old|normal]       Modo para gráficas antiguas (sin nada: dice cuál se usa)
 nekowall help
 ```
 
 Variables: `NEKOWALL_DB` (ruta de la biblioteca), `NEKOWALL_CLI` (ruta de `nekowall` para la interfaz),
 `NEKOWALL_REDUCED_MOTION=1` (sin animaciones; también se respeta «Velocidad de animación = 0» de KDE).
 
+## Gráficas antiguas
+
+Con una gráfica de OpenGL 2.1 o menos (Intel hasta la primera generación de Core, Radeon anteriores a la HD 2000 y NVIDIA
+hasta la GeForce 7), la aceleración puede colgar el controlador (`i915 GPU hang`). NekoWall la reconoce por su
+identificador PCI, sin abrir OpenGL para preguntarlo, y entonces:
+
+- La ventana, el selector y los iconos se dibujan **con el procesador** (`QT_QUICK_BACKEND=software`), sin efectos.
+- Los vídeos se decodifican con el procesador (`hwdec=no`) y mpv usa el escalado más simple. mpv sigue mostrando el
+  vídeo con la gráfica: es la única parte que aún usa OpenGL.
+- Al importar o convertir vídeos propone una copia de 720p y 30 fps en H.264 fácil de decodificar (`-tune fastdecode`).
+
+`nekowall gpu` dice qué modo se usa; `nekowall gpu old` y `nekowall gpu normal` lo fuerzan, y `auto` vuelve a detectarlo
+(también con la variable `NEKOWALL_GPU`). Comprobado en máquinas virtuales forzando el modo; falta probarlo en un equipo con
+una de esas gráficas.
+
 ## Limitaciones conocidas
 
-- Escritorios soportados: **KDE Plasma 6 (Wayland)** y **MATE (X11)**. XFCE, LXQt, i3, Openbox, labwc, niri… aún no.
-- En MATE, con un vídeo de fondo los iconos del escritorio quedan tapados (funcionan, pero no se ven):
-  Meta+Alt+D los muestra.
+- Escritorios soportados: **KDE Plasma 6 (Wayland)**, **MATE (X11)**, **niri** y los compositores wlroots (Wayfire, sway,
+  labwc…). XFCE, LXQt, i3, Openbox… aún no.
+- En MATE, con un vídeo de fondo los iconos de Caja quedan tapados (funcionan, pero no se ven): usa los iconos de
+  NekoWall o Meta+Alt+D.
 - En X11 sin compositor con desenfoque el selector usa un fondo oscuro en lugar de cristal.
 - En KDE, los vídeos necesitan el plugin Smart Video Wallpaper Reborn.
 
@@ -363,11 +397,14 @@ Las bibliotecas y programas que usa NekoWall (Qt, mpv, ffmpeg, yt-dlp…) conser
 ## Notas de desarrollo
 
 ### Arquitectura
-- `crates/nekowall-backend`: modelos (`Wallpaper`, `WallpaperKind`) y el contrato `WallpaperBackend`.
-- `crates/nekowall-library`: biblioteca SQLite (`rusqlite` con SQLite embebido).
-- `crates/nekowall-core`: orquestación (`Service`: aplicar, siguiente/anterior, restaurar).
-- `crates/nekowall-mate`: backend de MATE. Imágenes: gsettings `org.mate.background picture-filename`. Vídeo
-  (`video.rs`): `xwinwrap` (ventana tipo escritorio, sin entrada `-ni`) + `mpv` en bucle sin audio, ENCIMA de la
+Todo es Go, salvo el QML y un puente pequeño con Qt en C++ (cgo lo compila: no hay cmake ni moc).
+
+- `internal/backend`: el contrato de cada escritorio. `internal/paper`: el modelo de un fondo.
+- `internal/library`: biblioteca SQLite (`mattn/go-sqlite3`, con SQLite incluido).
+- `internal/core`: orquestación (aplicar, siguiente/anterior, restaurar).
+- `internal/wlr` y `internal/niri`: compositores wlroots y niri. `internal/pause`: cuándo se pausa y opciones de mpv.
+- `internal/mate`: backend de MATE. Imágenes: gsettings `org.mate.background picture-filename`. Vídeo
+  (`video.go`): `xwinwrap` (ventana tipo escritorio, sin entrada `-ni`) + `mpv` en bucle sin audio, ENCIMA de la
   ventana de escritorio de Caja. Marco sube Caja al cerrarse cualquier ventana: el vigilante escucha los cambios
   de apilado (`xprop -spy _NET_CLIENT_LIST_STACKING`) y sube el vídeo con `xdotool windowraise` (~50 ms, sin tocar
   Caja; recrear el escritorio de Caja queda como último recurso). Vídeo→vídeo se cambia por IPC (`loadfile`)
@@ -378,15 +415,22 @@ Las bibliotecas y programas que usa NekoWall (Qt, mpv, ffmpeg, yt-dlp…) conser
   por IPC de mpv según las ventanas (xprop: maximizada/completa, activa, cualquiera, nunca) y la batería; se
   relanza al iniciar sesión con `~/.config/autostart/nekowall-video.desktop`. Estado y ajustes en
   `~/.config/nekowall/mate.conf`.
-- `crates/nekowall-plasma`: backend de KDE Plasma (`plasma-apply-wallpaperimage` para imágenes; script por
+- `internal/plasma`: backend de KDE Plasma (`plasma-apply-wallpaperimage` para imágenes; script por
   D-Bus a `org.kde.plasmashell /PlasmaShell evaluateScript` para el plugin de vídeo).
-- `crates/nekowall-cli`: la CLI `nekowall` (y `media.rs`: ffprobe/ffmpeg).
-- `app/`: interfaz Qt 6/QML en C++. El selector es `Hud.qml`; en Wayland, si existe `org.kde.layershell`, se carga
-  `HudWayland.qml` (el mismo HUD + layer-shell). En X11 es una ventana a pantalla completa siempre encima. `Bridge` llama a la CLI con `--json` mediante `QProcess` asíncrono
-  (en lugar de CXX-Qt): compila en segundos y la interfaz nunca se bloquea.
+- `internal/apps`: programas predeterminados (`mimeapps.list`) y lanzadores. `internal/gpu`: gráficas antiguas.
+- `internal/workshop`: búsquedas en Wallhaven, caché y descargas.
+- `internal/icons`: iconos del escritorio (modelo común, pcmanfm-qt y Caja). `internal/caja`: colocación y dibujo como Caja.
+- `cmd/nekowall`: la CLI (y `media.go`: ffprobe/ffmpeg).
+- `cmd/nekowall-gui`: la interfaz. Llama a la CLI con `--json` en segundo plano, así la ventana nunca se bloquea.
+- `internal/qml`: el puente. QML escribe en `Native.call` y la respuesta se lee en `NativeAnswer.text`, un objeto JS que
+  QML no vigila (leída en la propia propiedad, las expresiones se repetían en bucle). Qt vive en el hilo principal; las
+  goroutines entran con `qml.Post`.
+- `app/qml`: el QML, incluido en el programa con `go:embed`. El selector es `Hud.qml`; en Wayland, si existe
+  `org.kde.layershell`, se carga `HudWayland.qml` (el mismo HUD + layer-shell). En X11 es una ventana a pantalla completa
+  siempre encima.
 
 ### Decisiones
-- La CLI se analiza a mano (sin `clap`) para minimizar dependencias.
+- La CLI se analiza a mano para minimizar dependencias.
 - Plasma conserva la configuración de plugins inactivos (p. ej. `Image=`), por eso `current()` se guía por
   `wallpaperplugin=` y no por la última clave vista.
 - Si `plasmashell` está colgado, `/PlasmaShell` no existe y NekoWall informa «plasmashell no responde por D-Bus».
@@ -405,9 +449,9 @@ tarjeta activa. La ilustración opcional la elige el usuario en Ajustes; se copi
 ### Iconos del escritorio en MATE (imitación de Caja)
 
 `nekowall-gui --desktop` en X11 abre una ventana transparente (Marco compone) que imita el escritorio de
-Caja 1.28. El código está en `app/src/CajaLayout.*` (colocación, traducida de `caja-icon-container.c` y
-`caja-icon-canvas-item.c`), `app/src/CajaScan.*` (qué iconos hay, en qué orden y dónde) y
-`app/src/DesktopModelCaja.cpp` (el modelo); la ventana es `app/qml/DesktopIconsX11.qml` y el contenido,
+Caja 1.28. El código está en `internal/caja/layout.go` (colocación, traducida de `caja-icon-container.c` y
+`caja-icon-canvas-item.c`), `internal/caja/gtk.*` (Pango, cairo, GIO y AT-SPI) y
+`internal/icons/caja.go` (qué iconos hay y dónde, y el modelo); la ventana es `app/qml/DesktopIconsX11.qml` y el contenido,
 compartido con la de Wayland (pcmanfm-qt), `app/qml/DesktopIconsContent.qml`.
 
 - **Lo mismo que lee Caja:** GSettings `org.mate.caja.desktop` (letra, límite de líneas, iconos de Equipo,

@@ -5,7 +5,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Effects
 
 Item {
     id: page
@@ -218,23 +217,10 @@ Item {
                             opacity: 0.5
                             visible: thumb.status !== Image.Ready
                         }
-                        Image {
+                        Miniatura {
                             id: thumb
                             anchors.fill: parent
                             source: tile.wp.thumb
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                            visible: false
-                        }
-                        Rectangle { id: tmask; anchors.fill: parent; radius: 8; visible: false; layer.enabled: true }
-                        MultiEffect {
-                            anchors.fill: parent
-                            source: thumb
-                            visible: thumb.status === Image.Ready
-                            maskEnabled: true
-                            maskSource: tmask
-                            maskThresholdMin: 0.5
-                            maskSpreadAtMin: 1.0
                         }
                         Rectangle {
                             visible: tile.have

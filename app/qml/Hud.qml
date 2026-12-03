@@ -156,8 +156,20 @@ Window {
         if (closing) return
         closing = true
         Bridge.hudClosing()
-        if (reduced || !revealed) Qt.quit()
-        else fadeOut.start()
+        if (reduced || !revealed || content.opacity === 0) Qt.quit()
+        else if (!fadeOut.running) fadeOut.start()
+    }
+    // Otra pulsación del atajo: empieza a irse ya. Unos milisegundos después se sabe si se cierra (close) o si llegó otra
+    // pulsación enseguida y se queda (stay).
+    function leave() {
+        if (closing || reduced || !revealed) return
+        fadeIn.stop()
+        fadeOut.start()
+    }
+    function stay() {
+        if (closing || reduced || !revealed) return
+        fadeOut.stop()
+        fadeIn.start()
     }
 
     Connections {
@@ -212,7 +224,7 @@ Window {
             NumberAnimation { target: content; property: "opacity"; to: 0; duration: 150; easing.type: Easing.InCubic }
             NumberAnimation { target: content; property: "scale"; to: 0.975; duration: 150; easing.type: Easing.InCubic }
             NumberAnimation { target: content; property: "slide"; to: 16; duration: 150; easing.type: Easing.InCubic }
-            onFinished: Qt.quit()
+            onFinished: if (root.closing) Qt.quit()
         }
 
         // Teclado: la dirección de la flecha elige el carrusel.

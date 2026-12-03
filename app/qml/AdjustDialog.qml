@@ -134,16 +134,20 @@ Popup {
                         fillMode: Image.PreserveAspectCrop
                         sourceSize.width: 480
                         asynchronous: true
-                        visible: false
+                        visible: nekoSimple && dlg.fill === "blur"   // sin efectos se ve nítido; la copia sí sale desenfocada
+                        opacity: 0.6
                     }
-                    MultiEffect {
+                    Loader {
                         anchors.fill: parent
-                        source: bgImg
-                        visible: dlg.fill === "blur" && bgImg.status === Image.Ready
-                        blurEnabled: true
-                        blur: 1.0
-                        blurMax: 64
-                        brightness: -0.06
+                        active: !nekoSimple
+                        sourceComponent: MultiEffect {
+                            source: bgImg
+                            visible: dlg.fill === "blur" && bgImg.status === Image.Ready
+                            blurEnabled: true
+                            blur: 1.0
+                            blurMax: 64
+                            brightness: -0.06
+                        }
                     }
 
                     Image {

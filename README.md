@@ -53,6 +53,7 @@ menú de aplicaciones.
 |---|---|
 | `--yes` o `-y` | Responde «sí» a todo: instala sin hacer preguntas |
 | `--dry-run` | Muestra lo que haría, sin instalar ni cambiar nada (para mirar antes) |
+| `--uninstall` | Desinstala NekoWall y los paquetes que instaló (mira [Desinstalar](#actualizar-o-desinstalar)) |
 | `--deps-only` | Solo instala los paquetes que faltan, sin compilar NekoWall |
 | `--kde` / `--mate` / `--niri` / `--wlroots` | Elige el escritorio a mano (normalmente lo detecta solo; `--wlroots` = Wayfire, sway, labwc…) |
 | `--help` o `-h` | Muestra esta ayuda |
@@ -92,7 +93,8 @@ clic derecho en el escritorio → **Configurar el escritorio y el fondo de panta
 | --- | --- |
 | Meta+Alt+W no hace nada en KDE | Cierra sesión y vuelve a entrar una vez |
 | En KDE los vídeos no se aplican | Falta el plugin de vídeo (paso 4) |
-| En MATE no veo los iconos con un vídeo de fondo | Activa *Ajustes → Iconos del escritorio → Usar los iconos del escritorio de NekoWall*: se ven encima del vídeo, igual que los de Caja (o pulsa **Meta+Alt+D** para verlos un momento) |
+| En MATE no veo los iconos con un vídeo de fondo | El instalador te ofrece los iconos de NekoWall; si dijiste que no, activa *Ajustes → Iconos del escritorio → Usar los iconos del escritorio de NekoWall*: se ven encima del vídeo, igual que los de Caja (o pulsa **Meta+Alt+D** para verlos un momento) |
+| Equipo antiguo: la imagen se congela o la gráfica se reinicia | NekoWall detecta las gráficas antiguas (OpenGL 2.1 o menos) y usa un modo seguro. Si no detecta la tuya, ejecuta `~/.local/bin/nekowall gpu old` y vuelve a poner el fondo. Para volver a lo normal: `nekowall gpu auto` |
 | `nekowall: command not found` | Añade `export PATH="$HOME/.local/bin:$PATH"` a tu `~/.bashrc` (el menú y los atajos funcionan igual) |
 
 ¿Otra cosa? Abre un [*issue*](https://github.com/LostXXI/nekowall/issues) y pega lo que sale al ejecutar
@@ -102,14 +104,16 @@ clic derecho en el escritorio → **Configurar el escritorio y el fondo de panta
 
 **Actualizar:** dentro de la carpeta `nekowall`, ejecuta `git pull` y después `./install.sh`.
 
-**Desinstalar:**
+**Desinstalar:** dentro de la carpeta `nekowall`:
 
 ```bash
-rm ~/.local/bin/nekowall ~/.local/bin/nekowall-gui ~/.local/share/applications/nekowall.desktop
+./install.sh --uninstall
 ```
 
-(Si pusiste el icono en el escritorio, bórralo también. Tus fondos no se tocan: la carpeta
-`~/Pictures/nekowallpapers` se queda donde está.)
+Quita el programa, sus atajos y su arranque, y devuelve los iconos a tu escritorio de siempre. Después te enseña los
+**paquetes que instaló NekoWall** y te pregunta si los quitas. Los que ya tenías antes, o los que ahora usa otro programa,
+no se tocan. Tus fondos tampoco: `~/Pictures/nekowallpapers` se queda donde está. Para mirar antes sin
+cambiar nada, añade `--dry-run`.
 
 ---
 
@@ -135,7 +139,7 @@ fondos en dos carruseles: vídeos en horizontal e imágenes en vertical.
   `mpv` detrás de tus ventanas y en **niri** pone las imágenes con Noctalia (o awww) y los vídeos con
   `mpvpaper`. Con Noctalia, los colores del sistema siguen al fondo.
 
-Está hecho en Rust (el núcleo) y Qt/QML (la interfaz). Instalación manual, uso desde la terminal y detalles
+Está hecho en Go, con la interfaz en Qt/QML. Instalación manual, uso desde la terminal y detalles
 técnicos: [docs/DETALLES.md](docs/DETALLES.md).
 
 ## Licencia

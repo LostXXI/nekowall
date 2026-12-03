@@ -9,6 +9,7 @@
 #   ./install.sh --kde | --mate | --niri | --wlroots  fuerza el escritorio
 #                                (wlroots = Wayfire, sway, labwc, Hyprland, river…)
 #   ./install.sh --deps-only     solo instala las dependencias
+#   ./install.sh --uninstall     desinstala NekoWall y los paquetes que instaló este script (los que ya tenías, no)
 #   ./install.sh --yes  (-y)     responde «sí» a todo (sin preguntas)
 #   ./install.sh --dry-run       muestra lo que haría, sin instalar ni cambiar nada
 #   ./install.sh --help  (-h)    muestra esta ayuda
@@ -20,15 +21,16 @@ set -eu
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
 # ── Paquetes ────────────────────────────────────────────────────────────────
-COMUNES="git rust cargo gcc cmake make qt6-base-devel qt6-declarative-devel qt6-svg xdg-utils ffmpeg6 glib yt-dlp"
-KDE="kf6-kwindowsystem-devel qt6-wayland layer-shell-qt kf6-qqc2-desktop-style qt6-multimedia libkf6screen"
+COMUNES="git go gcc qt6-base-devel qt6-declarative-devel qt6-svg xdg-utils ffmpeg6 glib yt-dlp"
+KDE="qt6-wayland layer-shell-qt kf6-qqc2-desktop-style qt6-multimedia libkf6screen"
+command -v pkg-config >/dev/null 2>&1 || COMUNES="$COMUNES pkg-config"     # o pkgconf, que hace lo mismo
 # Los iconos de NekoWall en MATE (imitan a Caja) miden y dibujan los nombres con Pango, leen los ajustes con
-# GIO, el DPI de XSETTINGS con xcb y las posiciones que tiene Caja con AT-SPI: se compilan con sus cabeceras.
-MATE="mpv xwinwrap xprop xdotool xrandr wmctrl qt6-multimedia pango-devel cairo-devel glib-devel libxcb-devel at-spi2-core-devel"
+# GIO y las posiciones que tiene Caja con AT-SPI: se compilan con sus cabeceras.
+MATE="mpv xwinwrap xprop xdotool xrandr wmctrl qt6-multimedia pango-devel cairo-devel glib-devel at-spi2-core-devel"
 NIRI="mpvpaper awww layer-shell-qt qt6-wayland qt6-multimedia"
 WLR="mpvpaper swaybg wlr-randr lswt layer-shell-qt qt6-wayland qt6-multimedia"
 # Arch / Artix (pacman). mpvpaper y lswt están en AUR: se instalan con yay o paru si los hay.
-ARCH_COMUNES="git base-devel rust cmake qt6-base qt6-declarative qt6-svg xdg-utils ffmpeg glib2 yt-dlp"
+ARCH_COMUNES="git base-devel go qt6-base qt6-declarative qt6-svg xdg-utils ffmpeg glib2 yt-dlp"
 ARCH_WLR="swaybg wlr-randr layer-shell-qt qt6-wayland qt6-multimedia"
 ARCH_AUR="mpvpaper lswt"
 
@@ -37,6 +39,7 @@ ESCRITORIO=""
 SOLO_DEPS=0
 SI=0
 SIMULAR=0
+QUITAR=0
 for a in "$@"; do
     case "$a" in
         --kde) ESCRITORIO=kde ;;
@@ -47,7 +50,8 @@ for a in "$@"; do
         --deps-only|--solo-dependencias) SOLO_DEPS=1 ;;
         --yes|-y|--si|--sí) SI=1 ;;
         --dry-run|--simular) SIMULAR=1 ;;
-        -h|--help|--ayuda) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --uninstall|--desinstalar) QUITAR=1 ;;
+        -h|--help|--ayuda) sed -n '4,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Opción desconocida: $a (prueba --help)" >&2; exit 1 ;;
     esac
 done
@@ -71,6 +75,14 @@ preguntar() { # preguntar "¿Texto?" → 0 = sí
     case "$r" in ""|s|S|si|sí|Si|Sí|y|Y) return 0 ;; *) return 1 ;; esac
 }
 
+preguntar_no() { # como preguntar, pero por defecto NO (también con --yes)
+    [ "$SI" = 1 ] && return 1
+    [ "$SIMULAR" = 1 ] && { printf '%s [s/N] (simulado: no)\n' "$1"; return 1; }
+    printf '%s [s/N] ' "$1"
+    read -r r || r=n
+    case "$r" in s|S|si|sí|Si|Sí|y|Y) return 0 ;; *) return 1 ;; esac
+}
+
 # ── Comprobaciones ──────────────────────────────────────────────────────────
 [ "$(id -u)" = 0 ] && error "no lo ejecutes como root: usa tu usuario (el script pedirá sudo/doas cuando haga falta)."
 if command -v xbps-install >/dev/null 2>&1; then
@@ -91,6 +103,242 @@ elif command -v doas >/dev/null 2>&1; then
 else
     error "no encontré sudo ni doas para instalar paquetes."
 fi
+
+# ── Registro de paquetes ────────────────────────────────────────────────────
+# Se apuntan los paquetes que aparecen por culpa de este script (con sus dependencias), para que --uninstall quite esos y
+# solo esos: los que ya estaban antes no se tocan nunca.
+REGISTRO="${XDG_DATA_HOME:-$HOME/.local/share}/nekowall/instalador/paquetes"
+ANTES=""
+instalados() {
+    if [ "$GESTOR" = pacman ]; then pacman -Qq; else xbps-query -l | awk '{print $2}' | sed 's/-[^-]*$//'; fi | LC_ALL=C sort -u
+}
+apuntar() { # añade al registro lo instalado desde que se llamó a empezar_registro
+    [ -n "$ANTES" ] && [ -f "$ANTES" ] || return 0
+    mkdir -p "$(dirname "$REGISTRO")"
+    NUEVOS=$(instalados | LC_ALL=C comm -13 "$ANTES" -)
+    [ -z "$NUEVOS" ] || { { cat "$REGISTRO" 2>/dev/null || true; printf '%s\n' "$NUEVOS"; } | LC_ALL=C sort -u > "$REGISTRO.tmp" && mv "$REGISTRO.tmp" "$REGISTRO"; }
+    rm -f "$ANTES"; ANTES=""
+}
+empezar_registro() {
+    [ "$SIMULAR" = 1 ] && return 0
+    ANTES=$(mktemp); instalados > "$ANTES"
+    trap apuntar EXIT          # también si falla a medias
+    trap 'exit 130' INT TERM
+}
+
+# ── Desinstalar ─────────────────────────────────────────────────────────────
+MARCA="# nekowall (desactivado: otro gestor de fondos): "
+
+# Lo que instaló una versión antigua de este script, que no llevaba registro: se deduce del registro de pacman. Ante la duda,
+# el paquete se queda: «pacman -S --needed git base-devel» lo escribe cualquiera para instalar yay, así que una orden solo
+# cuenta si todo lo que pide es de NekoWall y además incluye algo que casi nadie instala por su cuenta (marca). Los de AUR, solo
+# si van después de una de esas órdenes; y lo necesario para compilarlos, solo si va justo antes de ellos.
+segun_pacman_log() {
+    LC_ALL=C awk -v lista=" git base-devel rust cmake go qt6-base qt6-declarative qt6-svg xdg-utils ffmpeg glib2 yt-dlp swaybg wlr-randr layer-shell-qt qt6-wayland qt6-multimedia " \
+        -v marca=" swaybg wlr-randr layer-shell-qt " \
+        -v aur=" mpvpaper lswt mpvpaper-debug lswt-debug " \
+        -v compilar=" meson ninja mpv wayland wayland-protocols scdoc " '
+        function olvidar(   p) { for (p in espera) delete espera[p] }
+        /\[PACMAN\] Running / {
+            modo = ""
+            orden = $0; sub(/^.*Running ./, "", orden); sub(/.$/, "", orden)
+            n = split(orden, w, " ")
+            if (w[1] !~ /(^|\/)pacman$/) { olvidar(); next }
+            if (w[2] ~ /^-D/) next                       # yay marca cosas como dependencia entre medias
+            hay = 0; todos = 1; hay_marca = 0; todos_aur = 1; todos_compilar = 1; archivos = 0; necesita = 0
+            for (i = 2; i <= n; i++) {
+                p = w[i]
+                if (p == "--config" || p == "--dbpath" || p == "--root") { i++; continue }
+                if (p == "--needed") necesita = 1
+                if (p == "-U" || p == "--upgrade") archivos = 1
+                if (p ~ /^-/) continue
+                sub(/^.*\//, "", p)
+                if (p ~ /\.pkg\.tar/) sub(/-[^-]*-[^-]*-[^-]*\.pkg.*$/, "", p)
+                hay = 1
+                if (!index(lista, " " p " ")) todos = 0
+                if (index(marca, " " p " ")) hay_marca = 1
+                if (!index(aur, " " p " ")) todos_aur = 0
+                if (!index(compilar, " " p " ")) todos_compilar = 0
+            }
+            if (!hay) { olvidar(); next }
+            if (archivos) {
+                if (visto && todos_aur) { modo = "si"; for (p in espera) hay_que[p] = 1 }
+                olvidar()
+            } else if (w[2] == "-S" && necesita && todos && hay_marca) { modo = "si"; visto = 1; olvidar() }
+            else if (visto && todos_compilar) modo = "espera"
+            else olvidar()
+            next
+        }
+        /\[ALPM\] transaction (completed|failed|interrupted)/ { modo = "" }
+        /\[ALPM\] installed / { if (modo == "si") hay_que[$4] = 1; else if (modo == "espera") espera[$4] = 1 }
+        /\[ALPM\] removed / { delete hay_que[$4]; delete espera[$4] }      # si luego lo volvió a instalar el usuario, es suyo
+        END { for (p in hay_que) print p }
+    ' "${PACMAN_LOG:-/var/log/pacman.log}" 2>/dev/null | LC_ALL=C sort -u
+}
+
+# De una lista (una línea por paquete), los que se pueden quitar: los que no necesita nadie de fuera de la lista.
+quitables() {
+    if [ "$GESTOR" = pacman ]; then
+        # shellcheck disable=SC2046
+        LC_ALL=C pacman -Qi $(cat "$1") 2>/dev/null | awk -F' *: ' '/^Name /{n=$2} /^Required By/{print n, ($2=="None"?"":$2)}'
+    else
+        while read -r p; do
+            echo "$p $(xbps-query -X "$p" 2>/dev/null | sed 's/-[^-]*$//' | tr '\n' ' ')"
+        done < "$1"
+    fi | awk '
+        { nombre[NR] = $1; esta[$1] = 1; $1 = ""; quien[NR] = $0 }
+        END {
+            do {
+                cambio = 0
+                for (i = 1; i <= NR; i++) if (esta[nombre[i]]) {
+                    n = split(quien[i], q, " ")
+                    for (j = 1; j <= n; j++) if (!esta[q[j]]) { esta[nombre[i]] = 0; cambio = 1; break }
+                }
+            } while (cambio)
+            for (i = 1; i <= NR; i++) if (esta[nombre[i]]) print nombre[i]
+        }'
+}
+
+desinstalar_paquetes() {
+    T=$(mktemp -d)
+    { cat "$REGISTRO" 2>/dev/null || true; [ "$GESTOR" != pacman ] || segun_pacman_log; } | LC_ALL=C sort -u > "$T/lista"
+    instalados | LC_ALL=C comm -12 - "$T/lista" > "$T/estan"     # los que siguen instalados
+    if [ ! -s "$T/estan" ]; then
+        paso "No hay paquetes que quitar: ninguno consta como instalado por este script."
+        [ -s "$REGISTRO" ] || [ "$GESTOR" = pacman ] || aviso "si instalaste NekoWall con una versión anterior, no quedó apuntado qué paquetes añadió. Usa: $COMUNES"
+        rm -rf "$T"; return 0
+    fi
+    while :; do
+        quitables "$T/estan" | LC_ALL=C sort > "$T/quitar"
+        LC_ALL=C comm -23 "$T/estan" "$T/quitar" > "$T/quedan"
+        [ ! -s "$T/quedan" ] || { paso "Se quedan, porque otros programas los necesitan (o los elegiste tú):"; tr '\n' ' ' < "$T/quedan" | fold -s -w 90 | sed 's/^/      /'; echo; }
+        [ -s "$T/quitar" ] || { paso "No queda ningún paquete por quitar."; rm -rf "$T"; return 0; }
+        paso "Paquetes que instaló NekoWall y ya no necesita nadie ($(wc -l < "$T/quitar")):"
+        tr '\n' ' ' < "$T/quitar" | fold -s -w 90 | sed 's/^/      /'; echo
+        [ "$SI" = 1 ] || [ "$SIMULAR" = 1 ] && break
+        printf 'Escribe los que quieras CONSERVAR (separados por espacios), o pulsa Intro para seguir: '
+        read -r conservar || conservar=""
+        [ -n "$conservar" ] || break
+        for p in $conservar; do grep -vxF -- "$p" "$T/estan" > "$T/otra" || true; mv "$T/otra" "$T/estan"; done
+    done
+    if preguntar "¿Quitarlos con $ROOT $( [ "$GESTOR" = pacman ] && echo pacman || echo xbps-remove )?"; then
+        LISTA=$(cat "$T/quitar")
+        if [ "$GESTOR" = pacman ]; then
+            # Sin -s: la lista ya trae sus dependencias, y así no se lleva nada que estuviera antes.
+            # shellcheck disable=SC2086
+            hacer $ROOT pacman -Rn --noconfirm $LISTA || { aviso "pacman no pudo quitarlos: no se ha borrado ninguno."; rm -rf "$T"; return 0; }
+        else
+            # shellcheck disable=SC2086
+            hacer $ROOT xbps-remove -y $LISTA || { aviso "xbps-remove no pudo quitarlos."; rm -rf "$T"; return 0; }
+        fi
+        # Restos de compilar mpvpaper y lswt (AUR) y, de versiones anteriores, de Rust.
+        for p in mpvpaper lswt; do
+            grep -qx "$p" "$T/quitar" && hacer rm -rf "$HOME/.cache/yay/$p" "$HOME/.cache/paru/clone/$p"
+        done
+        if grep -qx 'rust\|cargo' "$T/quitar" && [ -d "$HOME/.cargo" ] && [ -z "$(ls -A "$HOME/.cargo/bin" 2>/dev/null)" ]; then
+            hacer rm -rf "$HOME/.cargo/registry" "$HOME/.cargo/git" "$HOME/.cargo/.package-cache" "$HOME/.cargo/.package-cache-mutate" "$HOME/.cargo/.global-cache"
+            [ "$SIMULAR" = 1 ] || rmdir "$HOME/.cargo/bin" "$HOME/.cargo" 2>/dev/null || true
+        fi
+        hacer rm -f "$REGISTRO"
+        [ "$SIMULAR" = 1 ] || rmdir "$(dirname "$REGISTRO")" 2>/dev/null || true
+    else
+        paso "Se quedan. Puedes volver a lanzar ./install.sh --uninstall cuando quieras."
+    fi
+    rm -rf "$T"
+}
+
+desinstalar() {
+    BIN="$HOME/.local/bin"
+    CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
+    DATOS="${XDG_DATA_HOME:-$HOME/.local/share}"
+    CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
+    preguntar "¿Desinstalar NekoWall? (tus fondos no se tocan)" || exit 0
+
+    # 1. Parar los vídeos de fondo y devolver los iconos al escritorio de siempre.
+    paso "Deteniendo NekoWall…"
+    # (Los patrones empiezan por el programa: no alcanzan a un editor o una terminal que tenga «nekowall» en su orden.)
+    hacer pkill -f '^[^ ]*nekowall _(wlr|niri|mate)-video' || true
+    hacer pkill -f '^[^ ]*mpvpaper .*input-ipc-server=.*nekowall' || true
+    hacer pkill -f '^[^ ]*xwinwrap .*input-ipc-server=.*nekowall' || true
+    hacer pkill -f '^[^ ]*nekowall-gui( |$)' || true
+    for f in "$CONF"/nekowall/*.conf; do
+        [ ! -f "$f" ] || hacer sed -i '/^pid\./d' "$f"      # ya no hay vídeos: pcmanfm-qt no debe volver transparente
+    done
+    for f in "$CONF"/pcmanfm-qt/*/settings.conf; do
+        if grep -q '^Wallpaper=.*nekowall/transparente\.svg' "$f" 2>/dev/null; then
+            hacer sed -i 's|^Wallpaper=.*nekowall/transparente\.svg.*|Wallpaper=|; s|^WallpaperMode=.*|WallpaperMode=none|' "$f"
+            pgrep -f 'pcmanfm-qt.*--desktop' >/dev/null 2>&1 && hacer pcmanfm-qt --wallpaper-mode none || true
+        fi
+    done
+    if [ -x "$BIN/nekowall" ]; then
+        for e in wlr mate; do
+            [ "$("$BIN/nekowall" $e-desktop-icons status 2>/dev/null)" = on ] && hacer "$BIN/nekowall" $e-desktop-icons off --gui "$BIN/nekowall-gui" || true
+        done
+    fi
+
+    # 2. Arranque y atajos.
+    paso "Quitando el arranque y los atajos…"
+    hacer rm -f "$CONF/autostart/nekowall-fondo.desktop" "$CONF/autostart/nekowall-escritorio.desktop" "$CONF/autostart/nekowall-video.desktop"
+    INI="$CONF/wayfire.ini"
+    if [ -f "$INI" ]; then
+        hacer sed -i -E '/^[[:space:]]*(nekowall|nekowall_desktop|binding_nekowall|command_nekowall)[[:space:]]*=/d' "$INI"
+        if grep -qF "$MARCA" "$INI" && preguntar "NekoWall desactivó otro gestor de fondos en wayfire.ini. ¿Volver a activarlo?"; then
+            hacer sed -i "s|^$MARCA||" "$INI"
+        fi
+    fi
+    if [ -f "$CONF/niri/nekowall.kdl" ]; then
+        hacer sed -i '/^\/\/ NekoWall (fondos y atajo Meta+Alt+W)$/d; /^[[:space:]]*include "nekowall\.kdl"[[:space:]]*$/d' "$CONF/niri/config.kdl"
+        hacer rm -f "$CONF/niri/nekowall.kdl"
+    fi
+    for f in "$CONF"/autostart/*.desktop; do
+        if grep -q '^X-NekoWall-Otro-Gestor=true' "$f" 2>/dev/null && preguntar "¿Volver a activar $(basename "$f" .desktop) al iniciar sesión?"; then
+            hacer sed -i '/^X-NekoWall-Otro-Gestor=true$/d; /^Hidden=true$/d' "$f"
+        fi
+    done
+    if command -v dconf >/dev/null 2>&1; then
+        for k in nekowall nekowall-peek; do
+            [ -z "$(dconf list "/org/mate/desktop/keybindings/$k/" 2>/dev/null)" ] || hacer dconf reset -f "/org/mate/desktop/keybindings/$k/"
+        done
+    fi
+
+    # 3. El programa.
+    paso "Borrando el programa…"
+    hacer rm -f "$BIN/nekowall" "$BIN/nekowall-gui" "$DATOS/applications/nekowall.desktop"
+    ESC=$(xdg-user-dir DESKTOP 2>/dev/null || true)
+    { [ -n "$ESC" ] && [ "$ESC" != "$HOME" ]; } || ESC="$HOME/Desktop"
+    grep -q '^Exec=.*nekowall-gui' "$ESC/nekowall.desktop" 2>/dev/null && hacer rm -f "$ESC/nekowall.desktop"
+    command -v kbuildsycoca6 >/dev/null 2>&1 && hacer kbuildsycoca6 >/dev/null 2>&1 || true
+    for d in build target app/build; do
+        [ ! -d "$DIR/$d" ] || hacer rm -rf "$DIR/$d"
+    done
+
+    hacer rm -f "$(dirname "$REGISTRO")/iconos-mate"
+    [ "$SIMULAR" = 1 ] || rmdir "$(dirname "$REGISTRO")" 2>/dev/null || true
+
+    # 4. Los paquetes que trajo.
+    desinstalar_paquetes
+
+    # 5. Tus datos.
+    if [ -d "$DATOS/nekowall" ] || [ -d "$CONF/nekowall" ] || [ -d "$CACHE/nekowall" ]; then
+        if preguntar_no "¿Borrar también tu biblioteca (favoritos, carpetas añadidas) y los ajustes de NekoWall?"; then
+            hacer rm -rf "$CONF/nekowall" "$CACHE/nekowall"
+            if [ -f "$REGISTRO" ]; then      # se conservó algún paquete: su lista hace falta para quitarlo otro día
+                hacer find "$DATOS/nekowall" -mindepth 1 -maxdepth 1 ! -name instalador -exec rm -rf {} +
+            else
+                hacer rm -rf "$DATOS/nekowall"
+            fi
+        else
+            echo "   Se quedan en $DATOS/nekowall, $CONF/nekowall y $CACHE/nekowall."
+        fi
+    fi
+    echo
+    if [ "$SIMULAR" = 1 ]; then paso "Simulación terminada: no se ha quitado ni cambiado nada."; exit 0; fi
+    paso "NekoWall desinstalado. Tus fondos siguen en su sitio."
+    echo "   El código sigue en $DIR: bórralo cuando quieras."
+    exit 0
+}
+
+[ "$QUITAR" = 0 ] || desinstalar
 
 if [ -z "$ESCRITORIO" ]; then
     case "$(printf '%s' "${XDG_CURRENT_DESKTOP:-}" | tr '[:upper:]' '[:lower:]')" in
@@ -126,6 +374,8 @@ if [ "$GESTOR" = pacman ]; then
 fi
 
 paso "Escritorio: $NOMBRE · paquetes con: $GESTOR · permisos con: $ROOT$( [ "$SIMULAR" = 1 ] && echo ' · MODO SIMULACIÓN')"
+
+empezar_registro
 
 # ── 1. Dependencias (Arch / Artix) ──────────────────────────────────────────
 if [ "$GESTOR" = pacman ]; then
@@ -224,6 +474,8 @@ else
 fi
 }
 
+apuntar
+
 if [ "$ESCRITORIO" = kde ] && [ ! -d /usr/share/plasma/wallpapers/luisbocanegra.smart.video.wallpaper.reborn ] \
    && [ ! -d "$HOME/.local/share/plasma/wallpapers/luisbocanegra.smart.video.wallpaper.reborn" ]; then
     aviso "para fondos de VÍDEO en KDE falta el plugin «Smart Video Wallpaper Reborn» (no está en los repos de Void)."
@@ -234,15 +486,19 @@ fi
 [ "$SOLO_DEPS" = 1 ] && { paso "Listo (solo dependencias)."; exit 0; }
 
 # ── 2. Compilar ─────────────────────────────────────────────────────────────
-[ -f "$DIR/Cargo.toml" ] && [ -d "$DIR/app" ] || error "ejecuta el script desde la carpeta del código de NekoWall."
+[ -f "$DIR/go.mod" ] || error "ejecuta el script desde la carpeta del código de NekoWall."
 preguntar "¿Compilar NekoWall ahora? (unos minutos la primera vez)" || { paso "Listo. Para compilar más tarde, mira el README."; exit 0; }
 
 cd "$DIR"
-paso "Compilando el núcleo (Rust)…"
-hacer cargo build --release
-paso "Compilando la interfaz (Qt)…"
-hacer cmake -S app -B app/build -DCMAKE_BUILD_TYPE=Release
-hacer cmake --build app/build -j"$(nproc 2>/dev/null || echo 2)"
+# Todo lo que descarga y genera Go se queda en build/, no en tu carpeta personal.
+export GOMODCACHE="$DIR/build/go/mod" GOCACHE="$DIR/build/go/cache" GOFLAGS="-modcacherw" GOTOOLCHAIN=local
+ETIQUETAS=""
+[ "$ESCRITORIO" = mate ] && ETIQUETAS="-tags=caja"     # iconos del escritorio imitando a Caja
+paso "Compilando el núcleo…"
+hacer go build -trimpath -ldflags "-s -w" -o build/nekowall ./cmd/nekowall
+paso "Compilando la interfaz…"
+# shellcheck disable=SC2086
+hacer go build -trimpath $ETIQUETAS -ldflags "-s -w" -o build/nekowall-gui ./cmd/nekowall-gui
 
 # ── 3. Instalar para tu usuario ─────────────────────────────────────────────
 preguntar "¿Instalar NekoWall en ~/.local/bin y añadirlo al menú?" || { paso "Compilado en $DIR (sin instalar)."; exit 0; }
@@ -250,7 +506,7 @@ preguntar "¿Instalar NekoWall en ~/.local/bin y añadirlo al menú?" || { paso 
 BIN="$HOME/.local/bin"
 APPS="$HOME/.local/share/applications"
 hacer mkdir -p "$BIN" "$APPS"
-hacer install -m755 target/release/nekowall app/build/nekowall-gui "$BIN/"
+hacer install -m755 build/nekowall build/nekowall-gui "$BIN/"
 
 DESKTOP="[Desktop Entry]
 Type=Application
@@ -295,7 +551,6 @@ fi
 # (su línea queda comentada con una marca, así se puede volver atrás) y cerrarlos.
 if [ "$ESCRITORIO" = wlroots ] || [ "$ESCRITORIO" = niri ]; then
     OTROS="waywallen swww-daemon wpaperd hyprpaper"
-    MARCA="# nekowall (desactivado: otro gestor de fondos): "
     INI="${XDG_CONFIG_HOME:-$HOME/.config}/wayfire.ini"
     EN_INI=""
     [ -f "$INI" ] && EN_INI=$(grep -n -i -E "^[^#]*=.*($(echo $OTROS | tr ' ' '|'))" "$INI" | grep -v "_wlr-restore\|nekowall" || true)
@@ -317,7 +572,7 @@ if [ "$ESCRITORIO" = wlroots ] || [ "$ESCRITORIO" = niri ]; then
                 done
             fi
             for f in $AUTO_XDG; do
-                if [ "$SIMULAR" = 1 ]; then echo "   [simulado] Hidden=true en $f"; else printf 'Hidden=true\n' >> "$f"; fi
+                if [ "$SIMULAR" = 1 ]; then echo "   [simulado] Hidden=true en $f"; else printf 'Hidden=true\nX-NekoWall-Otro-Gestor=true\n' >> "$f"; fi
             done
             for o in $EN_MARCHA; do
                 if [ "$o" = waywallen ]; then hacer pkill -i -f waywallen || true; else hacer pkill -x "$o" || true; fi
@@ -337,6 +592,17 @@ if [ "$ESCRITORIO" = mate ]; then
     hacer gsettings set "$KB:/org/mate/desktop/keybindings/nekowall-peek/" action "'\"$BIN/nekowall\" peek'"
     hacer gsettings set "$KB:/org/mate/desktop/keybindings/nekowall-peek/" binding "'<Mod4><Alt>d'"
     ATAJOS="Meta+Alt+W abre el selector y Meta+Alt+D muestra los iconos con un vídeo de fondo (ya funcionan)."
+    # Caja no puede enseñar sus iconos encima de un vídeo: se ofrecen los de NekoWall. Solo una vez (al actualizar se respeta
+    # lo que el usuario tenga puesto) y solo si tiene iconos en el escritorio.
+    PREGUNTADO="$(dirname "$REGISTRO")/iconos-mate"
+    if [ ! -f "$PREGUNTADO" ] && [ "$(gsettings get org.mate.background show-desktop-icons 2>/dev/null)" = true ]; then
+        echo "   Con un vídeo de fondo, los iconos de Caja quedan tapados. NekoWall puede dibujarlos encima, iguales y en el mismo sitio."
+        if preguntar "¿Usar los iconos de NekoWall? (se cambia en Ajustes cuando quieras)"; then
+            hacer "$BIN/nekowall" mate-desktop-icons on --gui "$BIN/nekowall-gui" || aviso "no se pudieron activar; puedes hacerlo en Ajustes → Iconos del escritorio."
+        fi
+        hacer mkdir -p "$(dirname "$PREGUNTADO")"
+        hacer touch "$PREGUNTADO"
+    fi
 elif [ "$ESCRITORIO" = wlroots ]; then
     # Arranque al iniciar sesión (autostart XDG y, en Wayfire, wayfire.ini) y atajo Meta+Alt+W en Wayfire.
     hacer "$BIN/nekowall" wlr-shortcut --gui "$BIN/nekowall-gui"
