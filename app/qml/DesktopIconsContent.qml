@@ -16,7 +16,7 @@ import QtQuick.Effects
 Item {
     id: root
 
-    required property var dm             // un DesktopModel por pantalla (lo crea main.cpp)
+    required property var dm             // los iconos de una pantalla (Escritorio.qml)
     readonly property color hl: palette.highlight
     readonly property bool caja: dm.flavor === "caja"
     // Texto de un menú de Caja, traducido por Caja, sin el «_» de la tecla de acceso.
@@ -180,7 +180,7 @@ Item {
 
         Repeater {
             id: icons
-            model: root.dm
+            model: root.dm.icons
             delegate: Item {
                 id: cell
                 required property int index
@@ -234,7 +234,7 @@ Item {
                     cache: true
                     opacity: cell.cut || cell.hiddenFile ? 0.5 : 1
                     onStatusChanged: if (status === Image.Error && cell.thumb !== "") source = "image://icono/" + cell.icon
-                    layer.enabled: cell.selected || cell.dropHere
+                    layer.enabled: !nekoSimple && (cell.selected || cell.dropHere)
                     layer.effect: MultiEffect {
                         colorization: 0.45
                         colorizationColor: root.hl
@@ -261,7 +261,7 @@ Item {
                         x: -4; y: -1
                         width: cell.textW; height: cell.textH + 1
                         cache: false
-                        source: root.caja ? "image://etiqueta/" + cell.index + "/" + (cell.selected ? 1 : 0) + "/"
+                        source: root.caja ? "image://dibujo/" + cell.index + "/" + (cell.selected ? 1 : 0) + "/"
                                             + encodeURIComponent(cell.name + "|" + cell.additional + "|" + cell.textW) : ""
                     }
                     Rectangle {                         // fondo del nombre seleccionado
@@ -743,7 +743,6 @@ Item {
             pLock.checked = p.marginW === p.marginH
             pMw.value = p.marginW; pMh.value = p.marginH
             pWl.value = p.workLeft; pWt.value = p.workTop; pWr.value = p.workRight; pWb.value = p.workBottom
-            pDefFm.checked = p.defaultFm
             pSticky.checked = p.allSticky
             pHome.checked = p.shortcuts.indexOf("Home") >= 0
             pTrash.checked = p.shortcuts.indexOf("Trash") >= 0
@@ -852,7 +851,6 @@ Item {
                             }
                         }
                     }
-                    CheckBox { id: pDefFm; text: "Abrir las carpetas con el gestor de archivos predeterminado" }
                     CheckBox { id: pSticky; text: "Fijar todos los elementos en su posición" }
                     CheckBox { id: pSingle; text: "Abrir con un solo clic" }
                 }
@@ -919,7 +917,7 @@ Item {
                 marginW: pMw.value, marginH: pMh.value,
                 workLeft: pWl.value, workTop: pWt.value, workRight: pWr.value, workBottom: pWb.value,
                 showHidden: pHidden.checked, singleClick: pSingle.checked, tooltips: !pNoTips.checked,
-                allSticky: pSticky.checked, defaultFm: pDefFm.checked, shortcuts: sc
+                allSticky: pSticky.checked, shortcuts: sc
             })
         }
         onClosed: desk.forceActiveFocus()

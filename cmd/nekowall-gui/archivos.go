@@ -73,30 +73,81 @@ func uiDir() (string, error) {
 
 // ── Ilustración del selector ────────────────────────────────────────────────
 
-// mascotSettings es la imagen elegida y su punto focal. "" = desactivada.
-func mascotSettings() (file string, x, y float64) {
-	if qml.Setting("hud/showMascot", "true") != "true" {
-		return "", 0, 0
-	}
+// mascot es la imagen elegida para el selector. Nunca va empaquetada con el programa.
+type mascot struct {
+	file           string
+	focusX, focusY float64 // punto focal, en fracción del ancho y el alto
+	shown          bool
+}
+
+func loadMascot() mascot {
 	num := func(key, d string) float64 { f, _ := strconv.ParseFloat(qml.Setting(key, d), 64); return f }
-	return qml.Setting("hud/mascot", filepath.Join(sys.DataHome(), "nekowall/mascota.jpg")),
-		num("hud/mascotFocusX", "0.63"), num("hud/mascotFocusY", "0.47")
+	return mascot{qml.Setting("hud/mascot", filepath.Join(sys.DataHome(), "nekowall/mascota.jpg")),
+		num("hud/mascotFocusX", "0.63"), num("hud/mascotFocusY", "0.47"), qml.Setting("hud/showMascot", "true") == "true"}
+}
+
+func (b *bridge) connectMascot() {
+	m := loadMascot()
+	b.Do("setShowMascot", func(a qml.Args) {
+		if on := a.Bool(0); on != loadMascot().shown {
+			qml.SetSetting("hud/showMascot", on)
+			b.showMascot(loadMascot())
+		}
+	})
+	b.Do("setMascotImage", func(a qml.Args) { b.setMascotImage(a.Str(0)) })
+	b.Set(map[string]any{"showMascot": m.shown})
+	b.showMascot(m)
+}
+
+// showMascot la pone en el selector. Suele estar ya preparada; si hay que crearla, llega después sin retrasar la ventana.
+func (b *bridge) showMascot(m mascot) {
+	scr := b.primaryScreen()
+	go func() {
+		url := ""
+		if m.shown {
+			url = mascotURL(m.file, m.focusX, m.focusY, scr)
+		}
+		qml.Post(func() { b.Set(map[string]any{"mascotUrl": url}) })
+	}()
+}
+
+// setMascotImage copia la imagen elegida a ~/.local/share/nekowall/mascota.<ext>. El punto focal vuelve al centro.
+func (b *bridge) setMascotImage(from string) {
+	l := localPaths([]string{from})
+	if len(l) == 0 {
+		return
+	}
+	dest := filepath.Join(sys.DataHome(), "nekowall", "mascota"+strings.ToLower(filepath.Ext(l[0])))
+	if err := copyFile(l[0], dest); err != nil {
+		b.problem("No se pudo copiar la imagen")
+		return
+	}
+	for k, v := range map[string]any{"hud/mascot": dest, "hud/mascotFocusX": 0.5, "hud/mascotFocusY": 0.5, "hud/showMascot": true} {
+		qml.SetSetting(k, v)
+	}
+	b.Set(map[string]any{"showMascot": true})
+	b.showMascot(loadMascot())
+	b.notice("Ilustración del selector actualizada")
+}
+
+func copyFile(from, to string) error {
+	if a, err1 := sys.Canonical(from); err1 == nil {
+		if b, err2 := sys.Canonical(to); err2 == nil && a == b {
+			return nil // ya es esa
+		}
+	}
+	data, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	return sys.WriteAtomic(to, string(data))
 }
 
 // mascotURL es la ilustración ya preparada para el selector: recortada al panel derecho, con el fundido y la opacidad
 // incluidos (se crea una vez en ~/.cache/nekowall). Así el selector solo dibuja una imagen, sin capas ni máscaras.
-func mascotURL(file string, focusX, focusY float64, screens []qml.Screen) string {
+func mascotURL(file string, focusX, focusY float64, scr qml.Screen) string {
 	st, err := os.Stat(file)
-	if err != nil || file == "" {
-		return ""
-	}
-	var scr qml.Screen
-	for _, s := range screens {
-		if s.Primary {
-			scr = s
-		}
-	}
-	if scr.Width == 0 {
+	if err != nil {
 		return ""
 	}
 	key := sha256.Sum256(fmt.Appendf(nil, "%s|%d|%g|%g|%dx%d", file, st.ModTime().Unix(), focusX, focusY, scr.Width, scr.Height))

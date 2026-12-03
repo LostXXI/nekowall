@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/nekowall/internal/gpu"
 	"github.com/LostXXI/nekowall/internal/jsonv"
 	"github.com/LostXXI/nekowall/internal/sys"
 )
@@ -134,6 +135,12 @@ func convert(src string, maxH, maxFps int, force bool, bar progress) (converted,
 	if err != nil {
 		return converted{}, err
 	}
+	var tune []string
+	if gpu.Old() { // lo decodifica el procesador: pequeño, a 30 fps y sin lo más caro de H.264
+		maxH, maxFps = min(maxH, gpu.MaxHeight), min(maxFps, gpu.MaxFps)
+		force = force || i.codec != "h264"
+		tune = []string{"-tune", "fastdecode"}
+	}
 	w, h := targetSize(i, maxH)
 	fps := targetFps(i, maxFps)
 	out := outputPath(src, h, fps)
@@ -152,9 +159,11 @@ func convert(src string, maxH, maxFps int, force bool, bar progress) (converted,
 	// VA-API (scale_vaapi falla al redimensionar con iHD + ffmpeg 6.1, y el camino híbrido es más lento). Por eso se
 	// convierte con el procesador, a prioridad baja (nice) para que el escritorio no se trabe.
 	tmp := partPath(out, "mp4")
-	c := exec.Command("nice", "-n", "10", "ffmpeg", "-hide_banner", "-v", "error", "-nostdin", "-y", "-nostats", "-progress", "pipe:1",
-		"-i", src, "-vf", filter, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
-		"-map", "0:v:0", "-map", "0:a?", "-c:a", "copy", "-movflags", "+faststart", tmp)
+	args := []string{"-n", "10", "ffmpeg", "-hide_banner", "-v", "error", "-nostdin", "-y", "-nostats", "-progress", "pipe:1",
+		"-i", src, "-vf", filter, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21"}
+	args = append(args, tune...)
+	c := exec.Command("nice", append(args, "-pix_fmt", "yuv420p",
+		"-map", "0:v:0", "-map", "0:a?", "-c:a", "copy", "-movflags", "+faststart", tmp)...)
 	err = runFfmpeg(c, tmp, i.duration, bar)
 	if err == nil {
 		err = os.Rename(tmp, out)

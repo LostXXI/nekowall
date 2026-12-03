@@ -45,6 +45,8 @@ USO:
   nekowall relocate <carpeta-vieja> <carpeta-nueva>
                                        Tras mover/renombrar una carpeta: actualiza las rutas de
                                        la biblioteca (conserva favoritos) y las miniaturas
+  nekowall gpu [auto|old|normal]       Gráficas antiguas (OpenGL 2.1 o menos): las detecta solo y evita lo que puede
+                                       colgarlas (efectos, decodificación por hardware). old/normal lo fuerza
   nekowall peek                        MATE: muestra u oculta los iconos del escritorio con un vídeo de fondo
   nekowall help
 

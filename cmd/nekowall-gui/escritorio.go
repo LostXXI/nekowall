@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+
+package main
+
+import (
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/LostXXI/nekowall/internal/qml"
+	"github.com/LostXXI/nekowall/internal/sys"
+)
+
+// Ajustes que dependen del escritorio: atajos, pausa del vídeo e iconos.
+
+func (b *bridge) connectDesktop() {
+	b.Do("setVideoSettings", func(a qml.Args) { b.setVideoSettings(a.Int(0), a.Bool(1), a.Int(2)) })
+	b.Do("setDesktopIcons", func(a qml.Args) { b.setDesktopIcons(a.Bool(0)) })
+	b.Do("loadDesktopIcons", func(qml.Args) { b.loadDesktopIcons() })
+	b.Do("openShortcutSettings", func(qml.Args) { b.openShortcutSettings() })
+	b.Do("registerMateShortcut", func(qml.Args) { b.registerMateShortcut() })
+	b.Do("registerShortcut", func(a qml.Args) {
+		b.run(b.report("No se pudo registrar el atajo"), a.Str(0), "--gui", b.exe)
+	})
+	b.Do("openHud", func(qml.Args) { sys.Detach(exec.Command(b.exe, "--hud")) })
+}
+
+// report muestra lo que dijo la CLI, o el error con ese texto delante.
+func (b *bridge) report(failure string) func(result) {
+	return func(r result) {
+		if r.err != nil {
+			b.problem("%s: %v", failure, r.err)
+		} else {
+			b.notice("%s", strings.TrimSpace(r.out))
+		}
+	}
+}
+
+func (b *bridge) loadVideoSettings() {
+	b.run(func(r result) {
+		if r.err != nil {
+			return
+		}
+		o := r.json()
+		b.Set(map[string]any{"pauseMode": o.Get("pause_mode").Int(), "batteryPauses": o.Get("battery_pauses").BoolOr(true),
+			"batteryLevel": o.Get("battery_level").Int(), "videoPluginInstalled": o.Get("plugin").BoolOr(false)})
+	}, "video-settings", "--json")
+}
+
+func (b *bridge) setVideoSettings(mode int, battery bool, level int) {
+	onOff := map[bool]string{true: "on", false: "off"}
+	b.run(func(r result) {
+		if r.err != nil {
+			b.problem("No se pudo cambiar la pausa: %v", r.err)
+		} else {
+			b.notice("Pausa del vídeo actualizada")
+		}
+		b.loadVideoSettings() // refleja lo que de verdad quedó guardado
+	}, "video-settings", "--json", "--pause-mode", strconv.Itoa(mode), "--battery", onOff[battery], "--battery-level", strconv.Itoa(level))
+}
+
+// iconsCommand es la orden de la CLI para los iconos del escritorio de NekoWall, o "" si este escritorio no los usa.
+func (b *bridge) iconsCommand() string {
+	return map[string]string{"mate": "mate-desktop-icons", "wlroots": "wlr-desktop-icons"}[b.backend]
+}
+
+func (b *bridge) loadDesktopIcons() {
+	if c := b.iconsCommand(); c != "" {
+		b.run(func(r result) { b.Set(map[string]any{"desktopIcons": strings.TrimSpace(r.out) == "on"}) }, c, "status")
+	}
+}
+
+func (b *bridge) setDesktopIcons(on bool) {
+	c := b.iconsCommand()
+	if c == "" {
+		return
+	}
+	b.run(func(r result) {
+		b.report("No se pudo cambiar")(r)
+		b.loadDesktopIcons()
+	}, c, map[bool]string{true: "on", false: "off"}[on], "--gui", b.exe)
+}
+
+func (b *bridge) openShortcutSettings() {
+	if b.backend == "niri" {
+		// niri no tiene ventana de ajustes: se abre el archivo de NekoWall (o config.kdl) en el editor.
+		f := filepath.Join(sys.ConfigHome(), "niri/nekowall.kdl")
+		if !sys.Exists(f) {
+			f = filepath.Join(sys.ConfigHome(), "niri/config.kdl")
+		}
+		if !openURL(f) {
+			b.problem("No se pudo abrir %s", f)
+		}
+		return
+	}
+	c := exec.Command("systemsettings", "kcm_keys")
+	if b.backend == "mate" {
+		c = exec.Command("mate-keybinding-properties")
+	}
+	if _, err := sys.Detach(c); err != nil {
+		b.problem("No se pudo abrir la configuración de atajos")
+	}
+}
+
+// registerMateShortcut crea dos atajos personalizados de MATE (efecto inmediato): Meta+Alt+W → selector rápido, y
+// Meta+Alt+D → mostrar u ocultar los iconos con un vídeo de fondo.
+func (b *bridge) registerMateShortcut() {
+	const base = "org.mate.control-center.keybinding:/org/mate/desktop/keybindings/"
+	// gsettings analiza el valor como GVariant: hay que envolver el texto en comillas.
+	quote := func(s string) string { return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(s) + "'" }
+	go func() {
+		var err error
+		for _, k := range [][4]string{
+			{"nekowall/", "NekoWall · Selector rápido", `"` + b.exe + `" --hud`, "<Mod4><Alt>w"},
+			{"nekowall-peek/", "NekoWall · Mostrar escritorio", `"` + b.cli + `" peek`, "<Mod4><Alt>d"},
+		} {
+			for i, key := range []string{"name", "action", "binding"} {
+				if err == nil {
+					_, err = sys.Run("gsettings", "set", base+k[0], key, quote(k[i+1]))
+				}
+			}
+		}
+		qml.Post(func() {
+			if err != nil {
+				b.problem("No se pudo registrar el atajo: %v", err)
+			} else {
+				b.notice("Atajos registrados: Meta+Alt+W (selector) y Meta+Alt+D (mostrar escritorio)")
+			}
+		})
+	}()
+}

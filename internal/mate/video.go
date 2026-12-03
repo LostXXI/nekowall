@@ -369,7 +369,11 @@ func startPlayer(m backend.Monitor, video string) (*player, error) {
 	// controles instalado en ~/.config/mpv/scripts dibujaba su barra de reproducción encima del fondo.
 	args = append(args, "--", "mpv", "-wid", "WID", "--no-config", "--load-scripts=no", "--loop", "--no-audio", "--no-osc",
 		"--osd-level=0", "--no-osd-bar", "--no-input-default-bindings", "--no-input-cursor", "--cursor-autohide=always",
-		"--hwdec=auto-safe", "--panscan=1.0", "--really-quiet", "--no-terminal", "--input-ipc-server="+sock, video)
+		"--panscan=1.0", "--really-quiet", "--no-terminal", "--input-ipc-server="+sock)
+	for _, o := range pause.VideoOptions() {
+		args = append(args, "--"+o)
+	}
+	args = append(args, video)
 	p := &player{cmd: exec.Command("xwinwrap", args...), exited: make(chan struct{}), video: video, geom: m}
 	if err := p.cmd.Start(); err != nil {
 		return nil, err

@@ -4,7 +4,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Effects
 
 Item {
     id: tile
@@ -69,25 +68,12 @@ Item {
                     opacity: 0.7
                 }
             }
-            Image {
+            Miniatura {
                 id: img
                 anchors.fill: parent
                 source: tile.thumbUrl
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
                 sourceSize.width: 480
-                visible: false
-            }
-            Rectangle { id: mask; anchors.fill: parent; radius: 8; visible: false; layer.enabled: true }
-            MultiEffect {
-                anchors.fill: parent
-                source: img
-                visible: img.status === Image.Ready
                 opacity: tile.modelData.missing ? 0.4 : 1
-                maskEnabled: true
-                maskSource: mask
-                maskThresholdMin: 0.5
-                maskSpreadAtMin: 1.0
             }
             Row {                            // etiquetas sobre la miniatura
                 anchors { left: parent.left; top: parent.top; margins: 8 }

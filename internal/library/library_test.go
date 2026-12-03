@@ -5,6 +5,7 @@ package library
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -246,5 +247,35 @@ func TestAdoptionIgnoresOriginalsOfOptimizedCopies(t *testing.T) {
 	}
 	if s := optimizedSourceStem("/x/Clip (2019).mp4"); s != "" {
 		t.Fatal(s)
+	}
+}
+
+// La interfaz lanza varias órdenes a la vez sobre la misma biblioteca: se esperan unas a otras.
+func TestConcurrentWritersWaitForEachOther(t *testing.T) {
+	d := tmp(t)
+	db := filepath.Join(d, "lib.db")
+	for i := range 40 {
+		touch(t, d, fmt.Sprintf("f%d.png", i))
+	}
+	first := must(Open(db))
+	defer first.Close()
+	must(first.Import(d))
+	errs := make(chan error)
+	for range 6 {
+		go func() {
+			l, err := Open(db)
+			for i := 0; i < 15 && err == nil; i++ {
+				_, err = l.RefreshMissing()
+				if err == nil {
+					_, err = l.SyncFolders()
+				}
+			}
+			errs <- errors.Join(err, l.Close())
+		}()
+	}
+	for range 6 {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
 	}
 }

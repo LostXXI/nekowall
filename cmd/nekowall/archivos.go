@@ -94,7 +94,7 @@ func (a *app) cmdProbe(o options) error {
 			continue
 		}
 		out = append(out, map[string]any{"path": p, "name": backend.Stem(p), "width": i.width, "height": i.height,
-			"fps": round2(i.fps), "duration": i.duration})
+			"fps": round2(i.fps), "duration": i.duration, "codec": i.codec})
 	}
 	printJSON(out)
 	return nil

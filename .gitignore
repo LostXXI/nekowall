@@ -1,13 +1,8 @@
 # ── Compilación ─────────────────────────────────────────────
-# Rust (cargo)
-target/
-# Interfaz Qt (cmake -S app -B app/build) y otras carpetas de compilación
-app/build/
 build/
-build-*/
-compile_commands.json
-CMakeLists.txt.user*
-CMakeUserPresets.json
+# Restos de las versiones en Rust y C++ (./install.sh --uninstall los borra)
+target/
+app/build/
 
 # ── Datos personales del usuario (nunca al repositorio) ─────
 # Biblioteca SQLite (por defecto vive en ~/.local/share/nekowall/, pero NEKOWALL_DB puede apuntar aquí)

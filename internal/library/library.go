@@ -111,8 +111,10 @@ func Open(path string) (*Library, error) {
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 		return nil, fmt.Errorf("error de E/S: %w", err)
 	}
-	// Como URI, para que un «?» en la ruta no se tome por opciones.
-	return open((&url.URL{Scheme: "file", Path: abs}).String())
+	// Como URI, para que un «?» en la ruta no se tome por opciones. _txlock=immediate: las transacciones piden permiso para
+	// escribir desde el principio; si no, dos NekoWall a la vez (la interfaz lanza varias órdenes) fallan con «database is
+	// locked» en vez de esperarse.
+	return open((&url.URL{Scheme: "file", Path: abs}).String() + "?_txlock=immediate")
 }
 
 // OpenMemory crea una biblioteca temporal en memoria.

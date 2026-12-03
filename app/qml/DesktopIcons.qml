@@ -10,7 +10,7 @@ Window {
     id: win
     color: "transparent"
     title: "NekoWall · escritorio"
-    required property var dm             // un DesktopModel por pantalla (lo crea main.cpp)
+    required property var dm             // los iconos de esa pantalla (Escritorio.qml)
 
     LayerShell.Window.layer: LayerShell.Window.LayerBottom
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom

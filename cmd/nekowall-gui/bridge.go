@@ -19,20 +19,31 @@ import (
 	"github.com/LostXXI/nekowall/internal/sys"
 )
 
-// bridge es el estado de la interfaz. Solo se toca desde el hilo principal.
+// bridge es el estado de las ventanas («Bridge» en QML, app/qml/Puente.qml). Solo se toca desde el hilo principal.
 type bridge struct {
-	cli            string
+	*qml.Object
+	cli, exe       string
 	info           qml.Info
 	wayland, glass bool
 
-	wallpapers        []any
-	loaded, busy      bool
-	thumbsRequested   bool
+	// Biblioteca
+	wallpapers      []any
+	loaded, busy    bool
+	thumbsRequested bool
+	thumbVersion    int
+	sync            syncState
+
+	// Escritorio
+	backend           string
+	video, perMonitor bool
 	currentID         string
 	currentByScreen   map[string]string
-	video, perMonitor bool
 	target            string // "" = la pantalla de la ventana, "*" = todas, o el nombre de una
 	host              string // pantalla en la que está la ventana
+
+	// Conversiones
+	largePolicy string
+	tasks       taskQueue
 
 	firstList chan result
 }
@@ -43,7 +54,14 @@ type result struct {
 	err error
 }
 
-func newBridge() *bridge { return &bridge{cli: findCLI(), currentByScreen: map[string]string{}} }
+// json es la respuesta interpretada.
+func (r result) json() jsonv.V { v, _ := jsonv.Parse([]byte(r.out)); return v }
+
+func newBridge() *bridge {
+	b := &bridge{cli: findCLI(), currentByScreen: map[string]string{}}
+	b.exe, _ = os.Executable()
+	return b
+}
 
 // findCLI: $NEKOWALL_CLI → junto al ejecutable → PATH.
 func findCLI() string {
@@ -58,19 +76,25 @@ func findCLI() string {
 	return "nekowall"
 }
 
+// cliError es el mensaje para el usuario cuando la CLI termina mal.
+func (b *bridge) cliError(err error, stderr string) error {
+	switch {
+	case err == nil:
+		return nil
+	case sys.ExitedWithError(err):
+		if msg := strings.TrimPrefix(strings.TrimSpace(stderr), "error: "); msg != "" {
+			return errors.New(msg)
+		}
+		return errors.New("error desconocido")
+	case errors.Is(err, exec.ErrNotFound), errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf("no se encontró la CLI «%s»", b.cli)
+	}
+	return err
+}
+
 func (b *bridge) call(args ...string) result {
 	stdout, stderr, err := sys.Exec(b.cli, args...)
-	if sys.ExitedWithError(err) {
-		msg := strings.TrimPrefix(strings.TrimSpace(stderr), "error: ")
-		if msg == "" {
-			msg = "error desconocido"
-		}
-		return result{stdout, errors.New(msg)}
-	}
-	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
-		err = fmt.Errorf("no se encontró la CLI «%s»", b.cli)
-	}
-	return result{stdout, err}
+	return result{stdout, b.cliError(err, stderr)}
 }
 
 // run llama a la CLI en segundo plano; done recibe la respuesta en el hilo principal.
@@ -81,46 +105,56 @@ func (b *bridge) run(done func(result), args ...string) {
 	}()
 }
 
+func (b *bridge) notice(format string, a ...any)  { b.Emit("notice", fmt.Sprintf(format, a...), false) }
+func (b *bridge) problem(format string, a ...any) { b.Emit("notice", fmt.Sprintf(format, a...), true) }
+
 // prefetch empieza a leer la lista antes de que Qt esté listo: cuando la ventana existe, ya suele haber llegado.
 func (b *bridge) prefetch() {
 	b.firstList = make(chan result, 1)
 	go func() { b.firstList <- b.call("list", "--json") }()
 }
 
-// connect registra las funciones de Bridge y da sus valores iniciales.
-func (b *bridge) connect() {
-	b.info = qml.GetInfo()
+// connect crea Bridge y le da sus valores iniciales. Qt ya tiene que estar en marcha. Después de registrar el resto de
+// funciones hay que llamar a Expose.
+func (b *bridge) connect() bool {
+	if b.Object = qml.NewObject("Puente.qml"); b.Object == nil {
+		return false
+	}
+	b.readScreens()
 	b.wayland = strings.HasPrefix(b.info.Platform, "wayland")
 	b.glass = b.info.Blur
 	if v, ok := os.LookupEnv("NEKOWALL_GLASS"); ok { // forzar para pruebas: 0/1
 		b.glass = v != "0" && v != ""
 	}
-	qml.Handle("cursorScreenIndex", func(qml.Args) any { return qml.CursorScreen() })
-	qml.Handle("setHostScreen", func(a qml.Args) any { b.host = a.Str(0); b.showTarget(); return nil })
-	qml.Handle("setTarget", func(a qml.Args) any { b.target = a.Str(0); b.showTarget(); return nil })
-	qml.Handle("cycleTarget", func(qml.Args) any { b.cycleTarget(); return nil })
-	qml.Handle("apply", func(a qml.Args) any { b.apply(a.Str(0)); return nil })
-	qml.Handle("setFavorite", func(a qml.Args) any { b.setFavorite(a.Str(0), a.Bool(1)); return nil })
-	qml.On("screens", func() { b.info = qml.GetInfo(); b.showTarget() })
-	qml.On("bridge", func() {
-		qml.Set(map[string]any{"wayland": b.wayland, "glass": b.glass, "reducedMotion": reducedMotion()})
-		first := b.firstList
-		select {
-		case r := <-first:
-			b.gotList(r)
-		default:
-			go func() { r := <-first; qml.Post(func() { b.gotList(r) }) }()
-		}
-		// La ilustración suele estar ya preparada; si hay que crearla, llega después sin retrasar la ventana.
-		screens := b.info.Screens
-		file, x, y := mascotSettings()
-		go func() {
-			if url := mascotURL(file, x, y, screens); url != "" {
-				qml.Post(func() { qml.Set(map[string]any{"mascotUrl": url}) })
-			}
-		}()
-		b.loadStatus()
-	})
+	b.Set(map[string]any{"wayland": b.wayland, "glass": b.glass, "reducedMotion": reducedMotion()})
+
+	b.Handle("cursorScreenIndex", func(qml.Args) any { return qml.CursorScreen() })
+	b.Do("setHostScreen", func(a qml.Args) { b.host = a.Str(0); b.showTarget() })
+	b.Do("setTarget", func(a qml.Args) { b.target = a.Str(0); b.showTarget() })
+	b.Do("cycleTarget", func(qml.Args) { b.cycleTarget() })
+	b.Do("apply", func(a qml.Args) { b.apply(a.Str(0)) })
+	b.Do("setFavorite", func(a qml.Args) { b.setFavorite(a.Str(0), a.Bool(1)) })
+	b.Do("refresh", func(qml.Args) { b.refresh() })
+	qml.On("screens", func() { b.readScreens(); b.showTarget() })
+	b.connectMascot()
+
+	first := b.firstList
+	select {
+	case r := <-first:
+		b.gotList(r)
+	default:
+		go func() { r := <-first; qml.Post(func() { b.gotList(r) }) }()
+	}
+	b.loadStatus()
+	return true
+}
+
+// refresh vuelve a leerlo todo.
+func (b *bridge) refresh() {
+	b.loadList()
+	b.loadStatus()
+	b.loadVideoSettings()
+	b.syncFolders() // la lista se muestra ya; si hay fondos nuevos en las carpetas, se recarga
 }
 
 // reducedMotion: KDE guarda «Velocidad de animación» en kdeglobals; 0 = animaciones desactivadas.
@@ -140,25 +174,24 @@ func reducedMotion() bool {
 	return false
 }
 
-// ── Biblioteca ──────────────────────────────────────────────────────────────
+// ── Lista y estado ──────────────────────────────────────────────────────────
 
 func (b *bridge) loadList() { b.run(b.gotList, "list", "--json") }
 
 func (b *bridge) gotList(r result) {
 	if r.err != nil {
-		qml.Emit("error", r.err.Error())
+		b.Emit("error", r.err.Error())
 		return
 	}
-	v, _ := jsonv.Parse([]byte(r.out))
+	v := r.json()
 	fresh, _ := v.Any.([]any)
-	// Sin cambios no se redibuja nada: así el selector no parpadea al aplicar un fondo, que también escribe en la
-	// biblioteca.
+	// Sin cambios no se redibuja nada: así no parpadea al aplicar un fondo, que también escribe en la biblioteca.
 	if !b.loaded || !reflect.DeepEqual(fresh, b.wallpapers) {
 		b.wallpapers, b.loaded = fresh, true
-		b.thumbsRequested = false // lo nuevo puede necesitar miniatura
-		qml.Emit("wallpapersAboutToChange")
-		qml.Set(map[string]any{"loaded": true})
-		qml.Set(map[string]any{"wallpapers": append([]any{}, fresh...)})
+		b.thumbsRequested = false // lo nuevo puede necesitar miniatura (si falla, la lista ya no cambia y no se reintenta)
+		b.Emit("wallpapersAboutToChange")
+		b.Set(map[string]any{"loaded": true})
+		b.Set(map[string]any{"wallpapers": append([]any{}, fresh...)})
 	}
 	// Si falta alguna miniatura, se generan en segundo plano y se recarga.
 	missing := slices.ContainsFunc(v.List(), func(w jsonv.V) bool {
@@ -170,13 +203,26 @@ func (b *bridge) gotList(r result) {
 	}
 }
 
+// pathOf es la ruta de un fondo de la lista, o "".
+func (b *bridge) pathOf(id string) string {
+	for _, w := range (jsonv.V{Any: b.wallpapers}).List() {
+		if w.Get("id").StrOr("") == id {
+			return w.Get("path").StrOr("")
+		}
+	}
+	return ""
+}
+
 func (b *bridge) loadStatus() {
 	b.run(func(r result) {
 		if r.err != nil {
-			qml.Emit("error", r.err.Error())
+			b.Emit("error", r.err.Error())
 			return
 		}
-		o, _ := jsonv.Parse([]byte(r.out))
+		o := r.json()
+		backend := o.Get("backend").StrOr("")
+		changed := backend != b.backend
+		b.backend = backend
 		b.video = o.Get("capabilities", "video").BoolOr(false)
 		b.perMonitor = o.Get("capabilities", "per_monitor").BoolOr(false)
 		b.currentID = o.Get("current", "id").StrOr("")
@@ -184,13 +230,26 @@ func (b *bridge) loadStatus() {
 		for _, m := range o.Get("monitors").List() {
 			b.currentByScreen[m.Get("name").StrOr("")] = m.Get("current", "id").StrOr("")
 		}
+		b.Set(map[string]any{"backend": backend, "dbPath": o.Get("db").StrOr(""), "thumbsDir": o.Get("thumbs_dir").StrOr("")})
 		b.showTarget()
+		if changed {
+			b.loadDesktopIcons()
+		}
 	}, "status", "--json")
 }
 
 func (b *bridge) setBusy(on bool) {
 	b.busy = on
-	qml.Set(map[string]any{"busy": on})
+	b.Set(map[string]any{"busy": on})
+}
+
+// applyArgs son los argumentos para aplicar algo en la pantalla de destino.
+func (b *bridge) applyArgs(what string) (args []string, screen string) {
+	args, screen = []string{"apply", what}, b.resolvedScreen()
+	if screen != "" {
+		args = append(args, "--monitor", screen)
+	}
+	return args, screen
 }
 
 func (b *bridge) apply(id string) {
@@ -198,15 +257,11 @@ func (b *bridge) apply(id string) {
 		return
 	}
 	b.setBusy(true)
-	screen := b.resolvedScreen()
-	args := []string{"apply", id}
-	if screen != "" {
-		args = append(args, "--monitor", screen)
-	}
+	args, screen := b.applyArgs(id)
 	b.run(func(r result) {
 		b.setBusy(false)
 		if r.err != nil {
-			qml.Emit("applied", false, id, r.err.Error())
+			b.Emit("applied", false, id, r.err.Error())
 			return
 		}
 		if screen == "" {
@@ -216,7 +271,25 @@ func (b *bridge) apply(id string) {
 			b.currentByScreen[screen] = id
 		}
 		b.showTarget()
-		qml.Emit("applied", true, id, "")
+		b.Emit("applied", true, id, "")
+	}, args...)
+}
+
+// applyFile aplica un archivo por su ruta (lo añade a la biblioteca si no estaba).
+func (b *bridge) applyFile(path string) {
+	if b.busy || path == "" {
+		return
+	}
+	b.setBusy(true)
+	args, _ := b.applyArgs(path)
+	b.run(func(r result) {
+		b.setBusy(false)
+		if r.err != nil {
+			b.problem("No se pudo aplicar %s: %v", filepath.Base(path), r.err)
+			return
+		}
+		b.notice("Fondo aplicado: %s", filepath.Base(path))
+		b.loadStatus() // el id lo calcula la CLI
 	}, args...)
 }
 
@@ -227,13 +300,46 @@ func (b *bridge) setFavorite(id string, on bool) {
 	}
 	b.run(func(r result) {
 		if r.err != nil {
-			qml.Emit("error", r.err.Error())
+			b.Emit("error", r.err.Error())
 		}
 		b.loadList()
 	}, args...)
 }
 
 // ── Pantalla de destino ─────────────────────────────────────────────────────
+
+func (b *bridge) readScreens() {
+	b.info = qml.GetInfo()
+	main, fit := b.primaryScreen(), b.fitScreen()
+	screens := []any{}
+	for i, s := range b.info.Screens {
+		screens = append(screens, map[string]any{"name": s.Name, "label": screenLabel(i, s), "primary": s.Primary})
+	}
+	b.Set(map[string]any{"screens": screens, "screenWidth": main.Width, "screenHeight": main.Height, "fitW": fit.Width, "fitH": fit.Height})
+}
+
+func screenLabel(i int, s qml.Screen) string { return fmt.Sprintf("Pantalla %d · %s", i+1, s.Name) }
+
+// primaryScreen es la pantalla principal; decide qué vídeos son «más grandes que la pantalla».
+func (b *bridge) primaryScreen() qml.Screen {
+	for _, s := range b.info.Screens {
+		if s.Primary {
+			return s
+		}
+	}
+	return qml.Screen{Width: 1920, Height: 1080}
+}
+
+// fitScreen es la pantalla más grande: a ella se ajustan las imágenes.
+func (b *bridge) fitScreen() qml.Screen {
+	best := b.primaryScreen()
+	for _, s := range b.info.Screens {
+		if s.Width*s.Height > best.Width*best.Height {
+			best = s
+		}
+	}
+	return best
+}
 
 func (b *bridge) screenNames() []string {
 	var out []string
@@ -254,12 +360,7 @@ func (b *bridge) chosenScreen() string {
 	case slices.Contains(names, b.host):
 		return b.host
 	}
-	for _, s := range b.info.Screens {
-		if s.Primary {
-			return s.Name
-		}
-	}
-	return ""
+	return b.primaryScreen().Name
 }
 
 // resolvedScreen es la pantalla en la que se aplicará. Con una sola se aplica «a todas»: el resultado es el mismo.
@@ -279,11 +380,11 @@ func (b *bridge) showTarget() {
 	if b.perMonitor {
 		label = "Todas las pantallas"
 		if i := slices.Index(b.screenNames(), b.chosenScreen()); i >= 0 {
-			label = fmt.Sprintf("Pantalla %d · %s", i+1, b.info.Screens[i].Name)
+			label = screenLabel(i, b.info.Screens[i])
 		}
 	}
-	qml.Set(map[string]any{"currentId": current, "targetLabel": label, "screenPicker": b.perMonitor, "videoSupported": b.video})
-	qml.Emit("statusChanged")
+	b.Set(map[string]any{"currentId": current, "targetLabel": label, "screenPicker": b.perMonitor, "videoSupported": b.video})
+	b.Emit("statusChanged")
 }
 
 // cycleTarget pasa al siguiente destino: cada pantalla y luego «todas» (tecla P del selector).
@@ -296,5 +397,5 @@ func (b *bridge) cycleTarget() {
 	if now == "" {
 		now = "*"
 	}
-	qml.Set(map[string]any{"target": order[(slices.Index(order, now)+1)%len(order)]})
+	b.Set(map[string]any{"target": order[(slices.Index(order, now)+1)%len(order)]})
 }

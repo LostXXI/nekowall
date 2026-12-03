@@ -17,6 +17,7 @@ import (
 
 	"github.com/LostXXI/nekowall/internal/backend"
 	"github.com/LostXXI/nekowall/internal/core"
+	"github.com/LostXXI/nekowall/internal/gpu"
 	"github.com/LostXXI/nekowall/internal/jsonv"
 	"github.com/LostXXI/nekowall/internal/library"
 	"github.com/LostXXI/nekowall/internal/mate"
@@ -263,6 +264,8 @@ func run(args []string) error {
 		return shortcut(cmd, opts, wlr.RegisterShortcut)
 	case "niri-shortcut":
 		return shortcut(cmd, opts, niri.RegisterShortcut)
+	case "gpu":
+		return gpuCommand(opts)
 	case "peek":
 		shown, err := mate.TogglePeek()
 		if shown {
@@ -290,6 +293,28 @@ func say(msg string, err error) error {
 		fmt.Println(msg)
 	}
 	return err
+}
+
+// gpuCommand dice si la gráfica se trata como antigua, o lo fuerza.
+func gpuCommand(o options) error {
+	if len(o) > 0 {
+		if !slices.Contains([]string{"old", "normal", "auto"}, o[0]) {
+			return fmt.Errorf("uso: nekowall gpu [auto|old|normal] (no «%s»)", o[0])
+		}
+		if err := gpu.Force(o[0]); err != nil {
+			return err
+		}
+	}
+	text := "normal: efectos y decodificación por hardware"
+	if gpu.Old() {
+		text = "antigua: la interfaz se dibuja con el procesador y los vídeos se decodifican sin la gráfica"
+	}
+	how := "detectado"
+	if gpu.Forced() != "" {
+		how = "elegido por ti; «nekowall gpu auto» para detectarlo"
+	}
+	fmt.Printf("Gráfica %s (%s)\n", text, how)
+	return nil
 }
 
 func desktopIcons(cmd string, o options, enabled func() bool, set func(on bool, gui string) (string, error)) error {

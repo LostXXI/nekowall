@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/nekowall/internal/gpu"
 	"github.com/LostXXI/nekowall/internal/sys"
 )
 
@@ -128,7 +129,17 @@ func PaperSocket(monitor string) string {
 // personales de mpv (un script de controles dibujaría su barra encima del fondo) ni mensajes en pantalla.
 func PaperOptions(socket string) string {
 	return "config=no load-scripts=no osc=no osd-level=0 osd-bar=no input-cursor=no input-default-bindings=no " +
-		"no-audio loop-file=inf hwdec=auto panscan=1.0 input-ipc-server=" + socket
+		"no-audio loop-file=inf " + strings.Join(VideoOptions(), " ") + " panscan=1.0 input-ipc-server=" + socket
+}
+
+// VideoOptions es cómo decodifica y dibuja mpv: por hardware, solo con los métodos seguros. Con una gráfica antigua, con el
+// procesador (no sabe H.264 y pedírselo puede colgarla), con el escalado más simple y sin el filtro de bloques donde menos se nota.
+func VideoOptions() []string {
+	if !gpu.Old() {
+		return []string{"hwdec=auto-safe"}
+	}
+	return []string{"hwdec=no", "scale=bilinear", "cscale=bilinear", "dscale=bilinear", "dither-depth=no", "correct-downscaling=no",
+		"linear-downscaling=no", "sigmoid-upscaling=no", "vd-lavc-fast=yes", "vd-lavc-skiploopfilter=nonref"}
 }
 
 // StillFrame es un fotograma del vídeo (~/.cache/nekowall/frame-<id>.jpg), para poner debajo de él. Se reutiliza
