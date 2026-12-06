@@ -2,7 +2,8 @@
 
 Pon **imágenes y vídeos** como fondo de pantalla en **Void Linux** / neko-void, con **KDE Plasma**, **MATE**, **XFCE**, **LXQt**, **niri** o
 un gestor de ventanas (i3, Openbox, IceWM, JWM, bspwm, Fluxbox, Wayfire, sway, labwc…).
-También fuera de neko-void: **Arch / Artix** con **Wayfire**, sway, labwc u otro compositor wlroots.
+También fuera de neko-void: **Debian 13** con **KDE Plasma**, y **Arch / Artix** con **Wayfire**, sway, labwc u otro
+compositor wlroots.
 Trae un buscador de fondos (**Workshop**) y un **instalador de fondos con enlaces**: pegas un enlace (YouTube,
 Reddit…) y lo descarga en la calidad que elijas.
 
@@ -28,7 +29,8 @@ git clone https://github.com/LostXXI/nekowall.git
 cd nekowall
 ```
 
-> ¿Sale `git: command not found`? Instálalo primero con `sudo xbps-install -S git` (o `doas` en vez de `sudo`).
+> ¿Sale `git: command not found`? Instálalo primero con `sudo xbps-install -S git` (o `doas` en vez de `sudo`);
+> en Debian, con `sudo apt install git`.
 
 ### Paso 3 · Ejecuta el instalador
 
@@ -43,6 +45,12 @@ menú de aplicaciones.
 > Si sale un error con **«unresolvable shlib»**, tu sistema necesita actualizarse. El instalador **no lo hace por ti**
 > (actualizar puede cambiar el núcleo y recompilar drivers como NVIDIA): te avisa de qué se actualizaría.
 > Actualiza tú con `sudo xbps-install -Su`, reinicia, comprueba que todo arranca y vuelve a ejecutar `./install.sh`.
+
+> **Debian 13 con KDE Plasma:** el instalador usa `apt` (solo ejecuta `apt-get update`, que trae la lista de paquetes al
+> día: no actualiza el sistema). Debian trae Go 1.24 y NekoWall necesita el 1.25: Go lo descarga solo para compilar y lo
+> guarda en la carpeta `build/`, sin tocar el tuyo. `matugen` (colores del sistema según el fondo) no está en Debian:
+> el instalador ofrece descargar el binario oficial en `~/.local/bin`, comprobando su suma. Si al instalar Debian pusiste
+> contraseña de root, tu usuario no puede usar `sudo`: ejecuta `su -c 'adduser TU_USUARIO sudo'`, cierra sesión y vuelve a entrar.
 
 > **Arch / Artix con Wayfire, sway, labwc…:** el instalador detecta el compositor aunque `XDG_CURRENT_DESKTOP`
 > diga otra cosa (p. ej. `LXQt`), instala lo de los repos con `pacman` y `mpvpaper`/`lswt` con `yay` o `paru`.

@@ -79,6 +79,20 @@ sudo xbps-install -S git go gcc pkg-config qt6-base-devel qt6-declarative-devel 
     ffmpeg6 glib qt6-multimedia libkf6screen yt-dlp
 ```
 
+En **Debian 13**:
+
+```bash
+sudo apt install git golang-go build-essential pkgconf qt6-base-dev qt6-declarative-dev qt6-svg-plugins \
+    qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts \
+    qml6-module-qtquick-window qml6-module-qtquick-dialogs qml6-module-qtquick-effects qml6-module-qtqml-workerscript \
+    qml6-module-qtcore xdg-utils ffmpeg libglib2.0-bin yt-dlp \
+    qt6-wayland qml6-module-org-kde-layershell qml6-module-org-kde-desktop qml6-module-qtmultimedia libkscreen-bin
+```
+
+Su Go es el 1.24 y NekoWall necesita el 1.25: si `go build` se queja de la versión, compila con `GOTOOLCHAIN=go1.25.14 go build …`
+y Go descarga esa versión solo para compilar. Debian trae Qt 6.8: las sombras que en Qt 6.9 se dibujan con `RectangularShadow` se hacen ahí con
+`MultiEffect` (`app/qml/Sombra.qml` elige solo).
+
 Para vídeo en KDE, mira [el plugin](../README.md#paso-4--solo-kde-cierra-sesión-y-vuelve-a-entrar) en el README.
 
 #### 2. Compilar e instalar
@@ -89,6 +103,13 @@ Ver [Compilar](#compilar-todos-los-escritorios) e [Instalar el programa](#instal
 
 El acceso del menú ya lleva el atajo: **cierra sesión y vuelve a entrar** una vez para que KDE lo active.
 Para cambiarlo: *Ajustes del sistema → Teclado → Atajos → NekoWall*.
+
+- En **Plasma 6.3** (Debian 13) los colores del sistema funcionan, pero las ventanas que ya están abiertas (NekoWall, Dolphin…)
+  muestran el color de énfasis del cambio anterior hasta el siguiente: es cosa de esa versión de Plasma (en la 6.8 cambian al
+  momento). Plasma 6.3 tampoco guarda `AccentColor` en `kdeglobals`: mezcla el énfasis en los colores del esquema.
+- *Probado en una máquina virtual con Debian 13.8 (Plasma 6.3.6, Qt 6.8.2, KF 6.13, Go 1.24.4 → 1.25.14): `./install.sh`
+  (apt, matugen descargado), imagen, vídeo con Smart Video Wallpaper Reborn 2.17, selector (sombras con `MultiEffect`),
+  Meta+Alt+W tras reiniciar, colores del sistema y `./install.sh --uninstall` (quitó los 55 paquetes que puso, y nada más).*
 
 ### Instalar en MATE
 
@@ -347,7 +368,13 @@ X-KDE-Shortcuts=Meta+Alt+W
 EOF
 ```
 
-En KDE ejecuta además `kbuildsycoca6` para que el menú lo vea al momento.
+En KDE ejecuta además `kbuildsycoca6` para que el menú lo vea al momento, y enlázalo en `kglobalaccel` para el atajo (Plasma 6.3
+solo lee `X-KDE-Shortcuts` desde ahí):
+
+```bash
+mkdir -p ~/.local/share/kglobalaccel
+ln -sf ../applications/nekowall.desktop ~/.local/share/kglobalaccel/nekowall.desktop
+```
 
 **Icono propio:** guarda tu imagen como `~/.local/share/icons/hicolor/256x256/apps/nekowall.png` y vuelve a ejecutar
 `./install.sh` (o pon `Icon=nekowall` en el acceso). El instalador la usa y no la cambia al actualizar.
@@ -406,6 +433,8 @@ Variables: `NEKOWALL_DB` (ruta de la biblioteca), `NEKOWALL_CLI` (ruta de `nekow
 
 Desactivado por defecto. Se activa en *Ajustes → Colores del sistema* o con `nekowall colors on`. Necesita `matugen` y, fuera de
 KDE, `adw-gtk3` (en Arch, `adw-gtk-theme`); para las carpetas, `papirus-icon-theme`. `./install.sh` pregunta si los instala.
+Debian no tiene `matugen`: `./install.sh` ofrece descargar el binario oficial (versión y suma SHA-256 fijas en el script) en
+`~/.local/bin`, y `--uninstall` lo quita. NekoWall busca también en `~/.local/bin` aunque no esté en el PATH de la sesión.
 
 - **De dónde salen los colores**: [Matugen](https://github.com/InioX/matugen) analiza la imagen (en un vídeo, un fotograma; con
   varias pantallas, el fondo de la principal). No usa ni cambia tu configuración de Matugen. Tarda cerca de un segundo, aparte:
@@ -528,7 +557,10 @@ Todo es Go, salvo el QML y un puente pequeño con Qt en C++, `internal/qml/puent
 - Conversión de vídeo con `libx264` a prioridad baja (`nice -n 10`): en Intel UHD 620 + iHD + ffmpeg 6.1,
   `scale_vaapi` falla al redimensionar y el camino híbrido VA-API fue más lento y con archivos más grandes.
 - Un atajo de servicio registrado en caliente por D-Bus en kglobalaccel no lanza el programa hasta volver a
-  iniciar sesión; por eso el `.desktop` lleva `X-KDE-Shortcuts`.
+  iniciar sesión; por eso el `.desktop` lleva `X-KDE-Shortcuts`. En Plasma 6 kglobalaccel vive dentro de `kwin_wayland`
+  (reiniciar `plasma-kglobalaccel.service` no recarga nada). Plasma 6.8 encuentra el atajo en `applications/`; Plasma 6.3 no
+  (ni siquiera en la entrada principal), solo en `kglobalaccel/`, que es donde lo ponen las aplicaciones de KDE. Por eso
+  `install.sh` (y el paquete de Void, en `/usr/share/kglobalaccel`) deja ahí un enlace al `.desktop`.
 
 ### Estilo del selector (Dark Aero)
 Ventana transparente con desenfoque de KWin (`KWindowEffects::enableBlurBehind`, opcional vía

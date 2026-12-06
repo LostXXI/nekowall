@@ -161,6 +161,25 @@ func Has(cmd string) bool {
 	return false
 }
 
+// AddUserBin añade ~/.local/bin al final del PATH si no está. Ahí quedan los programas instalados para el usuario (en
+// Debian, matugen, que no está en sus repositorios), y la sesión gráfica no siempre la incluye: el ~/.profile de Debian
+// solo la añade si la carpeta ya existía al iniciar sesión.
+func AddUserBin() {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return
+	}
+	bin := filepath.Join(home, ".local", "bin")
+	path := os.Getenv("PATH")
+	if slices.Contains(filepath.SplitList(path), bin) {
+		return
+	}
+	if path != "" {
+		bin = path + string(os.PathListSeparator) + bin
+	}
+	os.Setenv("PATH", bin)
+}
+
 // Run ejecuta y devuelve la salida; si falla, un error con lo que dijo el programa.
 func Run(cmd string, args ...string) (string, error) {
 	out, errb, err := Exec(cmd, args...)

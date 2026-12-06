@@ -17,6 +17,9 @@ checksum=0000000000000000000000000000000000000000000000000000000000000000
 
 post_install() {
 	vinstall packaging/nekowall.desktop 644 usr/share/applications
+	# Atajo Meta+Alt+W en KDE: algunas versiones de Plasma solo leen X-KDE-Shortcuts desde aquí.
+	vmkdir usr/share/kglobalaccel
+	ln -s ../applications/nekowall.desktop ${DESTDIR}/usr/share/kglobalaccel/nekowall.desktop
 	vdoc README.md
 	vdoc docs/DETALLES.md
 	vlicense LICENSE
