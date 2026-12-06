@@ -4,7 +4,6 @@
 // con degradado de dos tonos, bisel y sombra. Se usa para teclas, indicadores y etiquetas del HUD.
 //   lit: true  → encendida (color de acento, p. ej. carrusel activo o «Actual»)
 import QtQuick
-import QtQuick.Effects
 
 Item {
     id: plate
@@ -20,10 +19,10 @@ Item {
     readonly property color textColor: lit ? "#04201d" : "#f2f4f6"
     readonly property color textShadow: lit ? Qt.rgba(1, 1, 1, 0.45) : Qt.rgba(0, 0, 0, 0.7)
 
-    RectangularShadow {                      // sombra exterior: la pieza «flota» 1 px
+    Sombra {                                 // sombra exterior: la pieza «flota» 1 px
         anchors.fill: shell
         radius: plate.radius
-        offset.y: 1
+        offsetY: 1
         blur: 3
         color: Qt.rgba(0, 0, 0, 0.65)
     }

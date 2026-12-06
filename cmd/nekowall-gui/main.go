@@ -29,6 +29,7 @@ import (
 var started = time.Now()
 
 func main() {
+	sys.AddUserBin()
 	if slices.Contains(os.Args, "--hud") {
 		os.Exit(runHud())
 	}

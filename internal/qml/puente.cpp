@@ -389,6 +389,8 @@ static QQmlApplicationEngine *qml()
         auto *native = new Native(engine);
         engine->rootContext()->setContextProperty(QStringLiteral("Native"), native);
         engine->rootContext()->setContextProperty(QStringLiteral("NativeAnswer"), QVariant::fromValue(native->answer));
+        // Versión de Qt con la que corre el programa (p. ej. «6.8.2»): Sombra.qml la usa para elegir cómo dibujar.
+        engine->rootContext()->setContextProperty(QStringLiteral("QtVersion"), QString::fromLatin1(qVersion()));
     }
     return engine;
 }

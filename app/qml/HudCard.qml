@@ -3,7 +3,6 @@
 // Tarjeta del carrusel: paralelogramo con esquinas redondeadas.
 // La escala, la profundidad y la opacidad las da la posición en el PathView.
 import QtQuick
-import QtQuick.Effects
 
 Item {
     id: card
@@ -49,7 +48,7 @@ Item {
                                  0, 0, 0, 1)
         }
 
-        RectangularShadow {              // halo de neón en la tarjeta activa
+        Sombra {                         // halo de neón en la tarjeta activa
             anchors.fill: parent
             radius: 10
             blur: 38

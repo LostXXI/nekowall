@@ -1,8 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
-# install.sh — instala las dependencias de NekoWall en Void Linux / neko-void (xbps) o en Arch / Artix
-# (pacman; solo con compositores wlroots) y, si quieres,
+# install.sh — instala las dependencias de NekoWall en Void Linux / neko-void (xbps), en Arch / Artix
+# (pacman; solo con compositores wlroots) o en Debian 13 (apt; solo con KDE Plasma) y, si quieres,
 # compila e instala el programa para tu usuario.
 #
 #   ./install.sh                 detecta el escritorio y pregunta en cada paso
@@ -14,7 +14,7 @@
 #   ./install.sh --dry-run       muestra lo que haría, sin instalar ni cambiar nada
 #   ./install.sh --help  (-h)    muestra esta ayuda
 #
-# No lo ejecutes como root: compila con tu usuario y solo usa sudo/doas para xbps-install.
+# No lo ejecutes como root: compila con tu usuario y solo usa sudo/doas para instalar paquetes.
 
 set -eu
 
@@ -32,9 +32,18 @@ WLR="mpvpaper swaybg wlr-randr lswt layer-shell-qt qt6-wayland qt6-multimedia"
 ARCH_COMUNES="git base-devel go qt6-base qt6-declarative qt6-svg xdg-utils ffmpeg glib2 yt-dlp"
 ARCH_WLR="swaybg wlr-randr layer-shell-qt qt6-wayland qt6-multimedia"
 ARCH_AUR="mpvpaper lswt"
+# Debian 13 «trixie» (apt; por ahora solo KDE Plasma). Su Go es el 1.24: al compilar, Go descarga la versión que hace falta.
+DEB_COMUNES="git golang-go build-essential pkgconf qt6-base-dev qt6-declarative-dev qt6-svg-plugins qml6-module-qtquick
+    qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts qml6-module-qtquick-window
+    qml6-module-qtquick-dialogs qml6-module-qtquick-effects qml6-module-qtqml-workerscript qml6-module-qtcore xdg-utils
+    ffmpeg libglib2.0-bin yt-dlp"
+DEB_KDE="qt6-wayland qml6-module-org-kde-layershell qml6-module-org-kde-desktop qml6-module-qtmultimedia libkscreen-bin"
 # Opcional: colores del sistema según el fondo (en KDE basta matugen).
 COLORES="matugen adw-gtk3 papirus-icon-theme"
 ARCH_COLORES="matugen adw-gtk-theme papirus-icon-theme"
+# Debian no tiene matugen: se descarga el binario oficial (comprobando su suma) a ~/.local/bin.
+MATUGEN_VERSION=4.2.0
+MATUGEN_SHA256=a2e3b50e49ed6439999ba3c252ed04fabd98ee4e9d12e5e5dff2e66370569751
 
 # ── Opciones ────────────────────────────────────────────────────────────────
 ESCRITORIO=""
@@ -86,14 +95,47 @@ preguntar_no() { # como preguntar, pero por defecto NO (también con --yes)
     case "$r" in s|S|si|sí|Si|Sí|y|Y) return 0 ;; *) return 1 ;; esac
 }
 
+bajar() { # bajar URL → a la salida estándar
+    if command -v curl >/dev/null 2>&1; then curl -fsSL "$1"
+    elif command -v wget >/dev/null 2>&1; then wget -qO- "$1"
+    else return 1; fi
+}
+
+# matugen para Debian, que no lo tiene: el binario oficial, comprobando su suma, en ~/.local/bin. Queda apuntado para
+# que --uninstall lo quite.
+instalar_matugen() {
+    [ "$SIMULAR" = 1 ] && { echo "   [simulado] descargar matugen $MATUGEN_VERSION en ~/.local/bin"; return 0; }
+    TM=$(mktemp -d)
+    if bajar "https://github.com/InioX/matugen/releases/download/v$MATUGEN_VERSION/matugen-$MATUGEN_VERSION-x86_64.tar.gz" > "$TM/m.tar.gz" \
+       && echo "$MATUGEN_SHA256  $TM/m.tar.gz" | sha256sum -c --quiet - >/dev/null 2>&1 \
+       && tar -xzf "$TM/m.tar.gz" -C "$TM" matugen && mkdir -p "$HOME/.local/bin" \
+       && install -m755 "$TM/matugen" "$HOME/.local/bin/matugen"; then
+        mkdir -p "$(dirname "$REGISTRO")" && echo "$HOME/.local/bin/matugen" > "$(dirname "$REGISTRO")/matugen"
+        rm -rf "$TM"
+        paso "matugen $MATUGEN_VERSION instalado en ~/.local/bin."
+    else
+        rm -rf "$TM"
+        return 1
+    fi
+}
+
 # ── Comprobaciones ──────────────────────────────────────────────────────────
 [ "$(id -u)" = 0 ] && error "no lo ejecutes como root: usa tu usuario (el script pedirá sudo/doas cuando haga falta)."
 if command -v xbps-install >/dev/null 2>&1; then
     GESTOR=xbps
 elif command -v pacman >/dev/null 2>&1; then
     GESTOR=pacman
+elif command -v apt-get >/dev/null 2>&1 && command -v dpkg-query >/dev/null 2>&1; then
+    GESTOR=apt
+    # shellcheck disable=SC1091
+    DISTRO=$(. /etc/os-release 2>/dev/null && echo "${ID:-}:${VERSION_ID:-}")
+    case "$DISTRO" in
+        debian:1[3-9]*|debian:[2-9][0-9]*|debian:) ;;          # 13 o posterior (sin número: testing / sid)
+        debian:*) error "hace falta Debian 13 o posterior: tu Debian trae un Qt demasiado antiguo para NekoWall." ;;
+        *) aviso "NekoWall está probado en Debian 13; en ${DISTRO%%:*} algunos paquetes pueden llamarse distinto." ;;
+    esac
 else
-    error "este script es para Void Linux (xbps) o Arch/Artix (pacman). En otro sistema instala a mano lo de docs/DETALLES.md."
+    error "este script es para Void Linux (xbps), Arch/Artix (pacman) o Debian 13 (apt). En otro sistema instala a mano lo de docs/DETALLES.md."
 fi
 
 # doas si está configurado (lo usa neko-void), si no sudo.
@@ -104,7 +146,12 @@ elif command -v sudo >/dev/null 2>&1; then
 elif command -v doas >/dev/null 2>&1; then
     ROOT=doas
 else
+    [ "$GESTOR" != apt ] || error "no encontré sudo. Instálalo y date permiso (como root: su -c 'apt-get install sudo && adduser $(id -un) sudo'), cierra sesión y vuelve a entrar."
     error "no encontré sudo ni doas para instalar paquetes."
+fi
+# En Debian, si al instalarlo se puso contraseña de root, el usuario no está en el grupo sudo.
+if [ "$GESTOR" = apt ] && [ "$ROOT" = sudo ] && ! id -nG | tr ' ' '\n' | grep -qx sudo; then
+    aviso "tu usuario no está en el grupo «sudo»: si sudo no te deja, ejecuta  su -c 'adduser $(id -un) sudo'  y vuelve a entrar."
 fi
 
 # ── Registro de paquetes ────────────────────────────────────────────────────
@@ -113,7 +160,11 @@ fi
 REGISTRO="${XDG_DATA_HOME:-$HOME/.local/share}/nekowall/instalador/paquetes"
 ANTES=""
 instalados() {
-    if [ "$GESTOR" = pacman ]; then pacman -Qq; else xbps-query -l | awk '{print $2}' | sed 's/-[^-]*$//'; fi | LC_ALL=C sort -u
+    case "$GESTOR" in
+        pacman) pacman -Qq ;;
+        apt) dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' | awk '$1 == "ii" { print $2 }' ;;
+        *) xbps-query -l | awk '{print $2}' | sed 's/-[^-]*$//' ;;
+    esac | LC_ALL=C sort -u
 }
 apuntar() { # añade al registro lo instalado desde que se llamó a empezar_registro
     [ -n "$ANTES" ] && [ -f "$ANTES" ] || return 0
@@ -184,6 +235,12 @@ quitables() {
     if [ "$GESTOR" = pacman ]; then
         # shellcheck disable=SC2046
         LC_ALL=C pacman -Qi $(cat "$1") 2>/dev/null | awk -F' *: ' '/^Name /{n=$2} /^Required By/{print n, ($2=="None"?"":$2)}'
+    elif [ "$GESTOR" = apt ]; then
+        # Los que dependen de cada uno (Depends y Pre-Depends: los que apt quitaría con él; las recomendaciones, no).
+        while read -r p; do
+            echo "$p $(apt-cache rdepends --installed --no-recommends --no-suggests --no-conflicts --no-breaks --no-replaces \
+                       --no-enhances "$p" 2>/dev/null | sed -n '3,$s/^[ |]*//p' | sed 's/:.*//' | tr '\n' ' ')"
+        done < "$1"
     else
         while read -r p; do
             echo "$p $(xbps-query -X "$p" 2>/dev/null | sed 's/-[^-]*$//' | tr '\n' ' ')"
@@ -208,7 +265,7 @@ desinstalar_paquetes() {
     instalados | LC_ALL=C comm -12 - "$T/lista" > "$T/estan"     # los que siguen instalados
     if [ ! -s "$T/estan" ]; then
         paso "No hay paquetes que quitar: ninguno consta como instalado por este script."
-        [ -s "$REGISTRO" ] || [ "$GESTOR" = pacman ] || aviso "si instalaste NekoWall con una versión anterior, no quedó apuntado qué paquetes añadió. Usa: $COMUNES"
+        [ -s "$REGISTRO" ] || [ "$GESTOR" != xbps ] || aviso "si instalaste NekoWall con una versión anterior, no quedó apuntado qué paquetes añadió. Usa: $COMUNES"
         rm -rf "$T"; return 0
     fi
     while :; do
@@ -224,9 +281,21 @@ desinstalar_paquetes() {
         [ -n "$conservar" ] || break
         for p in $conservar; do grep -vxF -- "$p" "$T/estan" > "$T/otra" || true; mv "$T/otra" "$T/estan"; done
     done
-    if preguntar "¿Quitarlos con $ROOT $( [ "$GESTOR" = pacman ] && echo pacman || echo xbps-remove )?"; then
+    case "$GESTOR" in pacman) QUITA=pacman ;; apt) QUITA=apt-get ;; *) QUITA=xbps-remove ;; esac
+    if preguntar "¿Quitarlos con $ROOT $QUITA?"; then
         LISTA=$(cat "$T/quitar")
-        if [ "$GESTOR" = pacman ]; then
+        if [ "$GESTOR" = apt ]; then
+            # Antes, un ensayo: si apt quisiera llevarse algo que no está en la lista, no se quita nada.
+            # shellcheck disable=SC2086
+            FUERA=$(LC_ALL=C apt-get -s remove $LISTA 2>/dev/null | awk '/^Remv /{print $2}' | sed 's/:.*//' \
+                    | LC_ALL=C sort -u | LC_ALL=C comm -23 - "$T/quitar")
+            if [ -n "$FUERA" ]; then
+                aviso "apt quitaría también paquetes que no instaló NekoWall ($(echo $FUERA)): no se ha borrado ninguno."
+                rm -rf "$T"; return 0
+            fi
+            # shellcheck disable=SC2086
+            hacer $ROOT apt-get remove -y $LISTA || { aviso "apt-get no pudo quitarlos."; rm -rf "$T"; return 0; }
+        elif [ "$GESTOR" = pacman ]; then
             # Sin -s: la lista ya trae sus dependencias, y así no se lleva nada que estuviera antes.
             # shellcheck disable=SC2086
             hacer $ROOT pacman -Rn --noconfirm $LISTA || { aviso "pacman no pudo quitarlos: no se ha borrado ninguno."; rm -rf "$T"; return 0; }
@@ -311,16 +380,21 @@ desinstalar() {
 
     # 3. El programa.
     paso "Borrando el programa…"
-    hacer rm -f "$BIN/nekowall" "$BIN/nekowall-gui" "$DATOS/applications/nekowall.desktop"
+    hacer rm -f "$BIN/nekowall" "$BIN/nekowall-gui" "$DATOS/applications/nekowall.desktop" "$DATOS/kglobalaccel/nekowall.desktop"
+    [ "$SIMULAR" = 1 ] || rmdir "$DATOS/kglobalaccel" 2>/dev/null || true
     ESC=$(xdg-user-dir DESKTOP 2>/dev/null || true)
     { [ -n "$ESC" ] && [ "$ESC" != "$HOME" ]; } || ESC="$HOME/Desktop"
     grep -q '^Exec=.*nekowall-gui' "$ESC/nekowall.desktop" 2>/dev/null && hacer rm -f "$ESC/nekowall.desktop"
     command -v kbuildsycoca6 >/dev/null 2>&1 && hacer kbuildsycoca6 >/dev/null 2>&1 || true
     for d in build target app/build; do
-        [ ! -d "$DIR/$d" ] || hacer rm -rf "$DIR/$d"
+        # (la versión de Go que se descarga para compilar queda de solo lectura: sin chmod, rm no puede borrarla)
+        [ ! -d "$DIR/$d" ] || { hacer chmod -R u+w "$DIR/$d"; hacer rm -rf "$DIR/$d"; }
     done
 
     hacer rm -f "$(dirname "$REGISTRO")/iconos-mate"
+    if [ -f "$(dirname "$REGISTRO")/matugen" ]; then      # el matugen que descargó este script (Debian)
+        hacer rm -f "$(cat "$(dirname "$REGISTRO")/matugen")" "$(dirname "$REGISTRO")/matugen"
+    fi
     [ "$SIMULAR" = 1 ] || rmdir "$(dirname "$REGISTRO")" 2>/dev/null || true
 
     # 4. Los paquetes que trajo.
@@ -384,6 +458,9 @@ esac
 if [ "$GESTOR" = pacman ]; then
     [ "$ESCRITORIO" = wlroots ] || error "en Arch/Artix, por ahora NekoWall solo se instala con compositores wlroots (Wayfire, sway, labwc…)."
     PAQUETES="$ARCH_COMUNES $ARCH_WLR"
+elif [ "$GESTOR" = apt ]; then
+    [ "$ESCRITORIO" = kde ] || error "en Debian, por ahora NekoWall solo se instala con KDE Plasma."
+    PAQUETES="$DEB_COMUNES $DEB_KDE"
 fi
 
 paso "Escritorio: $NOMBRE · paquetes con: $GESTOR · permisos con: $ROOT$( [ "$SIMULAR" = 1 ] && echo ' · MODO SIMULACIÓN')"
@@ -439,6 +516,25 @@ if [ "$ESCRITORIO" = wlroots ] || [ "$ESCRITORIO" = niri ] || [ "$ESCRITORIO" = 
     fi
 fi
 
+# ── 1. Dependencias (Debian) ────────────────────────────────────────────────
+if [ "$GESTOR" = apt ]; then
+    FALTAN=""
+    for p in $PAQUETES; do
+        dpkg-query -W -f='${db:Status-Abbrev}' "$p" 2>/dev/null | grep -q '^ii' || FALTAN="$FALTAN $p"
+    done
+    if [ -z "$FALTAN" ]; then
+        paso "Todas las dependencias ya están instaladas."
+    else
+        paso "Faltan:$FALTAN"
+        preguntar "¿Instalarlas ahora con $ROOT apt-get?" || error "sin estas dependencias NekoWall no se puede compilar."
+        # «apt-get update» solo descarga la lista de paquetes al día: no actualiza nada del sistema.
+        hacer $ROOT apt-get update || aviso "no se pudo actualizar la lista de paquetes: lo intento con la que hay."
+        # shellcheck disable=SC2086
+        hacer $ROOT apt-get install $( [ "$SI" = 1 ] && echo -y ) $FALTAN \
+            || error "no se pudieron instalar las dependencias (mira el mensaje de apt arriba)."
+    fi
+fi
+
 # ── 1. Dependencias (Void) ──────────────────────────────────────────────────
 FALTAN=""
 [ "$GESTOR" = xbps ] && {
@@ -490,6 +586,7 @@ fi
 # Colores del sistema según el fondo (opcional; después se activa en Ajustes).
 [ "$GESTOR" = pacman ] && COLORES="$ARCH_COLORES"
 [ "$ESCRITORIO" = kde ] && COLORES=matugen
+[ "$GESTOR" = apt ] && COLORES=""                 # (matugen, más abajo)
 FALTAN=""
 for p in $COLORES; do
     if [ "$GESTOR" = pacman ]; then pacman -Qq "$p"; else xbps-query "$p"; fi >/dev/null 2>&1 || FALTAN="$FALTAN $p"
@@ -499,12 +596,27 @@ if [ -n "$FALTAN" ] && preguntar_no "¿Instalar también lo que hace falta para 
     if [ "$GESTOR" = pacman ]; then hacer $ROOT pacman -S --needed $FALTAN; else hacer $ROOT xbps-install -Sy $FALTAN; fi \
         || aviso "no se pudieron instalar$FALTAN (NekoWall funciona igual sin ellos)."
 fi
+if [ "$GESTOR" = apt ] && ! command -v matugen >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/matugen" ]; then
+    if [ "$(uname -m)" != x86_64 ]; then
+        aviso "los colores del sistema según el fondo necesitan matugen, que no está en Debian y solo tiene binario para x86_64."
+    elif preguntar_no "¿Descargar matugen $MATUGEN_VERSION (github.com/InioX/matugen) para que los colores del sistema sigan al fondo? (opcional)"; then
+        instalar_matugen || aviso "no se pudo descargar o comprobar matugen: no se ha instalado (NekoWall funciona igual sin él)."
+    fi
+fi
 
 apuntar
 
+# El yt-dlp de Debian se queda en la versión con la que salió, y YouTube cambia a menudo.
+if [ "$GESTOR" = apt ] && command -v yt-dlp >/dev/null 2>&1; then
+    YTDLP=$(yt-dlp --version 2>/dev/null || true)
+    if [ "${YTDLP%%.*}" -lt "$(date +%Y)" ] 2>/dev/null; then
+        aviso "tu yt-dlp ($YTDLP) es antiguo: si falla al descargar vídeos de YouTube, instala el de trixie-backports."
+    fi
+fi
+
 if [ "$ESCRITORIO" = kde ] && [ ! -d /usr/share/plasma/wallpapers/luisbocanegra.smart.video.wallpaper.reborn ] \
    && [ ! -d "$HOME/.local/share/plasma/wallpapers/luisbocanegra.smart.video.wallpaper.reborn" ]; then
-    aviso "para fondos de VÍDEO en KDE falta el plugin «Smart Video Wallpaper Reborn» (no está en los repos de Void)."
+    aviso "para fondos de VÍDEO en KDE falta el plugin «Smart Video Wallpaper Reborn» (no está en los repositorios)."
     echo "      Clic derecho en el escritorio → Configurar escritorio y fondo → Obtener nuevos complementos… → búscalo."
     echo "      Sin él, NekoWall funciona igual con imágenes."
 fi
@@ -516,8 +628,25 @@ fi
 preguntar "¿Compilar NekoWall ahora? (unos minutos la primera vez)" || { paso "Listo. Para compilar más tarde, mira el README."; exit 0; }
 
 cd "$DIR"
-# Todo lo que descarga y genera Go se queda en build/, no en tu carpeta personal.
-export GOMODCACHE="$DIR/build/go/mod" GOCACHE="$DIR/build/go/cache" GOFLAGS="-modcacherw" GOTOOLCHAIN=local
+# Todo lo que descarga y genera Go se queda en build/, no en tu carpeta personal (GOPATH: ahí guarda lo que comprueba en
+# sum.golang.org).
+export GOPATH="$DIR/build/go" GOMODCACHE="$DIR/build/go/mod" GOCACHE="$DIR/build/go/cache" GOFLAGS="-modcacherw" GOTOOLCHAIN=local
+# Go también apunta contadores de uso en ~/.config/go (telemetría local: no se envían). Si nunca has usado Go (no existe esa
+# carpeta), van a build/; si ya la tienes, se respeta, porque ahí está tu configuración de Go.
+GOCONF="${XDG_CONFIG_HOME:-$HOME/.config}"
+[ -d "$GOCONF/go" ] || GOCONF="$DIR/build/go/config"
+go() { XDG_CONFIG_HOME="$GOCONF" command go "$@"; }
+# Si tu Go es más antiguo que el que pide go.mod (Debian 13 trae el 1.24), Go descarga la última versión de esa serie
+# (comprobada con sum.golang.org) y también la guarda en build/. Tu Go no se toca.
+PIDE=$(sed -n 's/^go \([0-9][0-9.]*\).*/\1/p' go.mod)
+TIENE=$(go env GOVERSION 2>/dev/null | sed 's/^go//')
+if [ -n "$PIDE" ] && [ -n "$TIENE" ] && [ "$(printf '%s\n%s\n' "$PIDE" "$TIENE" | sort -V | head -n 1)" != "$PIDE" ]; then
+    SERIE=$(echo "$PIDE" | cut -d. -f1,2)
+    ULTIMA=$(bajar https://proxy.golang.org/golang.org/toolchain/@v/list 2>/dev/null \
+             | sed -n "s/^v0\.0\.1-\(go$SERIE\.[0-9]*\)\.$(go env GOHOSTOS)-$(go env GOHOSTARCH)\$/\1/p" | sort -V | tail -n 1)
+    export GOTOOLCHAIN="${ULTIMA:-auto}"
+    paso "Tu Go es el $TIENE y NekoWall necesita el $PIDE: Go descargará ${ULTIMA:-esa versión} en build/ (solo para compilar)."
+fi
 paso "Compilando el núcleo…"
 hacer go build -trimpath -ldflags "-s -w" -o build/nekowall ./cmd/nekowall
 paso "Compilando la interfaz…"
@@ -631,6 +760,10 @@ elif [ "$ESCRITORIO" = niri ]; then
     hacer "$BIN/nekowall" niri-shortcut --gui "$BIN/nekowall-gui"
     ATAJOS="Meta+Alt+W abre el selector (niri ya lo está usando)."
 else
+    # El atajo va en el .desktop (X-KDE-Shortcuts). Plasma 6.8 lo lee de applications/; el 6.3 (Debian 13), solo de
+    # kglobalaccel/, como hacen las aplicaciones de KDE: un enlace allí sirve para los dos.
+    hacer mkdir -p "$(dirname "$APPS")/kglobalaccel"
+    hacer ln -sf ../applications/nekowall.desktop "$(dirname "$APPS")/kglobalaccel/nekowall.desktop"
     command -v kbuildsycoca6 >/dev/null 2>&1 && hacer kbuildsycoca6 >/dev/null 2>&1 || true
     ATAJOS="Cierra sesión y vuelve a entrar una vez para que KDE active Meta+Alt+W (selector)."
 fi
@@ -642,4 +775,12 @@ paso "NekoWall instalado."
 echo "   • Ábrelo desde el menú (NekoWall) o con:  $BIN/nekowall-gui"
 echo "   • $ATAJOS"
 echo "   • Primer paso: «Añadir carpeta…» con tus fondos."
-case ":$PATH:" in *":$BIN:"*) ;; *) aviso "$BIN no está en tu PATH: para usar «nekowall» en la terminal, añádelo a tu ~/.bashrc." ;; esac
+case ":$PATH:" in
+    *":$BIN:"*) ;;
+    # (Debian, Ubuntu…: ~/.profile ya lo añade si la carpeta existe, y ahora existe)
+    *) if grep -qs '\.local/bin' "$HOME/.profile"; then
+           echo "   • Para usar «nekowall» en la terminal, cierra sesión y vuelve a entrar (o usa $BIN/nekowall)."
+       else
+           aviso "$BIN no está en tu PATH: para usar «nekowall» en la terminal, añádelo a tu ~/.bashrc."
+       fi ;;
+esac
