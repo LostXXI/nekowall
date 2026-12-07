@@ -475,7 +475,10 @@ una de esas gráficas.
 - En MATE, con un vídeo de fondo los iconos de Caja quedan tapados (funcionan, pero no se ven): usa los iconos de
   NekoWall o Meta+Alt+D.
 - En X11 sin compositor con desenfoque el selector usa un fondo oscuro en lugar de cristal.
-- En KDE, los vídeos necesitan el plugin Smart Video Wallpaper Reborn.
+- En KDE, los vídeos necesitan el plugin Smart Video Wallpaper Reborn. `./install.sh` ofrece instalarlo para el usuario
+  (`~/.local/share/plasma/wallpapers`, con `kpackagetool6`): versión 2.17.0 de GitHub con su suma SHA-256 fija en el script,
+  probada en Plasma 6.3 y 6.8. Queda apuntado en `~/.local/share/nekowall/instalador/plugin-video` y `--uninstall` lo quita,
+  salvo que el fondo de KDE lo esté usando y no confirmes (con `--yes`, se queda).
 
 ## Licencia
 

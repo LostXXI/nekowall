@@ -44,6 +44,11 @@ ARCH_COLORES="matugen adw-gtk-theme papirus-icon-theme"
 # Debian no tiene matugen: se descarga el binario oficial (comprobando su suma) a ~/.local/bin.
 MATUGEN_VERSION=4.2.0
 MATUGEN_SHA256=a2e3b50e49ed6439999ba3c252ed04fabd98ee4e9d12e5e5dff2e66370569751
+# Fondos de vídeo en KDE: el plugin «Smart Video Wallpaper Reborn» (no está en los repositorios). Versión y suma fijas;
+# probado con Plasma 6.3 (Debian 13) y 6.8.
+PLUGIN_VIDEO=luisbocanegra.smart.video.wallpaper.reborn
+PLUGIN_VERSION=2.17.0
+PLUGIN_SHA256=25c13564016b495bc20949df0b798e7afd897945b7956a739a9c926b6f9cb9c0
 
 # ── Opciones ────────────────────────────────────────────────────────────────
 ESCRITORIO=""
@@ -117,6 +122,28 @@ instalar_matugen() {
         rm -rf "$TM"
         return 1
     fi
+}
+
+# El plugin de vídeo de KDE, para tu usuario (~/.local/share/plasma/wallpapers), comprobando su suma. Queda apuntado para
+# que --uninstall lo quite.
+instalar_plugin_video() {
+    [ "$SIMULAR" = 1 ] && { echo "   [simulado] descargar Smart Video Wallpaper Reborn $PLUGIN_VERSION e instalarlo para tu usuario"; return 0; }
+    TP=$(mktemp -d)
+    DESTINO="${XDG_DATA_HOME:-$HOME/.local/share}/plasma/wallpapers/$PLUGIN_VIDEO"
+    if bajar "https://github.com/luisbocanegra/plasma-smart-video-wallpaper-reborn/releases/download/v$PLUGIN_VERSION/plasma-smart-video-wallpaper-reborn-v$PLUGIN_VERSION.tar.gz" > "$TP/p.tar.gz" \
+       && echo "$PLUGIN_SHA256  $TP/p.tar.gz" | sha256sum -c --quiet - >/dev/null 2>&1 \
+       && mkdir "$TP/plugin" && tar -xzf "$TP/p.tar.gz" -C "$TP/plugin" \
+       && grep -q "\"$PLUGIN_VIDEO\"" "$TP/plugin/metadata.json"; then
+        if command -v kpackagetool6 >/dev/null 2>&1; then
+            kpackagetool6 -t Plasma/Wallpaper -i "$TP/plugin" >/dev/null 2>&1
+        else
+            mkdir -p "$(dirname "$DESTINO")" && cp -r "$TP/plugin" "$DESTINO"
+        fi
+    fi
+    rm -rf "$TP"
+    [ -f "$DESTINO/metadata.json" ] || return 1
+    mkdir -p "$(dirname "$REGISTRO")" && echo "$DESTINO" > "$(dirname "$REGISTRO")/plugin-video"
+    paso "Plugin de vídeo (Smart Video Wallpaper Reborn $PLUGIN_VERSION) instalado para tu usuario."
 }
 
 # ── Comprobaciones ──────────────────────────────────────────────────────────
@@ -395,6 +422,17 @@ desinstalar() {
     if [ -f "$(dirname "$REGISTRO")/matugen" ]; then      # el matugen que descargó este script (Debian)
         hacer rm -f "$(cat "$(dirname "$REGISTRO")/matugen")" "$(dirname "$REGISTRO")/matugen"
     fi
+    if [ -f "$(dirname "$REGISTRO")/plugin-video" ]; then  # el plugin de vídeo de KDE que instaló este script
+        PLUGIN_DIR=$(cat "$(dirname "$REGISTRO")/plugin-video")
+        # Si el fondo de KDE lo sigue usando, al quitarlo el escritorio se quedaría sin fondo.
+        if ! grep -qs "^wallpaperplugin=$PLUGIN_VIDEO\$" "$CONF/plasma-org.kde.plasma.desktop-appletsrc" \
+           || preguntar_no "Tu fondo de KDE es un vídeo: si quitas el plugin, el escritorio se queda sin fondo hasta que elijas otro. ¿Quitarlo igualmente?"; then
+            case "$PLUGIN_DIR" in */plasma/wallpapers/"$PLUGIN_VIDEO") hacer rm -rf "$PLUGIN_DIR" ;; esac
+            hacer rm -f "$(dirname "$REGISTRO")/plugin-video"
+        else
+            paso "El plugin de vídeo se queda. Cuando cambies el fondo, vuelve a ejecutar ./install.sh --uninstall para quitarlo."
+        fi
+    fi
     [ "$SIMULAR" = 1 ] || rmdir "$(dirname "$REGISTRO")" 2>/dev/null || true
 
     # 4. Los paquetes que trajo.
@@ -404,7 +442,8 @@ desinstalar() {
     if [ -d "$DATOS/nekowall" ] || [ -d "$CONF/nekowall" ] || [ -d "$CACHE/nekowall" ]; then
         if preguntar_no "¿Borrar también tu biblioteca (favoritos, carpetas añadidas) y los ajustes de NekoWall?"; then
             hacer rm -rf "$CONF/nekowall" "$CACHE/nekowall"
-            if [ -f "$REGISTRO" ]; then      # se conservó algún paquete: su lista hace falta para quitarlo otro día
+            # Se conservó algún paquete o el plugin de vídeo: su registro hace falta para quitarlos otro día.
+            if [ -f "$REGISTRO" ] || [ -f "$(dirname "$REGISTRO")/plugin-video" ]; then
                 hacer find "$DATOS/nekowall" -mindepth 1 -maxdepth 1 ! -name instalador -exec rm -rf {} +
             else
                 hacer rm -rf "$DATOS/nekowall"
@@ -614,11 +653,15 @@ if [ "$GESTOR" = apt ] && command -v yt-dlp >/dev/null 2>&1; then
     fi
 fi
 
-if [ "$ESCRITORIO" = kde ] && [ ! -d /usr/share/plasma/wallpapers/luisbocanegra.smart.video.wallpaper.reborn ] \
-   && [ ! -d "$HOME/.local/share/plasma/wallpapers/luisbocanegra.smart.video.wallpaper.reborn" ]; then
-    aviso "para fondos de VÍDEO en KDE falta el plugin «Smart Video Wallpaper Reborn» (no está en los repositorios)."
-    echo "      Clic derecho en el escritorio → Configurar escritorio y fondo → Obtener nuevos complementos… → búscalo."
-    echo "      Sin él, NekoWall funciona igual con imágenes."
+if [ "$ESCRITORIO" = kde ] && [ ! -d "/usr/share/plasma/wallpapers/$PLUGIN_VIDEO" ] \
+   && [ ! -d "${XDG_DATA_HOME:-$HOME/.local/share}/plasma/wallpapers/$PLUGIN_VIDEO" ]; then
+    if preguntar "¿Instalar para tu usuario el plugin «Smart Video Wallpaper Reborn»? (KDE lo necesita para fondos de VÍDEO y no está en los repositorios)"; then
+        instalar_plugin_video || aviso "no se pudo descargar o comprobar el plugin de vídeo: no se ha instalado."
+    fi
+    if [ "$SIMULAR" != 1 ] && [ ! -d "${XDG_DATA_HOME:-$HOME/.local/share}/plasma/wallpapers/$PLUGIN_VIDEO" ]; then
+        echo "      Para instalarlo a mano: clic derecho en el escritorio → Configurar escritorio y fondo → Obtener nuevos"
+        echo "      complementos… → búscalo. Sin él, NekoWall funciona igual con imágenes."
+    fi
 fi
 
 [ "$SOLO_DEPS" = 1 ] && { paso "Listo (solo dependencias)."; exit 0; }
