@@ -765,9 +765,15 @@ dejan un miniaturizador (especificación de miniaturas de freedesktop) en
 mismo lector y Qt sin ventana (`QT_QPA_PLATFORM=offscreen`) dibujan el icono en PNG (los SVG a su tamaño; ~40 ms por
 AppImage). Así los AppImage también tienen su icono cuando el escritorio es el de pcmanfm-qt (lo predeterminado en
 wlroots) o Caja. Apunta al programa con su ruta completa: si se mueve la carpeta portable, se actualiza al abrir NekoWall.
-Si ya hay otro miniaturizador para `application/vnd.appimage`, NekoWall no pone el suyo. El desinstalador lo quita (el
-portable, solo si es el suyo). Dolphin no usa miniaturizadores de este tipo. Para que se vea, el gestor de archivos
-tiene que tener las miniaturas activadas.
+Si ya hay otro miniaturizador para `application/vnd.appimage`, NekoWall no pone el suyo; la versión portable tampoco
+sustituye el de un NekoWall instalado en el equipo (al desconectar el pendrive, los iconos se perderían). El
+desinstalador lo quita (el portable, solo si es el suyo). pcmanfm-qt solo lee los miniaturizadores al arrancar: cuando
+NekoWall pone o cambia el suyo, reinicia el escritorio de pcmanfm-qt (`pcmanfm-qt --desktop`, con sus mismos argumentos
+y entorno) para que los AppImage del escritorio cambien de icono enseguida (probado en Artix + Wayfire). Dolphin no usa
+miniaturizadores de este tipo. Para que se vea, el gestor de archivos tiene que tener las miniaturas activadas y su
+límite de tamaño tiene que dejar pasar el AppImage: pcmanfm-qt no limita los miniaturizadores externos
+(`MaxExternalThumbnailFileSize=-1`), pero Caja trae 10 MB (*Preferencias → Vista previa → Solo para archivos menores
+de*) y casi todos los AppImage pesan más; NekoWall no cambia ese ajuste por su cuenta (probado en MATE subiéndolo).
 
 ### Iconos del escritorio en MATE (imitación de Caja)
 

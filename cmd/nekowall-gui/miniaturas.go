@@ -7,9 +7,13 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/LostXXI/nekowall/internal/appimage"
 	"github.com/LostXXI/nekowall/internal/qml"
@@ -140,7 +144,46 @@ func ensureThumbnailer() {
 	if strings.Contains(exe, string(filepath.Separator)+"go-build") { // `go run` o pruebas: un programa temporal
 		return
 	}
-	writeThumbnailer(dataHome(), systemDataDirs(), exe, sys.Portable() != "")
+	if writeThumbnailer(dataHome(), systemDataDirs(), exe, sys.Portable() != "") {
+		restartPcmanfmDesktop()
+	}
+}
+
+// restartPcmanfmDesktop reinicia el escritorio de pcmanfm-qt (`pcmanfm-qt --desktop`) si está en marcha: solo lee los
+// miniaturizadores al arrancar, y sin esto los AppImage del escritorio seguirían con el icono genérico hasta volver a
+// entrar en la sesión. Se arranca igual que estaba (mismos argumentos y entorno). Solo pasa cuando cambia el
+// miniaturizador (al instalar o al mover la carpeta portable).
+func restartPcmanfmDesktop() {
+	for _, pid := range sys.PidsOf("pcmanfm-qt") {
+		args := sys.Cmdline(pid)
+		if !slices.Contains(args, "--desktop") || !ownProcess(pid) {
+			continue
+		}
+		exe, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid))
+		if err != nil {
+			continue
+		}
+		b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/environ", pid))
+		env := strings.Split(strings.TrimRight(string(b), "\x00"), "\x00")
+		cwd, _ := os.Readlink(fmt.Sprintf("/proc/%d/cwd", pid))
+		sys.Term(pid)
+		if !sys.WaitFor(30, 100*time.Millisecond, func() bool { return !sys.Alive(pid) }) {
+			continue // no se cerró: se deja como está
+		}
+		c := exec.Command(exe, args[1:]...)
+		c.Env, c.Dir = env, cwd
+		sys.Detach(c)
+	}
+}
+
+// ownProcess dice si el proceso es de este usuario.
+func ownProcess(pid int) bool {
+	st, err := os.Stat(fmt.Sprintf("/proc/%d", pid))
+	if err != nil {
+		return false
+	}
+	s, ok := st.Sys().(*syscall.Stat_t)
+	return ok && int(s.Uid) == os.Getuid()
 }
 
 func systemDataDirs() []string {
@@ -153,24 +196,25 @@ func systemDataDirs() []string {
 
 // writeThumbnailer hace el trabajo de ensureThumbnailer con las carpetas dadas (para las pruebas). La versión portable
 // no quita el de otro NekoWall que siga en el equipo (el instalado): al desconectar el pendrive, los iconos se perderían.
-func writeThumbnailer(home string, system []string, exe string, portable bool) {
+// Dice si dejó el archivo nuevo o cambiado.
+func writeThumbnailer(home string, system []string, exe string, portable bool) bool {
 	file := filepath.Join(home, "thumbnailers", thumbnailerFile)
 	if otherAppImageThumbnailer(append([]string{home}, system...)) {
 		os.Remove(file)
-		return
+		return false
 	}
 	want := thumbnailerEntry(exe)
 	b, err := os.ReadFile(file)
 	if err == nil && string(b) == want {
-		return
+		return false
 	}
 	if portable && err == nil {
 		if prev := thumbnailerTryExec(b); prev != "" && prev != exe && isExecutable(prev) {
-			return
+			return false
 		}
 	}
-	if os.MkdirAll(filepath.Dir(file), 0o755) == nil {
-		os.WriteFile(file+".tmp", []byte(want), 0o644)
-		os.Rename(file+".tmp", file)
+	if os.MkdirAll(filepath.Dir(file), 0o755) != nil || os.WriteFile(file+".tmp", []byte(want), 0o644) != nil {
+		return false
 	}
+	return os.Rename(file+".tmp", file) == nil
 }

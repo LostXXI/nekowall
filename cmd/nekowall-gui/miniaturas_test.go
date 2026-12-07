@@ -30,7 +30,12 @@ func TestExecQuote(t *testing.T) {
 func TestWriteThumbnailer(t *testing.T) {
 	home, system := t.TempDir(), t.TempDir()
 	file := filepath.Join(home, "thumbnailers", thumbnailerFile)
-	writeThumbnailer(home, []string{system}, "/opt/neko wall/nekowall-gui", false)
+	if !writeThumbnailer(home, []string{system}, "/opt/neko wall/nekowall-gui", false) {
+		t.Error("la primera vez debería decir que lo escribió")
+	}
+	if writeThumbnailer(home, []string{system}, "/opt/neko wall/nekowall-gui", false) {
+		t.Error("sin cambios no debería decir que lo escribió (reiniciaría pcmanfm-qt en cada arranque)")
+	}
 	b, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
