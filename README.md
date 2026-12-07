@@ -73,8 +73,9 @@ menú de aplicaciones.
 
 Hazlo **una vez**, para que funcione el atajo **Meta+Alt+W**. (En los demás no hace falta: el atajo funciona al momento.)
 
-**¿Quieres vídeos de fondo en KDE?** Instala el plugin *Smart Video Wallpaper Reborn*:
-clic derecho en el escritorio → **Configurar el escritorio y el fondo de pantalla…** →
+**Vídeos de fondo en KDE:** necesitan el plugin *Smart Video Wallpaper Reborn*. Si no lo tienes, el instalador pregunta si
+lo instala para tu usuario (descarga la versión oficial y comprueba su suma). Si dijiste que no, vuelve a ejecutar
+`./install.sh`, o instálalo a mano: clic derecho en el escritorio → **Configurar el escritorio y el fondo de pantalla…** →
 **Obtener nuevos complementos…** → búscalo → **Instalar**. Sin él, las imágenes funcionan igual.
 
 ### Paso 5 · Añade tus fondos
@@ -103,7 +104,7 @@ clic derecho en el escritorio → **Configurar el escritorio y el fondo de panta
 | Problema | Solución |
 | --- | --- |
 | Meta+Alt+W no hace nada en KDE | Cierra sesión y vuelve a entrar una vez |
-| En KDE los vídeos no se aplican | Falta el plugin de vídeo (paso 4) |
+| En KDE los vídeos no se aplican | Falta el plugin de vídeo: vuelve a ejecutar `./install.sh` y responde «s» (paso 4) |
 | En MATE no veo los iconos con un vídeo de fondo | El instalador te ofrece los iconos de NekoWall; si dijiste que no, activa *Ajustes → Iconos del escritorio → Usar los iconos del escritorio de NekoWall*: se ven encima del vídeo, igual que los de Caja (o pulsa **Meta+Alt+D** para verlos un momento) |
 | En XFCE o LXQt no veo los iconos con un vídeo de fondo | Activa *Ajustes → Iconos del escritorio → Usar los iconos del escritorio de NekoWall*, o pulsa **Meta+Alt+D**. En LXQt hace falta un compositor, por ejemplo `picom` |
 | En IceWM el fondo no vuelve al entrar | Elige la sesión **IceWM Session** en la pantalla de entrada: la otra no ejecuta los programas de inicio |
@@ -126,7 +127,8 @@ clic derecho en el escritorio → **Configurar el escritorio y el fondo de panta
 
 Quita el programa, sus atajos y su arranque, y devuelve los iconos a tu escritorio de siempre. Después te enseña los
 **paquetes que instaló NekoWall** y te pregunta si los quitas. Los que ya tenías antes, o los que ahora usa otro programa,
-no se tocan. Tus fondos tampoco: `~/Pictures/nekowallpapers` se queda donde está. Para mirar antes sin
+no se tocan. Tus fondos tampoco: `~/Pictures/nekowallpapers` se queda donde está. En KDE también quita el plugin de vídeo, si
+lo instaló él; si tu fondo es un vídeo, antes te pregunta (sin el plugin, el escritorio se quedaría sin fondo). Para mirar antes sin
 cambiar nada, añade `--dry-run`.
 
 ---
