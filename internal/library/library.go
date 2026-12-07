@@ -676,14 +676,19 @@ func collectDirs(dir string, out *[]string) {
 	}
 }
 
-// optimizedSourceStem: «/x/Nombre (1080p30).mp4» → «Nombre» (nombre de las copias que crea optimize), o "".
+// optimizedSourceStem: «/x/Nombre (1080p30).mp4» o «/x/Nombre (1080p30 HEVC).mp4» → «Nombre» (nombre de las copias que
+// crea optimize), o "".
 func optimizedSourceStem(path string) string {
 	base, ok := strings.CutSuffix(filepath.Base(path), ").mp4")
 	open := strings.LastIndex(base, " (")
 	if !ok || open < 0 {
 		return ""
 	}
-	h, f, ok := strings.Cut(base[open+2:], "p")
+	size, codec, withCodec := strings.Cut(base[open+2:], " ")
+	if withCodec && codec != "HEVC" && codec != "VP9" && codec != "MPEG-2" {
+		return ""
+	}
+	h, f, ok := strings.Cut(size, "p")
 	digits := func(s string) bool { return s != "" && strings.Trim(s, "0123456789") == "" }
 	if !ok || !digits(h) || !digits(f) {
 		return ""

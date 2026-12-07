@@ -27,7 +27,7 @@ import (
 func (b *bridge) connectLibrary() {
 	b.Do("applyFile", func(a qml.Args) { b.applyFile(a.Str(0)) })
 	b.Do("importPaths", func(a qml.Args) { b.importPaths(a.Strs(0)) })
-	b.Do("importWithChoice", func(a qml.Args) { b.importWithChoice(a.Strs(0), a.At(1), a.Str(2), a.Bool(3)) })
+	b.Do("importWithChoice", func(a qml.Args) { b.importWithChoice(a.Strs(0), a.At(1), a.Str(2), a.Str(3), a.Bool(4)) })
 	b.Do("removeWallpaper", func(a qml.Args) { b.removeWallpaper(a.Str(0)) })
 	b.Do("removeMany", func(a qml.Args) { b.removeMany(a.Strs(0), a.Bool(1)) })
 	b.Do("regenerateThumbs", func(qml.Args) { b.regenerateThumbs() })
@@ -60,6 +60,12 @@ func localPaths(list []string) []string {
 	return out
 }
 
+// needsConversion: el vídeo (de `probe`) es más grande que la pantalla, demasiado para una gráfica antigua o está en un
+// formato que la gráfica no decodifica (p. ej. AV1 en una Intel UHD 620).
+func (b *bridge) needsConversion(v jsonv.V) bool {
+	return b.isLarge(v) || !v.Get("suits").BoolOr(true)
+}
+
 // isLarge dice si un vídeo (de `probe`) es más grande que la pantalla o, con una gráfica antigua, demasiado para el procesador.
 func (b *bridge) isLarge(v jsonv.V) bool {
 	if gpu.Old() && (v.Get("height").Int() > gpu.MaxHeight || v.Get("fps").NumOr(0) > gpu.MaxFps+1 || v.Get("codec").StrOr("h264") != "h264") {
@@ -79,14 +85,14 @@ func (b *bridge) importPaths(paths []string) {
 	b.run(func(r result) {
 		b.setBusy(false)
 		b.notice("") // quita «Analizando…»
-		large := slices.DeleteFunc(r.json().List(), func(v jsonv.V) bool { return !b.isLarge(v) })
+		large := slices.DeleteFunc(r.json().List(), func(v jsonv.V) bool { return !b.needsConversion(v) })
 		switch {
 		case len(large) == 0 || b.largePolicy == "keep":
-			b.doImport(local, nil, "")
+			b.doImport(local, nil, "", "")
 		case b.largePolicy == "ask":
 			b.Emit("largeVideosFound", raw(large), local) // la ventana responde con importWithChoice
 		default:
-			b.doImport(local, large, b.largePolicy)
+			b.doImport(local, large, b.largePolicy, b.codecPolicy)
 		}
 	}, append([]string{"probe"}, local...)...)
 }
@@ -100,15 +106,18 @@ func raw(list []jsonv.V) []any {
 	return out
 }
 
-func (b *bridge) importWithChoice(paths []string, videos jsonv.V, choice string, remember bool) {
+func (b *bridge) importWithChoice(paths []string, videos jsonv.V, choice, codec string, remember bool) {
 	if remember {
 		b.setLargePolicy(choice)
+		if choice != "keep" {
+			b.setCodecPolicy(codec)
+		}
 	}
 	var convert []jsonv.V
 	if choice != "keep" {
 		convert = videos.List()
 	}
-	b.doImport(localPaths(paths), convert, choice)
+	b.doImport(localPaths(paths), convert, choice, codec)
 }
 
 func (b *bridge) setLargePolicy(p string) {
@@ -121,7 +130,7 @@ func (b *bridge) setLargePolicy(p string) {
 }
 
 // doImport añade a la biblioteca y, después, convierte esos vídeos.
-func (b *bridge) doImport(paths []string, convert []jsonv.V, choice string) {
+func (b *bridge) doImport(paths []string, convert []jsonv.V, choice, codec string) {
 	b.setBusy(true)
 	b.notice("Importando…")
 	b.run(func(r result) {
@@ -147,7 +156,7 @@ func (b *bridge) doImport(paths []string, convert []jsonv.V, choice string) {
 		b.loadList()
 		b.syncFolders() // empieza a vigilar la carpeta recién añadida
 		if len(convert) > 0 {
-			b.optimizeVideos(convert, choice)
+			b.optimizeVideos(convert, choice, codec)
 		}
 	}, append([]string{"import", "--json"}, paths...)...)
 }

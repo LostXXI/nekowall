@@ -22,6 +22,7 @@ import (
 	"unicode"
 
 	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/nekowall/internal/hw"
 	"github.com/LostXXI/nekowall/internal/jsonv"
 	"github.com/LostXXI/nekowall/internal/sys"
 )
@@ -54,7 +55,17 @@ type format struct {
 	Size      *int64  `json:"size"`  // bytes; nil si no se sabe
 	Approx    bool    `json:"approx"`
 	ConvertTo int     `json:"convert_to"` // >0 = versión creada por NekoWall convirtiendo el original a esa altura
-	Reencode  bool    `json:"reencode"`   // misma altura, pero pasada a H.264 (el original es AV1/H.265)
+	Reencode  bool    `json:"reencode"`   // misma altura, pero convertida (el original no le conviene a la gráfica)
+	Suits     bool    `json:"suits"`      // la gráfica lo reproduce bien (ver hw.Info.Suits)
+}
+
+// codecIDs pasa los nombres de codecs (abajo) a los de ffprobe.
+var codecIDs = map[string]string{"H.264": "h264", "VP9": "vp9", "H.265": "hevc", "VP8": "vp8", "AV1": "av1"}
+
+// suits dice si la gráfica reproduce bien un formato con ese nombre de códec. Los desconocidos, como si no.
+func suits(name string) bool {
+	id, ok := codecIDs[name]
+	return ok && hardware().Suits(id, 8)
 }
 
 func hasYtdlp() bool { return sys.OK("yt-dlp", "--version") }
@@ -111,6 +122,9 @@ func pickFormats(raw []jsonv.V) []format {
 			continue
 		}
 		name, rank := codecOf(vcodec)
+		if !suits(name) { // antes los que la gráfica decodifica
+			rank += len(codecs)
+		}
 		r := ranked{format{ID: f.Get("format_id").StrOr(""), Width: f.Get("width").Int(), Height: h, FPS: f.Get("fps").NumOr(0),
 			Ext: f.Get("ext").StrOr("mp4"), Codec: name}, rank}
 		for _, k := range []string{"filesize", "filesize_approx"} {
@@ -149,21 +163,45 @@ func addConversions(list []format) []format {
 		ratio := float64(h) / float64(src.Height)
 		f := src
 		f.Width, f.Height, f.ConvertTo = int(float64(src.Width)*ratio)&^1, h, h
-		f.Codec, f.Ext, f.Approx = "H.264", "mp4", true
+		f.Codec, f.Ext, f.Approx = conversionName(), "mp4", true
 		if src.Size != nil {
 			n := int64(math.Max(float64(*src.Size)*ratio*ratio, 1))
 			f.Size = &n
 		}
 		out = append(out, f)
 	}
-	// AV1 y H.265 se reproducen mal sin decodificación por hardware (y el plugin de vídeo de KDE no los reproduce en esos
-	// equipos): se ofrece la misma altura pasada a H.264, antes que el original.
-	if src.Codec == "AV1" || src.Codec == "H.265" {
+	// Un formato que la gráfica no decodifica (p. ej. AV1 en una Intel UHD 620) se reproduce mal y gasta mucha CPU (y el
+	// plugin de vídeo de KDE puede no reproducirlo): se ofrece la misma altura convertida, antes que el original.
+	if _, known := codecIDs[src.Codec]; known && !suits(src.Codec) {
 		f := src
-		f.Codec, f.Ext, f.ConvertTo, f.Reencode, f.Approx = "H.264", "mp4", src.Height, true, true
+		f.Codec, f.Ext, f.ConvertTo, f.Reencode, f.Approx = conversionName(), "mp4", src.Height, true, true
 		out = append(out, f)
 	}
-	return append(out, src)
+	return markSuits(append(out, src))
+}
+
+// conversionName es el nombre del formato al que NekoWall convierte por defecto (el recomendado para la gráfica).
+func conversionName() string {
+	if f := hardware().Formats(); len(f) > 0 {
+		return codecNameOf(f[0].ID)
+	}
+	return "H.264"
+}
+
+func codecNameOf(id string) string {
+	for name, i := range codecIDs {
+		if i == id {
+			return name
+		}
+	}
+	return hw.Name(id)
+}
+
+func markSuits(list []format) []format {
+	for i := range list {
+		list[i].Suits = list[i].ConvertTo > 0 || suits(list[i].Codec)
+	}
+	return list
 }
 
 func roundFps(list []format) []format {
@@ -325,6 +363,7 @@ type download struct {
 	url, format, title, outDir, tmpDir string
 	convertTo                          int
 	reencode                           bool
+	codec                              string // formato de la conversión: «auto» o un códec de ffprobe
 }
 
 // run descarga a una carpeta temporal (para que la carpeta vigilada no vea archivos a medias), convierte si hace falta
@@ -354,7 +393,7 @@ func (d download) run() (string, error) {
 	}
 	stem := safeName(d.title)
 	if d.convertTo > 0 {
-		c, err := convert(result, d.convertTo, 60, d.reencode, progress{60, 40})
+		c, err := convert(result, d.convertTo, 60, d.reencode, d.codec, progress{60, 40})
 		if err != nil {
 			return "", err
 		}

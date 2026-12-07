@@ -45,6 +45,9 @@ func (c card) old() bool {
 	return false
 }
 
+// IsOld dice si esa tarjeta (identificadores PCI de fabricante y modelo) es de las antiguas.
+func IsOld(vendor, device uint64) bool { return card{vendor, device}.old() }
+
 func cards(root string) []card {
 	var out []card
 	dirs, _ := filepath.Glob(filepath.Join(root, "card[0-9]*", "device"))

@@ -123,32 +123,60 @@ ApplicationWindow {
         Component.onCompleted: if (win.startLink !== "") Qt.callLater(() => linkDialog.openWith(win.startLink))
     }
 
-    // Vídeos más grandes que la pantalla (al importar) o vídeo a optimizar (menú contextual).
+    // Vídeos que conviene convertir (al importar) o vídeo a optimizar (menú contextual): más grandes que la pantalla,
+    // con demasiados fotogramas o en un formato que la gráfica no decodifica. Se elige el tamaño y el formato; los
+    // formatos son los que la gráfica decodifica (Bridge.hardware.formats), con el más conveniente marcado.
     Dialogo {
         id: videoDialog
         property var videos: []
         property var paths: null           // null = vídeos que ya están en la biblioteca
+        property var formats: []
+        property string codec: ""
         readonly property bool importing: paths !== null
         readonly property int targetH: Math.min(Bridge.screenHeight, Bridge.screenWidth)
         readonly property bool anyLarge: videos.some(v => v.width > Bridge.screenWidth || v.height > Bridge.screenHeight)
+        readonly property bool anyFast: videos.some(v => v.fps > 31)
         readonly property bool any60: videos.some(v => v.fps >= 50)
+        readonly property var unsuited: videos.filter(v => v.suits === false)
+        readonly property var card: Bridge.primaryCard()
+        readonly property bool hwDecodes: Object.keys(Bridge.hardware.decode || {}).length > 0
         function openFor(v, p) {
             videos = v; paths = p
-            opt30.checked = true
+            formats = Bridge.hardware.formats || []
+            const pick = formats.find(f => f.id === Bridge.codecPolicy) || formats.find(f => f.recommended) || formats[0]
+            codec = pick ? pick.id : "h264"
+            if (anyLarge || anyFast) opt30.checked = true
+            else optOrig.checked = true
             remember.checked = false
             open()
         }
-        wanted: 560
+        function codecList(list) {
+            return [...new Set(list.map(v => v.codecName || Bridge.codecName(v.codec)))].join(", ")
+        }
+        wanted: 600
         title: anyLarge
                ? (videos.length === 1 ? "Vídeo más grande que tu pantalla"
                                       : videos.length + " vídeos más grandes que tu pantalla")
-               : "Vídeo con demasiados fotogramas"
+               : unsuited.length > 0
+                 ? (videos.length === 1 ? "Vídeo en un formato que tu gráfica no decodifica"
+                                        : videos.length + " vídeos en formatos que tu gráfica no decodifica")
+                 : "Vídeo con demasiados fotogramas"
 
             Texto {
+                visible: videoDialog.anyLarge || videoDialog.anyFast
                 text: "Tu pantalla es de " + Bridge.screenWidth + "×" + Bridge.screenHeight + ". "
                       + (videoDialog.anyLarge
                          ? "No verás la diferencia, pero un vídeo más grande gasta más batería y más memoria."
-                         : "A 30 fps el fondo se ve casi igual y Plasma trabaja la mitad.")
+                         : "A 30 fps el fondo se ve casi igual y el escritorio trabaja la mitad.")
+            }
+            Texto {
+                visible: videoDialog.unsuited.length > 0
+                text: (videoDialog.hwDecodes && videoDialog.card
+                       ? "Tu gráfica (" + videoDialog.card.label + ") no decodifica " + videoDialog.codecList(videoDialog.unsuited)
+                         + ": lo haría el procesador, que gasta más batería y puede ir a tirones. "
+                       : "Tu gráfica no decodifica vídeo, así que lo hace el procesador: "
+                         + videoDialog.codecList(videoDialog.unsuited) + " le cuesta más que H.264. ")
+                      + "Conviértelo a un formato de la lista de abajo."
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -157,7 +185,9 @@ ApplicationWindow {
                     model: videoDialog.videos.slice(0, 5)
                     Texto {
                         text: "• " + modelData.name + "  —  " + modelData.width + "×" + modelData.height
-                              + " · " + Math.round(modelData.fps) + " fps"
+                              + " · " + Math.round(modelData.fps) + " fps · " + (modelData.codecName || modelData.codec)
+                              + (modelData.bits > 8 ? " " + modelData.bits + " bits" : "")
+                              + (modelData.suits === false ? "  ✗ tu gráfica no lo decodifica" : "")
                     }
                 }
                 Label {
@@ -166,6 +196,8 @@ ApplicationWindow {
                     text: "…y " + (videoDialog.videos.length - 5) + " más"
                 }
             }
+
+            Texto { text: "Tamaño"; font.weight: Font.DemiBold; Layout.topMargin: 4 }
             ButtonGroup { id: choiceGroup }
             Opcion {
                 id: opt30
@@ -179,9 +211,37 @@ ApplicationWindow {
                 text: "Convertir a " + videoDialog.targetH + "p · 60 fps (más fluido, más consumo)"
             }
             Opcion {
+                id: optOrig
+                ButtonGroup.group: choiceGroup
+                visible: videoDialog.unsuited.length > 0
+                text: "Mantener el tamaño y los fps; solo cambiar el formato"
+                      + (videoDialog.anyLarge || videoDialog.anyFast ? "" : " (recomendado)")
+            }
+            Opcion {
                 id: optKeep
                 ButtonGroup.group: choiceGroup
                 text: videoDialog.importing ? "Importar tal cual" : "Dejarlo como está"
+            }
+
+            Texto {
+                visible: !optKeep.checked
+                text: "Formato" + (videoDialog.card ? " (según tu gráfica: " + videoDialog.card.label + ")" : "")
+                font.weight: Font.DemiBold
+                Layout.topMargin: 4
+            }
+            ColumnLayout {                     // grupo propio: los botones de un mismo padre se excluyen entre sí
+                Layout.fillWidth: true
+                visible: !optKeep.checked
+                spacing: 0
+                Repeater {
+                    model: videoDialog.formats
+                    Opcion {
+                        checked: videoDialog.codec === modelData.id
+                        onToggled: if (checked) videoDialog.codec = modelData.id
+                        text: "<b>" + modelData.name + "</b>" + (modelData.recommended ? " (recomendado)" : "")
+                              + " — " + modelData.detail + (modelData.hw ? "; tu gráfica lo decodifica" : "")
+                    }
+                }
             }
             Texto {
                 opacity: 0.75
@@ -203,9 +263,11 @@ ApplicationWindow {
             }
         }
         onAccepted: {
-            const choice = optKeep.checked ? "keep" : (opt60.checked ? "60" : "30")
-            if (importing) Bridge.importWithChoice(paths, videos, choice, remember.checked)
-            else if (choice !== "keep") Bridge.optimizeVideos(videos, choice)
+            const choice = optKeep.checked ? "keep" : opt60.checked ? "60" : optOrig.checked ? "orig" : "30"
+            const f = formats.find(f => f.id === codec)
+            const c = !f || f.recommended ? "auto" : codec   // el recomendado se guarda como «auto»: sigue a la gráfica
+            if (importing) Bridge.importWithChoice(paths, videos, choice, c, remember.checked)
+            else if (choice !== "keep") Bridge.optimizeVideos(videos, choice, c)
         }
     }
 

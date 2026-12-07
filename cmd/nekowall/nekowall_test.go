@@ -89,7 +89,7 @@ func TestRatesAndNames(t *testing.T) {
 	if math.Abs(parseRate("30000/1001")-29.97) > 0.01 || parseRate("0/0") != 0 || parseRate("25") != 25 {
 		t.Fatal("parseRate")
 	}
-	if p := outputPath("/a/Cherry Pop - 4k.mp4", 1080, 30); p != "/a/Cherry Pop - 4k (1080p30).mp4" {
+	if p := outputPath("/a/Cherry Pop - 4k.mp4", 1080, 30, "h264"); p != "/a/Cherry Pop - 4k (1080p30).mp4" {
 		t.Fatal(p)
 	}
 	if p := partPath("/a/Vídeo (1080p30).mp4", "mp4"); p != "/a/.Vídeo (1080p30).part.mp4" {

@@ -42,7 +42,8 @@ type bridge struct {
 	host              string // pantalla en la que está la ventana
 
 	// Conversiones
-	largePolicy string
+	largePolicy string // vídeos grandes al importar: ask | 30 | 60 | keep
+	codecPolicy string // formato de las conversiones: auto o un códec (h264, hevc, vp9, mpeg2video)
 	tasks       taskQueue
 
 	firstList chan result

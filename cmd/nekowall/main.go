@@ -49,7 +49,7 @@ type options []string
 
 // withValue son las opciones a las que sigue un valor.
 var withValue = []string{"--height", "--width", "--fps", "--scale", "--scale-x", "--scale-y", "--x", "--y", "--fill", "--monitor",
-	"--format", "--convert", "--title", "--out", "--gui", "--pause-mode", "--battery", "--battery-level", "--folders", "--tone"}
+	"--format", "--convert", "--codec", "--title", "--out", "--gui", "--pause-mode", "--battery", "--battery-level", "--folders", "--tone"}
 
 func (o options) has(name string) bool { return slices.Contains(o, name) }
 
@@ -285,6 +285,10 @@ func run(args []string) error {
 		return shortcut(cmd, opts, niri.RegisterShortcut)
 	case "gpu":
 		return gpuCommand(opts)
+	case "hw":
+		return hwCommand(opts)
+	case "_va-probe":
+		return vaProbe(opts)
 	case "peek":
 		toggle := mate.TogglePeek
 		if x11.IsCurrentDesktop() {

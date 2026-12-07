@@ -152,6 +152,9 @@ fondos en dos carruseles: vídeos en horizontal e imágenes en vertical.
 - **Colores según el fondo** (opcional, desactivado al principio): *Ajustes → Colores del sistema*. Al cambiar de fondo,
   los programas GTK y las carpetas toman los colores de la imagen; en KDE, el color de énfasis. Al desactivarlo vuelve
   tu tema.
+- **Se adapta a tu gráfica**: averigua qué gráficas tienes (integrada y dedicada) y qué formatos de vídeo decodifica
+  cada una. Al importar o descargar un vídeo que tu gráfica no decodifica (p. ej. AV1), te ofrece convertirlo a uno que
+  sí, con el más conveniente marcado. Lo ves en *Ajustes → Tu equipo y los vídeos*.
 - **Ahorra batería**: pausa el vídeo de fondo cuando una ventana lo tapa o la batería está baja.
 - **Cerrado no gasta memoria**: no deja nada funcionando en segundo plano.
 - Detecta solo tu escritorio: en **KDE** usa las herramientas de Plasma, en **MATE, XFCE, LXQt y los

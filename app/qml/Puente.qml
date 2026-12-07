@@ -61,7 +61,7 @@ Conexion {
     function applyFile(path) { call("applyFile", path) }
     function setFavorite(id, on) { call("setFavorite", id, on) }
     function importPaths(paths) { call("importPaths", texts(paths)) }
-    function importWithChoice(paths, videos, choice, remember) { call("importWithChoice", texts(paths), videos, choice, remember) }
+    function importWithChoice(paths, videos, choice, codec, remember) { call("importWithChoice", texts(paths), videos, choice, codec, remember) }
     function removeWallpaper(id) { call("removeWallpaper", id) }
     function removeMany(ids, trashFiles) { call("removeMany", ids, trashFiles) }
     function regenerateThumbs() { call("regenerateThumbs") }
@@ -90,6 +90,17 @@ Conexion {
     property string taskText: ""
     property string largeVideoPolicy: "ask"   // vídeos más grandes que la pantalla al importar: ask | 30 | 60 | keep
     onLargeVideoPolicyChanged: call("setLargeVideoPolicy", largeVideoPolicy)
+    property string codecPolicy: "auto"       // formato de las conversiones: auto | h264 | hevc | vp9 | mpeg2video
+    // Análisis de las gráficas (`nekowall hw --json`): cards (label, role, driver, vaDriver, error, primary, decodes,
+    // missing), decode (códec → bits que decodifica la principal), old, formats (id, name, hw, detail, recommended), advice.
+    property var hardware: ({ cards: [], decode: {}, formats: [], old: false, advice: "" })
+    function setCodecPolicy(codec) { call("setCodecPolicy", codec) }
+    function refreshHardware() { call("refreshHardware") }
+    function codecName(codec) {
+        return ({ h264: "H.264", hevc: "HEVC (H.265)", vp9: "VP9", av1: "AV1", vp8: "VP8", mpeg2video: "MPEG-2",
+                  vc1: "VC-1 (WMV9)", mpeg4: "MPEG-4" })[codec] || String(codec).toUpperCase()
+    }
+    function primaryCard() { return hardware.cards.find(c => c.primary) || null }
     signal largeVideosFound(var videos, var paths)
     signal optimizeOffer(var videos)
     signal adjustReady(var info)              // target, source, name, width, height
@@ -98,7 +109,7 @@ Conexion {
     signal linkPreviewReady(string url, string path)
     signal linkPreviewFailed(string url, string message)
     function requestOptimize(path) { call("requestOptimize", path) }
-    function optimizeVideos(videos, choice) { call("optimizeVideos", videos, choice) }
+    function optimizeVideos(videos, choice, codec) { call("optimizeVideos", videos, choice, codec) }
     function openAdjust(path, name) { call("openAdjust", path, name) }
     function adjustImage(target, name, sx, sy, x, y, fill, applyNow) { call("adjustImage", target, name, sx, sy, x, y, fill, applyNow) }
     function clipboardUrl() { return call("clipboardUrl") }

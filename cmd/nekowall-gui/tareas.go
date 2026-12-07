@@ -39,7 +39,12 @@ func (b *bridge) connectTasks() {
 	b.Do("setLargeVideoPolicy", func(a qml.Args) { b.setLargePolicy(a.Str(0)) })
 	b.Set(map[string]any{"largeVideoPolicy": b.largePolicy})
 	b.Do("requestOptimize", func(a qml.Args) { b.requestOptimize(a.Str(0)) })
-	b.Do("optimizeVideos", func(a qml.Args) { b.optimizeVideos(a.At(0).List(), a.Str(1)) })
+	b.codecPolicy = qml.Setting("video/codecPolicy", "auto")
+	b.Do("setCodecPolicy", func(a qml.Args) { b.setCodecPolicy(a.Str(0)) })
+	b.Set(map[string]any{"codecPolicy": b.codecPolicy})
+	b.Do("refreshHardware", func(qml.Args) { b.loadHardware(true) })
+	b.loadHardware(false)
+	b.Do("optimizeVideos", func(a qml.Args) { b.optimizeVideos(a.At(0).List(), a.Str(1), a.Str(2)) })
 	b.Do("openAdjust", func(a qml.Args) { b.openAdjust(a.Str(0), a.Str(1)) })
 	b.Do("adjustImage", func(a qml.Args) {
 		b.adjustImage(a.Str(0), a.Str(1), a.Num(2), a.Num(3), a.Num(4), a.Num(5), a.Str(6), a.Bool(7))
@@ -97,8 +102,9 @@ func (b *bridge) requestOptimize(path string) {
 			b.problem("No se pudo analizar el vídeo: %v", r.err)
 			return
 		}
-		if fps := v.Get("fps").NumOr(0); !b.isLarge(v) && fps <= 31 {
-			b.notice("«%s» ya es adecuado para tu pantalla (%d×%d, %.0f fps)", v.Get("name").StrOr(""), v.Get("width").Int(), v.Get("height").Int(), math.Round(fps))
+		if fps := v.Get("fps").NumOr(0); !b.isLarge(v) && fps <= 31 && v.Get("suits").BoolOr(true) {
+			b.notice("«%s» ya es adecuado para tu pantalla y tu gráfica (%d×%d, %.0f fps, %s)", v.Get("name").StrOr(""),
+				v.Get("width").Int(), v.Get("height").Int(), math.Round(fps), v.Get("codecName").StrOr(""))
 			return
 		}
 		b.Emit("optimizeOffer", []any{v.Any})
@@ -143,19 +149,57 @@ func (b *bridge) adjustImage(target, name string, scaleX, scaleY, x, y float64, 
 	b.enqueue(job{target, name, args})
 }
 
-func (b *bridge) optimizeVideos(videos []jsonv.V, choice string) {
-	fps := "30"
-	if choice == "60" {
-		fps = "60"
+// optimizeVideos convierte esos vídeos. choice: «30» o «60» (a la altura de la pantalla con esos fps como máximo) u
+// «orig» (mismo tamaño y fps: solo cambia el formato). codec: «auto» (el que mejor decodifica la gráfica) o un códec.
+func (b *bridge) optimizeVideos(videos []jsonv.V, choice, codec string) {
+	if codec == "" {
+		codec = "auto"
 	}
 	s := b.primaryScreen()
 	var jobs []job
 	for _, v := range videos {
 		p := v.Get("path").StrOr("")
-		jobs = append(jobs, job{p, v.Get("name").StrOr(""), []string{"optimize", p, "--height", strconv.Itoa(min(s.Width, s.Height)),
-			"--fps", fps, "--replace-in-library"}})
+		height, fps := min(s.Width, s.Height), 30
+		switch choice {
+		case "60":
+			fps = 60
+		case "orig":
+			if codec == "auto" && v.Get("suits").BoolOr(false) { // ya conviene: solo era grande, y se pidió no tocar el tamaño
+				continue
+			}
+			height, fps = max(v.Get("height").Int(), 1), max(int(math.Ceil(v.Get("fps").NumOr(30))), 1)
+		}
+		jobs = append(jobs, job{p, v.Get("name").StrOr(""), []string{"optimize", p, "--height", strconv.Itoa(height),
+			"--fps", strconv.Itoa(fps), "--codec", codec, "--replace-in-library"}})
 	}
 	b.enqueue(jobs...)
+}
+
+// loadHardware lee el análisis de las gráficas (`nekowall hw --json`; con refresh lo repite aunque nada haya cambiado).
+func (b *bridge) loadHardware(refresh bool) {
+	args := []string{"hw", "--json"}
+	if refresh {
+		args = append(args, "--refresh")
+	}
+	b.run(func(r result) {
+		if r.err != nil {
+			b.problem("No se pudieron analizar las gráficas: %v", r.err)
+			return
+		}
+		b.Set(map[string]any{"hardware": r.json().Any})
+		if refresh {
+			b.notice("Gráficas analizadas de nuevo")
+		}
+	}, args...)
+}
+
+func (b *bridge) setCodecPolicy(c string) {
+	if c == b.codecPolicy || c == "" {
+		return
+	}
+	b.codecPolicy = c
+	qml.SetSetting("video/codecPolicy", c)
+	b.Set(map[string]any{"codecPolicy": c})
 }
 
 func (b *bridge) enqueue(jobs ...job) {
@@ -255,7 +299,7 @@ func (b *bridge) linkDownload(url, format string, convertTo int, reencode bool, 
 		case applyAfter:
 			b.applyFile(path) // también lo añade a la biblioteca
 		default:
-			b.doImport([]string{path}, nil, "")
+			b.doImport([]string{path}, nil, "", "")
 			b.notice("Descargado en nekowallpapers: %s", filepath.Base(path))
 		}
 		if len(b.tasks.queue) > 0 { // lo que se pidió ajustar durante la descarga

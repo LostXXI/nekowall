@@ -37,14 +37,18 @@ uso desde la terminal y notas de desarrollo. Para instalar, mira el [README](../
   con un vídeo incrustado o un enlace directo a un vídeo o imagen) con **yt-dlp**. La ventana tiene la vista
   previa fija a la izquierda (miniatura y, con ▶, el vídeo en baja calidad sin descargarlo; necesita
   `qt6-multimedia`) y a la derecha los formatos de menor a mayor, con el de tu pantalla ya marcado. Por cada
-  altura se elige el formato más liviano de reproducir (H.264, luego VP9; AV1 solo si no hay otro). Se
+  altura se elige el formato más liviano de reproducir entre los que tu gráfica decodifica (H.264, luego VP9; AV1
+  solo si no hay otro), y cada formato dice si tu gráfica lo decodifica. Se
   descarga sin audio a `nekowallpapers`. Si el sitio da una sola versión, NekoWall ofrece versiones más
   pequeñas convirtiendo el vídeo tras descargarlo. MoeWalls no se puede analizar (su botón de descarga usa un
   código propio): descarga en su web y arrastra el archivo. También: `nekowall-gui --link=<enlace>` abre esa ventana con el enlace ya analizado.
 - **Fondos oficiales de neko-void**: en neko-void, `/usr/share/backgrounds` (paquete `neko-backgrounds`) se
   vincula sola la primera vez. Si la quitas, no vuelve.
-- **Vídeos grandes**: al importar un vídeo mayor que tu pantalla (p. ej. 4K) ofrece crear una copia a tu
-  resolución (30 o 60 fps) junto al original; también desde clic derecho → «Optimizar para mi pantalla…».
+- **Vídeos grandes o en un formato que tu gráfica no decodifica**: al importar un vídeo mayor que tu pantalla (p. ej. 4K)
+  o en un formato que tu gráfica no decodifica (p. ej. AV1 en una Intel UHD 620) ofrece crear una copia junto al
+  original: a tu resolución (30 o 60 fps) o del mismo tamaño, y en el formato que elijas entre los que tu gráfica
+  decodifica (ver [Tu equipo y los vídeos](#tu-equipo-y-los-vídeos)). También desde clic derecho → «Optimizar para mi
+  pantalla…».
 - **Imágenes grandes**: las imágenes más grandes que tu pantalla muestran el botón **Ajustar** (también en
   clic derecho → «Ajustar a mi pantalla»). Crea una copia recortada al tamaño exacto de la pantalla más grande
   (como la muestra el escritorio: escalada hasta cubrirla y centrada), en JPG de máxima calidad, p. ej.
@@ -423,6 +427,7 @@ nekowall video-settings [--pause-mode 0-3] [--battery on|off] [--battery-level N
 nekowall relocate <carpeta-vieja> <carpeta-nueva>   Tras mover una carpeta de fondos
 nekowall mate-desktop-icons on|off|status --gui RUTA   MATE: iconos de NekoWall (imitan a Caja) encima del vídeo
 nekowall gpu [auto|old|normal]       Modo para gráficas antiguas (sin nada: dice cuál se usa)
+nekowall hw [--json] [--refresh]     Gráficas y formatos de vídeo que decodifica cada una
 nekowall help
 ```
 
@@ -452,6 +457,35 @@ Debian no tiene `matugen`: `./install.sh` ofrece descargar el binario oficial (v
   NekoWall. El desinstalador hace lo mismo.
 - Los bordes de las ventanas dependen del gestor y no cambian en todos los escritorios. Los programas Qt no cambian, salvo en KDE.
 - *Probado en una máquina virtual con XFCE, MATE, LXQt, i3 y labwc. En KDE, la orden se probó con una configuración aparte.*
+
+## Tu equipo y los vídeos
+
+Un vídeo de fondo se reproduce bien y gasta poco si lo decodifica la **gráfica**; si no, lo hace el procesador, que gasta
+más batería y puede ir a tirones. Qué formatos decodifica depende de la gráfica **y de su controlador de vídeo**: la misma
+gráfica puede decodificar unos u otros según el controlador instalado, o ninguno si falta. Por eso NekoWall no usa una
+tabla por modelo: se lo pregunta al controlador con **VA-API** (lo mismo que enseña `vainfo`, sin necesitarlo instalado).
+
+- Reconoce cada tarjeta en `/sys/class/drm`: **integrada o dedicada**, su nombre (de `pci.ids`) y cuál **dibuja el
+  escritorio**, que es la que reproduce el fondo (en un portátil con dos gráficas, casi siempre la integrada; usar la
+  dedicada la mantendría despierta y gastaría batería).
+- La pregunta a VA-API se hace en un proceso aparte (`nekowall _va-probe`): un controlador defectuoso no puede cerrar
+  NekoWall. El resultado se guarda en `~/.cache/nekowall/hardware.json` y se repite solo si cambian las tarjetas, los
+  controladores o ffmpeg (o con `nekowall hw --refresh` / «Volver a analizar» en Ajustes).
+- **Al convertir** (al importar, «Optimizar para mi pantalla…» y «Descargar con enlace») solo se ofrecen los formatos que
+  la gráfica decodifica y que tu ffmpeg sabe crear (H.264, HEVC, VP9, MPEG-2), con el más conveniente marcado: H.264, que
+  se convierte rápido. Un vídeo que la gráfica ya decodifica no se convierte si no cambia de tamaño.
+- **Sin controlador de vídeo** (o con una gráfica antigua) se ofrecen los dos formatos más ligeros para el procesador:
+  H.264 fácil de decodificar (`-tune fastdecode`) y MPEG-2 (aún más ligero, pero el archivo ocupa unas 3 veces más). Ajustes
+  dice qué paquete instalar (p. ej. `intel-media-driver`) con un botón para copiar la orden.
+- **NVIDIA** con su controlador propio no responde a VA-API sin `nvidia-vaapi-driver`; entonces se supone H.264 y HEVC
+  (todas las NVIDIA desde 2015; mpv las usa con NVDEC) y Ajustes sugiere instalarlo.
+
+Medido en una Intel UHD 620 con `intel-media-driver` 26.4: decodifica H.264, HEVC y VP9 (de 10 bits), VP8 y MPEG-2;
+**no** AV1 ni VC-1/WMV9. Con 20 s de un vídeo a 720p y 30 fps, decodificando con un núcleo del procesador: H.264 normal
+7,6 % de un núcleo, H.264 fácil 3,7 %, MPEG-2 2,4 % (pero 15 MB frente a 5,8).
+
+En **Ajustes → Tu equipo y los vídeos** se ven las gráficas, lo que decodifica cada una y el formato que usan las
+conversiones («Automático» sigue a la gráfica). `nekowall hw` lo dice en la terminal.
 
 ## Gráficas antiguas
 
@@ -541,6 +575,7 @@ Todo es Go, salvo el QML y un puente pequeño con Qt en C++, `internal/qml/puent
 - `internal/plasma`: backend de KDE Plasma (`plasma-apply-wallpaperimage` para imágenes; script por
   D-Bus a `org.kde.plasmashell /PlasmaShell evaluateScript` para el plugin de vídeo).
 - `internal/apps`: programas predeterminados (`mimeapps.list`) y lanzadores. `internal/gpu`: gráficas antiguas.
+- `internal/hw`: tarjetas gráficas (integrada/dedicada), lo que decodifica cada una (VA-API con purego) y a qué formato convertir.
 - `internal/workshop`: búsquedas en Wallhaven, caché y descargas.
 - `internal/icons`: iconos del escritorio (modelo común, pcmanfm-qt y Caja). `internal/caja`: colocación y dibujo como Caja.
 - `cmd/nekowall`: la CLI (y `media.go`: ffprobe/ffmpeg).

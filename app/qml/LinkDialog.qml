@@ -21,7 +21,13 @@ Popup {
     property bool makingPreview: false
     property bool triedGenerated: false
     // Códecs que el reproductor de Qt no abre sin decodificación por hardware.
-    function heavyCodec(c) { return c === "AV1" || c === "H.265" }
+    // Un códec que la gráfica no decodifica (según Bridge.hardware). Sin datos de la gráfica, todo salvo H.264.
+    function heavyCodec(c) {
+        const id = ({ "H.264": "h264", "H.265": "hevc", "VP9": "vp9", "VP8": "vp8", "AV1": "av1" })[c]
+        if (!id) return false
+        const d = Bridge.hardware.decode || {}
+        return Object.keys(d).length === 0 ? id !== "h264" : !(id in d)
+    }
 
     readonly property var formats: info ? info.formats : []
     readonly property int screenH: Math.max(1, Bridge.fitHeight())
@@ -49,7 +55,7 @@ Popup {
         analyzing = true
         Bridge.linkInfo(u)
     }
-    // Recomendado: el más grande que no supera tu pantalla, evitando AV1/H.265 si hay otro
+    // Recomendado: el más grande que no supera tu pantalla, evitando los códecs que tu gráfica no decodifica si hay otro
     // (si no hay ninguno que quepa, el más pequeño).
     function recommended() {
         let best = -1
@@ -328,9 +334,10 @@ Popup {
                                             let t = []
                                             if (index === dlg.recommended()) t.push("✓ el adecuado para tu pantalla")
                                             else if (f.height > dlg.screenH + 16) t.push("más grande que tu pantalla: gasta más batería")
-                                            if (f.reencode) t.push("pasado a H.264 por NekoWall: se reproduce bien en casi cualquier equipo")
+                                            if (f.reencode) t.push("convertido por NekoWall a " + f.codec + ", que tu gráfica decodifica")
                                             else if (f.convert_to > 0) t.push("lo crea NekoWall convirtiendo el vídeo")
-                                            if (dlg.heavyCodec(f.codec)) t.push(f.codec + ": sin decodificación por hardware gasta mucha CPU y puede no reproducirse como fondo en KDE")
+                                            if (dlg.heavyCodec(f.codec)) t.push(f.codec + ": tu gráfica no lo decodifica; gasta mucha CPU y puede no reproducirse como fondo en KDE")
+                                            else if (f.codec !== "imagen" && Object.keys(Bridge.hardware.decode || {}).length > 0) t.push("tu gráfica lo decodifica")
                                             return t.join(" · ")
                                         }
                                     }

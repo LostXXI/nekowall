@@ -248,6 +248,12 @@ func TestAdoptionIgnoresOriginalsOfOptimizedCopies(t *testing.T) {
 	if s := optimizedSourceStem("/x/Clip (2019).mp4"); s != "" {
 		t.Fatal(s)
 	}
+	if s := optimizedSourceStem("/x/Miku (720p30 HEVC).mp4"); s != "Miku" {
+		t.Fatal(s)
+	}
+	if s := optimizedSourceStem("/x/Miku (720p30 remix).mp4"); s != "" {
+		t.Fatal(s)
+	}
 }
 
 // La interfaz lanza varias órdenes a la vez sobre la misma biblioteca: se esperan unas a otras.

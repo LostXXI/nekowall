@@ -19,6 +19,7 @@ import (
 
 	"github.com/LostXXI/nekowall/internal/backend"
 	"github.com/LostXXI/nekowall/internal/gpu"
+	"github.com/LostXXI/nekowall/internal/hw"
 	"github.com/LostXXI/nekowall/internal/jsonv"
 	"github.com/LostXXI/nekowall/internal/sys"
 )
@@ -30,7 +31,19 @@ type mediaInfo struct {
 	width, height int
 	fps, duration float64
 	codec         string
+	bits          int // profundidad de color: 8, 10 o 12
 	size          string
+}
+
+// bitsOf es la profundidad de color de un formato de píxel de ffprobe: «yuv420p10le» → 10.
+func bitsOf(pixFmt string) int {
+	for _, b := range []string{"16", "14", "12", "10", "9"} {
+		if strings.Contains(pixFmt, "p"+b) {
+			n, _ := strconv.Atoi(b)
+			return n
+		}
+	}
+	return 8
 }
 
 // parseRate: «30000/1001» → 29.97. 0 si no se puede leer.
@@ -49,7 +62,7 @@ func parseRate(s string) float64 {
 // probe lee el tamaño y los fps de un archivo o enlace.
 func probe(target string) (mediaInfo, error) {
 	stdout, stderr, err := sys.Exec("ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-		"stream=width,height,avg_frame_rate,r_frame_rate,codec_name:format=duration,size", "-of", "json", target)
+		"stream=width,height,avg_frame_rate,r_frame_rate,codec_name,pix_fmt:format=duration,size", "-of", "json", target)
 	if err != nil {
 		if !sys.ExitedWithError(err) {
 			return mediaInfo{}, fmt.Errorf("no se pudo ejecutar ffprobe: %w", err)
@@ -61,7 +74,8 @@ func probe(target string) (mediaInfo, error) {
 		return mediaInfo{}, errors.New("ffprobe no respondió con JSON")
 	}
 	st, format := v.Get("streams").At(0), v.Get("format")
-	i := mediaInfo{width: st.Get("width").Int(), height: st.Get("height").Int(), codec: st.Get("codec_name").StrOr(""), size: format.Get("size").StrOr("")}
+	i := mediaInfo{width: st.Get("width").Int(), height: st.Get("height").Int(), codec: st.Get("codec_name").StrOr(""), size: format.Get("size").StrOr(""),
+		bits: bitsOf(st.Get("pix_fmt").StrOr(""))}
 	if i.width == 0 || i.height == 0 {
 		return i, errors.New("no tiene pista de vídeo")
 	}
@@ -112,9 +126,33 @@ func targetFps(i mediaInfo, maxFps int) int {
 	return maxFps
 }
 
-// outputPath: «/carpeta/Video 4K.mp4» → «/carpeta/Video 4K (1080p30).mp4».
-func outputPath(src string, h, fps int) string {
-	return filepath.Join(filepath.Dir(src), fmt.Sprintf("%s (%dp%d).mp4", backend.Stem(src), h, fps))
+// codecSuffix es lo que se añade al nombre de la copia si no es H.264: «(1080p30 HEVC)».
+var codecSuffix = map[string]string{"hevc": "HEVC", "vp9": "VP9", "mpeg2video": "MPEG-2"}
+
+// outputPath: «/carpeta/Video 4K.mp4» → «/carpeta/Video 4K (1080p30).mp4» (o «(1080p30 HEVC).mp4» en otro formato).
+func outputPath(src string, h, fps int, codec string) string {
+	suffix := ""
+	if s := codecSuffix[codec]; s != "" {
+		suffix = " " + s
+	}
+	return filepath.Join(filepath.Dir(src), fmt.Sprintf("%s (%dp%d%s).mp4", backend.Stem(src), h, fps, suffix))
+}
+
+// encoderArgs son las opciones de ffmpeg para crear ese formato. cpu: lo decodificará el procesador (versión más ligera).
+func encoderArgs(codec string, cpu bool) []string {
+	switch codec {
+	case "hevc":
+		return []string{"-c:v", "libx265", "-preset", "fast", "-crf", "24", "-tag:v", "hvc1", "-x265-params", "log-level=error"}
+	case "vp9":
+		return []string{"-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-deadline", "good", "-cpu-used", "4", "-row-mt", "1"}
+	case "mpeg2video":
+		return []string{"-c:v", "mpeg2video", "-q:v", "4"}
+	}
+	args := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "21"}
+	if cpu {
+		args = append(args, "-tune", "fastdecode")
+	}
+	return args
 }
 
 // partPath es el archivo a medio escribir: oculto, porque la revisión de carpetas se salta los que empiezan por «.».
@@ -128,26 +166,28 @@ type converted struct {
 	reused       bool
 }
 
-// convert pasa un vídeo a H.264 con esa altura y esos fps como máximo. force: aunque no cambie el tamaño ni los fps
-// (para pasar AV1/H.265 a H.264, que se reproduce bien en casi cualquier equipo). Informa del avance en bar.
-func convert(src string, maxH, maxFps int, force bool, bar progress) (converted, error) {
+// convert pasa un vídeo a esa altura y esos fps como máximo, en el formato codec («auto»: el que mejor decodifica la
+// gráfica, ver hw.Info.Target). Con «auto» también convierte si el formato no le conviene a la gráfica (p. ej. AV1 en
+// una gráfica que no lo decodifica). force: aunque no cambie el tamaño ni los fps. Informa del avance en bar.
+func convert(src string, maxH, maxFps int, force bool, codec string, bar progress) (converted, error) {
 	i, err := probe(src)
 	if err != nil {
 		return converted{}, err
 	}
-	var tune []string
-	if gpu.Old() { // lo decodifica el procesador: pequeño, a 30 fps y sin lo más caro de H.264
+	if gpu.Old() { // lo decodifica el procesador: pequeño y a 30 fps
 		maxH, maxFps = min(maxH, gpu.MaxHeight), min(maxFps, gpu.MaxFps)
-		force = force || i.codec != "h264"
-		tune = []string{"-tune", "fastdecode"}
 	}
 	w, h := targetSize(i, maxH)
 	fps := targetFps(i, maxFps)
-	out := outputPath(src, h, fps)
 	changeFps := math.Abs(i.fps-float64(fps)) > 0.5
-	if !force && !changeFps && h >= i.height&^1 {
-		return converted{}, fmt.Errorf("no hace falta: el vídeo ya es %d×%d a %.0f fps", i.width, i.height, math.Round(i.fps))
+	resize := changeFps || h < i.height&^1
+	info := hardware()
+	target := info.Target(codec, i.codec, i.bits, resize || force)
+	if target == "" || !resize && target == i.codec && info.Suits(i.codec, i.bits) {
+		return converted{}, fmt.Errorf("no hace falta: el vídeo ya es %d×%d a %.0f fps en %s, que tu equipo reproduce bien",
+			i.width, i.height, math.Round(i.fps), hw.Name(i.codec))
 	}
+	out := outputPath(src, h, fps, target)
 	if _, err := probe(out); err == nil {
 		return converted{out, "existente", true}, nil
 	}
@@ -160,8 +200,8 @@ func convert(src string, maxH, maxFps int, force bool, bar progress) (converted,
 	// convierte con el procesador, a prioridad baja (nice) para que el escritorio no se trabe.
 	tmp := partPath(out, "mp4")
 	args := []string{"-n", "10", "ffmpeg", "-hide_banner", "-v", "error", "-nostdin", "-y", "-nostats", "-progress", "pipe:1",
-		"-i", src, "-vf", filter, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21"}
-	args = append(args, tune...)
+		"-i", src, "-vf", filter}
+	args = append(args, encoderArgs(target, !info.HWDecodes(target, 8))...)
 	c := exec.Command("nice", append(args, "-pix_fmt", "yuv420p",
 		"-map", "0:v:0", "-map", "0:a?", "-c:a", "copy", "-movflags", "+faststart", tmp)...)
 	err = runFfmpeg(c, tmp, i.duration, bar)
@@ -173,7 +213,7 @@ func convert(src string, maxH, maxFps int, force bool, bar progress) (converted,
 		return converted{}, err
 	}
 	bar.report(100)
-	return converted{out, "libx264", false}, nil
+	return converted{out, hw.Encoder[target], false}, nil
 }
 
 // runFfmpeg ejecuta y va informando del avance según la duración del vídeo.

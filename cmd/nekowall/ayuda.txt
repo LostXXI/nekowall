@@ -18,9 +18,12 @@ USO:
   nekowall folders [--forget <ruta>]   Carpetas que se revisan (o deja de revisar una)
   nekowall status                      Backend, capacidades y fondo actual
   nekowall thumbs [--force]            Genera las miniaturas que falten (ffmpeg)
-  nekowall probe <ruta>...             Resolución y fps de los vídeos (JSON)
-  nekowall optimize <id|ruta> [--width 1920] [--height 1080] [--fps 30] [--replace-in-library]
-                                       Vídeo: copia «<nombre> (1080p30).mp4» junto al original.
+  nekowall probe <ruta>...             Resolución, fps, formato y si tu gráfica lo decodifica (JSON)
+  nekowall optimize <id|ruta> [--width 1920] [--height 1080] [--fps 30] [--codec auto|h264|hevc|vp9|mpeg2video]
+                       [--replace-in-library]
+                                       Vídeo: copia «<nombre> (1080p30).mp4» junto al original (en otro formato que
+                                       H.264, «(1080p30 HEVC).mp4»). --codec auto: el más conveniente para tu gráfica;
+                                       también convierte si tu gráfica no decodifica el formato del vídeo.
                                        Imagen: copia recortada a la pantalla «<nombre> (1920x1080).jpg».
                                        Imagen con encuadre: --scale S (o --scale-x SX --scale-y SY para
                                        estirarla) --x X --y Y [--fill blur|black]
@@ -39,7 +42,7 @@ USO:
   nekowall niri-shortcut --gui RUTA     niri: atajo Meta+Alt+W y arranque de NekoWall (nekowall.kdl)
   nekowall link-info <enlace>          Título, vista previa y formatos de un enlace (JSON; usa yt-dlp)
   nekowall link-preview <enlace>       Vista previa corta en H.264 (para vídeos AV1/H.265)
-  nekowall link-download <enlace> --format ID [--convert ALTURA [--reencode]] [--title T] [--out CARPETA]
+  nekowall link-download <enlace> --format ID [--convert ALTURA [--reencode] [--codec C]] [--title T] [--out CARPETA]
                                        Descarga ese formato (sin audio) a nekowallpapers
   nekowall fit-source <ruta>           Original de una copia ajustada y su tamaño (JSON)
   nekowall video-settings [--pause-mode 0-3] [--battery on|off] [--battery-level N]
@@ -53,6 +56,8 @@ USO:
                                        la biblioteca (conserva favoritos) y las miniaturas
   nekowall gpu [auto|old|normal]       Gráficas antiguas (OpenGL 2.1 o menos): las detecta solo y evita lo que puede
                                        colgarlas (efectos, decodificación por hardware). old/normal lo fuerza
+  nekowall hw [--json] [--refresh]     Gráficas (integrada y dedicada), qué formatos de vídeo decodifica cada una y a cuáles
+                                       convierte NekoWall. Se guarda en caché; --refresh lo repite
   nekowall peek                        MATE, XFCE, LXQt: muestra u oculta los iconos del escritorio con un vídeo de fondo
   nekowall help
 

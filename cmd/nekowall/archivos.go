@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/nekowall/internal/hw"
 	"github.com/LostXXI/nekowall/internal/library"
 	"github.com/LostXXI/nekowall/internal/sys"
 )
@@ -94,7 +95,8 @@ func (a *app) cmdProbe(o options) error {
 			continue
 		}
 		out = append(out, map[string]any{"path": p, "name": backend.Stem(p), "width": i.width, "height": i.height,
-			"fps": round2(i.fps), "duration": i.duration, "codec": i.codec})
+			"fps": round2(i.fps), "duration": i.duration, "codec": i.codec, "codecName": hw.Name(i.codec), "bits": i.bits,
+			"suits": hardware().Suits(i.codec, i.bits)})
 	}
 	printJSON(out)
 	return nil
@@ -226,7 +228,7 @@ func (a *app) cmdOptimize(o options) error {
 		if err := a.Library.SetState("fit_source@"+canonicalOr(c.out), source); err != nil {
 			return err
 		}
-	} else if c, err = convert(source, height, fps, false, wholeBar); err != nil {
+	} else if c, err = convert(source, height, fps, false, o.or("--codec", "auto"), wholeBar); err != nil {
 		return err
 	}
 
@@ -326,7 +328,7 @@ func (a *app) cmdLinkDownload(o options) error {
 		return err
 	}
 	d := download{url: url, format: o.or("--format", "directo"), title: o.or("--title", "fondo"), reencode: o.has("--reencode"),
-		tmpDir: filepath.Join(sys.CacheDir(), "descargas")}
+		codec: o.or("--codec", "auto"), tmpDir: filepath.Join(sys.CacheDir(), "descargas")}
 	if d.convertTo, err = o.integer("--convert", 0); err != nil {
 		return err
 	}

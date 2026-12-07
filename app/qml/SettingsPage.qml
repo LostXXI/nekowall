@@ -205,20 +205,87 @@ ScrollView {
         }
         Hint { visible: Bridge.backend === "plasma"; text: "Medido en un portátil: con el vídeo en pausa, Plasma pasa de ~17 % a ~3,5 % de CPU." }
 
-        Texto { text: "Al importar vídeos más grandes que tu pantalla (" + Bridge.screenWidth + "×" + Bridge.screenHeight + "):"; Layout.topMargin: 8 }
+        Texto {
+            text: "Al importar vídeos más grandes que tu pantalla (" + Bridge.screenWidth + "×" + Bridge.screenHeight
+                  + ") o en un formato que tu gráfica no decodifica:"
+            Layout.topMargin: 8
+        }
         ComboBox {
             Layout.fillWidth: true
             Layout.maximumWidth: win.em * 26
-            readonly property var values: ["ask", "30", "60", "keep"]
+            readonly property var values: ["ask", "30", "60", "orig", "keep"]
             model: ["Preguntar cada vez",
                     "Convertir a " + Math.min(Bridge.screenHeight, Bridge.screenWidth) + "p · 30 fps",
                     "Convertir a " + Math.min(Bridge.screenHeight, Bridge.screenWidth) + "p · 60 fps (si el original los tiene)",
+                    "Mantener el tamaño; solo cambiar el formato si tu gráfica no lo decodifica",
                     "Importar tal cual"]
             currentIndex: Math.max(0, values.indexOf(Bridge.largeVideoPolicy))
             onActivated: (i) => Bridge.largeVideoPolicy = values[i]
             Accessible.name: "Qué hacer con vídeos grandes al importar"
         }
         Hint { text: "La conversión crea una copia junto al original («nombre (1080p30).mp4») y la biblioteca usa la copia. El original no se toca. También puedes optimizar un vídeo que ya está en la biblioteca: clic derecho → «Optimizar para mi pantalla…»." }
+
+        SectionTitle { text: "Tu equipo y los vídeos" }
+        Hint {
+            text: "NekoWall le pregunta a cada gráfica qué formatos de vídeo decodifica ella misma (sin cargar al procesador). "
+                  + "Al convertir un vídeo solo te ofrece esos formatos, con el más conveniente marcado."
+        }
+        Repeater {
+            model: Bridge.hardware.cards
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                spacing: 2
+                Texto { text: "<b>" + modelData.label + "</b> — " + modelData.role }
+                Hint { text: "Controlador: " + modelData.driver + (modelData.vaDriver ? " · vídeo: " + modelData.vaDriver : "") }
+                Texto { visible: modelData.decodes.length > 0; text: "✓ Decodifica: " + modelData.decodes.join(", ") }
+                Hint { visible: modelData.missing.length > 0; text: "✗ No decodifica: " + modelData.missing.join(", ") }
+                Hint { visible: modelData.decodes.length === 0 && modelData.error !== ""; text: "No se sabe qué decodifica: " + modelData.error }
+            }
+        }
+        Hint { visible: Bridge.hardware.cards.length === 0; text: "Analizando las gráficas…" }
+        Hint {
+            visible: Bridge.hardware.old
+            text: "Modo de gráfica antigua: los vídeos los decodifica el procesador, así que se ofrecen los formatos más ligeros para él."
+        }
+        Warning {
+            visible: Bridge.hardware.advice !== ""
+            text: Bridge.hardware.advice
+        }
+        TextEdit { id: copier; visible: false }
+        RowLayout {
+            spacing: 8
+            Button {
+                visible: Bridge.hardware.advice.indexOf(":  ") >= 0
+                text: "Copiar la orden"
+                onClicked: {
+                    copier.text = Bridge.hardware.advice.split(":  ").pop()
+                    copier.selectAll(); copier.copy()
+                    win.notify("Orden copiada: pégala en una terminal", false)
+                }
+            }
+            Button { text: "Volver a analizar"; onClicked: Bridge.refreshHardware() }
+        }
+        Texto { text: "Formato de las conversiones:"; Layout.topMargin: 8 }
+        ComboBox {
+            id: codecBox
+            Layout.fillWidth: true
+            Layout.maximumWidth: win.em * 26
+            readonly property var formats: Bridge.hardware.formats || []
+            readonly property var recommended: formats.find(f => f.recommended)
+            readonly property var values: ["auto"].concat(formats.filter(f => !f.recommended).map(f => f.id))
+            model: ["Automático" + (recommended ? ": " + recommended.name : "") + " (recomendado)"]
+                   .concat(formats.filter(f => !f.recommended).map(f => f.name))
+            currentIndex: Math.max(0, values.indexOf(Bridge.codecPolicy))
+            onActivated: (i) => Bridge.setCodecPolicy(values[i])
+            Accessible.name: "Formato de las conversiones"
+        }
+        Hint {
+            readonly property var f: (codecBox.formats || []).find(x => x.id === codecBox.values[codecBox.currentIndex])
+                                     || codecBox.recommended
+            visible: f !== undefined
+            text: f ? f.name + ": " + f.detail + (f.hw ? "; tu gráfica lo decodifica." : ".") : ""
+        }
 
         SectionTitle { text: "Iconos del escritorio"; visible: page.ownIcons }
         Casilla {
