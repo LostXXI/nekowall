@@ -146,6 +146,7 @@ func openMain(b *bridge) bool {
 	b.connectTasks()
 	b.connectSteam()
 	b.connectDesktop()
+	b.connectTrial()
 	b.Expose("Bridge")
 	qml.On("frame", timing)
 	if !connectWorkshop() || !connectSteamShop() || qml.Open("Main.qml") == nil {

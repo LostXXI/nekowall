@@ -420,7 +420,7 @@ var commands = map[string]func(*app, options) error{
 	"sync": (*app).cmdSync, "folders": (*app).cmdFolders, "status": (*app).cmdStatus, "thumbs": (*app).cmdThumbs, "probe": (*app).cmdProbe,
 	"optimize": (*app).cmdOptimize, "link-info": (*app).cmdLinkInfo, "link-preview": (*app).cmdLinkPreview,
 	"link-download": (*app).cmdLinkDownload, "fit-source": (*app).cmdFitSource, "relocate": (*app).cmdRelocate,
-	"video-settings": (*app).cmdVideoSettings, "colors": (*app).cmdColors, "desktop-reset": (*app).cmdDesktopReset,
+	"video-settings": (*app).cmdVideoSettings, "colors": (*app).cmdColors, "desktop-reset": (*app).cmdDesktopReset, "trial": (*app).cmdTrial,
 	colors.Updater: func(a *app, _ options) error { return colors.Update(a.Backend.Name(), a.mainWallpaper()) },
 }
 
@@ -555,6 +555,18 @@ func (a *app) cmdRestore(o options) error {
 // cmdDesktopReset es `nekowall desktop-reset`: quita el fondo que puso NekoWall (lo usa el desinstalador) y deja el que
 // tenía el escritorio antes o, si no se sabe, el predeterminado.
 func (a *app) cmdDesktopReset(o options) error {
+	// Con un fondo de prueba de la portable puesto, el escritorio vuelve a como estaba antes de la prueba.
+	if core.TrialActive() {
+		if err := a.EndTrial(); err != nil {
+			return err
+		}
+		if a.json {
+			printJSON(map[string]any{"original": "", "trial": true})
+		} else {
+			fmt.Println("Fondo del escritorio: el que tenía antes de probar NekoWall")
+		}
+		return nil
+	}
 	orig, err := a.ResetDesktop()
 	if err != nil {
 		return err

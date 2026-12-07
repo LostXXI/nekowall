@@ -14,6 +14,10 @@ USO:
   nekowall desktop-reset               Quita el fondo que puso NekoWall: vuelve al que tenía el escritorio antes (o
                                        al predeterminado) y para los vídeos. Lo usa el desinstalador, con
                                        --uninstall (también lo quita de la barra de tareas)
+  nekowall trial [status|keep on|keep off|end]
+                                       Versión portable: modo prueba (los fondos son solo para esta sesión y el
+                                       escritorio vuelve a como estaba). keep on: que se queden al iniciar sesión;
+                                       end: quitar ya el fondo de prueba
   nekowall favorite <id> [--off]       Marca o desmarca favorito
   nekowall remove <id>... [--forget]   Quita de la biblioteca (no borra el archivo); --forget:
                                        el archivo ya se borró (no se marca como ignorado)
@@ -80,6 +84,6 @@ USO:
   nekowall peek                        MATE, XFCE, LXQt: muestra u oculta los iconos del escritorio con un vídeo de fondo
   nekowall help
 
-`list`, `status`, `import`, `sync`, `folders`, `monitors`, `colors` y `video-settings` aceptan --json (formato para la interfaz gráfica).
+`list`, `status`, `import`, `sync`, `folders`, `monitors`, `colors`, `video-settings` y `trial` aceptan --json (formato para la interfaz gráfica).
 La interfaz gráfica es el programa aparte `nekowall-gui` (carpeta app/).
 Variables: NEKOWALL_DB (ruta de la base de datos) y NEKOWALL_BACKEND (plasma, mate, xfce, lxqt, x11, niri o wlroots).

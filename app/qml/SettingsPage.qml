@@ -73,6 +73,41 @@ ScrollView {
 
         Texto { text: "Ajustes"; size: 1.95; font.weight: Font.DemiBold }
 
+        // Versión portable: modo prueba (ver sys.Trial).
+        SectionTitle { text: "Versión portable"; visible: Bridge.portable }
+        Hint {
+            visible: Bridge.portable
+            text: "Estás usando NekoWall desde su carpeta (por ejemplo, un pendrive): la biblioteca, los ajustes y las descargas se guardan allí."
+        }
+        Switch {
+            visible: Bridge.portable
+            text: "Mantener el fondo al iniciar sesión"
+            checked: Bridge.trialKeep
+            onToggled: {
+                Bridge.trialKeep = checked
+                checked = Qt.binding(() => Bridge.trialKeep)
+                Bridge.setTrialKeep(Bridge.trialKeep)
+            }
+        }
+        Hint {
+            visible: Bridge.portable
+            text: Bridge.trialKeep
+                  ? "Los fondos se quedan como con NekoWall instalado: el arranque y el atajo " + Bridge.shortcut
+                    + " apuntan a esta carpeta. Si al iniciar sesión el pendrive no está, no habrá fondo de NekoWall."
+                  : "<b>Modo prueba:</b> los fondos son solo para esta sesión. No se añade nada al arranque del escritorio y, "
+                    + "al iniciar la próxima sesión (o al cerrar NekoWall eligiendo «Quitar el fondo»), el escritorio queda "
+                    + "como estaba, aunque el pendrive ya no esté. Otros programas de fondos no se desactivan."
+        }
+        Line {
+            visible: Bridge.portable && Bridge.trialMode && Bridge.trialActive
+            Button {
+                text: "Quitar ahora el fondo de prueba"
+                icon.name: "edit-undo"
+                enabled: !Bridge.busy
+                onClicked: Bridge.endTrial(false)
+            }
+        }
+
         SectionTitle { text: "Selector rápido (HUD)" }
         Hint { text: "Carrusel a pantalla completa para cambiar de fondo al instante. ←/→ para moverte, Enter para aplicar, Esc para cerrar." }
         Line {

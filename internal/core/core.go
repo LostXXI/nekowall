@@ -61,6 +61,9 @@ func key(base, monitor string) string {
 func (s *Service) Apply(w *backend.Wallpaper, monitor string) error {
 	before, _ := s.Backend.Current(monitor)
 	s.rememberOriginal(before)
+	if err := s.prepareTrial(); err != nil {
+		return fmt.Errorf("no se pudo apuntar cómo estaba el escritorio (modo prueba): %w", err)
+	}
 	if err := s.Backend.Apply(w, monitor); err != nil {
 		return err
 	}
@@ -156,18 +159,18 @@ func (s *Service) rememberOriginal(before *backend.Wallpaper) {
 	if before == nil || before.Path == "" || !sys.Exists(before.Path) || strings.HasPrefix(before.Path, sys.CacheDir()+"/") {
 		return
 	}
-	if _, ok, err := s.Library.State(keyOriginal); ok || err != nil {
+	if _, ok, err := s.Library.State(originalKey()); ok || err != nil {
 		return
 	}
 	if e, err := s.Library.GetByPath(before.Path); err != nil || e != nil {
 		return
 	}
-	s.Library.SetState(keyOriginal, before.Path)
+	s.Library.SetState(originalKey(), before.Path)
 }
 
 // Original es el fondo que tenía el escritorio antes de NekoWall ("" si no se sabe o ya no existe).
 func (s *Service) Original() string {
-	p, ok, err := s.Library.State(keyOriginal)
+	p, ok, err := s.Library.State(originalKey())
 	if !ok || err != nil || !sys.Exists(p) {
 		return ""
 	}
@@ -203,6 +206,7 @@ func (s *Service) RestorePrevious(monitor string) (*backend.Wallpaper, error) {
 
 // Status reúne escritorio, fondo actual y recuento.
 func (s *Service) Status() (Status, error) {
+	s.settleTrial()
 	st := Status{Backend: s.Backend.Name(), Capabilities: s.Backend.Capabilities()}
 	var err error
 	if st.Current, err = s.Backend.Current(""); err != nil {

@@ -91,9 +91,10 @@ func Pixels(stills []Still, w, h int) ([]byte, error) {
 	return out, nil
 }
 
-// scene son los argumentos de ffmpeg para componer un fotograma con cada fondo recortado a su pantalla.
+// scene son los argumentos de ffmpeg para componer un fotograma con cada fondo recortado a su pantalla. La base negra va
+// en RGB: en YUV 4:2:0 (lo predeterminado) ffmpeg redondea un alto impar (p. ej. 979) y la imagen sale una línea corta.
 func scene(stills []Still, w, h int, format string) []string {
-	args := []string{"-v", "error", "-y", "-nostdin", "-f", "lavfi", "-i", fmt.Sprintf("color=c=black:s=%dx%d", w, h)}
+	args := []string{"-v", "error", "-y", "-nostdin", "-f", "lavfi", "-i", fmt.Sprintf("color=c=black:s=%dx%d,format=gbrp", w, h)}
 	var graph []string
 	last := "0:v"
 	for i, s := range stills {

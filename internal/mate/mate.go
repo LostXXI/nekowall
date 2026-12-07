@@ -179,8 +179,10 @@ func (b *Backend) Apply(w *backend.Wallpaper, monitor string) error {
 		if err := host().Start(exe); err != nil {
 			return err
 		}
-		if err := setAutostart(exe); err != nil {
-			return err
+		if !sys.Trial() { // modo prueba de la portable: solo esta sesión
+			if err := setAutostart(exe); err != nil {
+				return err
+			}
 		}
 	} else {
 		host().Stop()

@@ -182,8 +182,8 @@ func (b Backend) Apply(w *backend.Wallpaper, monitor string) error {
 	if w.Kind == backend.Video {
 		paper.SpawnWatcher(Watcher)
 	}
-	// Que el fondo vuelva al iniciar sesión.
-	if exe, err := os.Executable(); err == nil {
+	// Que el fondo vuelva al iniciar sesión (no en el modo prueba de la portable: solo esta sesión).
+	if exe, err := os.Executable(); err == nil && !sys.Trial() {
 		writeConfig(exe, st["gui"])
 	}
 	return nil

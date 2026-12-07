@@ -121,6 +121,48 @@ ApplicationWindow {
     AdjustDialog { id: adjustDialog }
     SteamLoginDialog { id: steamLoginDialog }
 
+    // Versión portable en modo prueba: al cerrar con un fondo de prueba puesto, se pregunta si quitarlo ya.
+    property bool trialAsked: false
+    onClosing: (close) => {
+        if (Bridge.trialMode && Bridge.trialActive && !trialAsked) {
+            close.accepted = false
+            trialCloseDialog.open()
+        }
+    }
+    Connections {
+        target: Bridge
+        function onTrialEnded(quit) { if (quit) { win.trialAsked = true; win.close() } }
+    }
+    Dialogo {
+        id: trialCloseDialog
+        wanted: 520
+        title: "¿Quitar el fondo de prueba?"
+        Texto {
+            text: "Estás probando NekoWall desde la versión portable: el fondo que pusiste es solo para esta sesión.<br><br>"
+                  + "<b>Quitar el fondo</b>: el escritorio queda ahora mismo como estaba antes de probar NekoWall.<br><br>"
+                  + "<b>Dejarlo hasta cerrar sesión</b>: se queda hasta que cierres la sesión o reinicies; al volver a entrar, "
+                  + "el escritorio estará como antes (aunque el pendrive ya no esté conectado)."
+                  + (Bridge.otherManagers.length
+                     ? "<br><br>" + Bridge.otherManagers.join(", ") + " sigue activo: no se ha desactivado nada."
+                     : "")
+        }
+        footer: DialogButtonBox {
+            Button { text: "Cancelar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            Button {
+                text: "Dejarlo hasta cerrar sesión"
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: { win.trialAsked = true; trialCloseDialog.close(); win.close() }
+            }
+            Button {
+                text: "Quitar el fondo"
+                icon.name: "edit-undo"
+                enabled: !Bridge.busy
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+        }
+        onAccepted: Bridge.endTrial(true)
+    }
+
     // Contenido para adultos del Workshop de Steam: desactivado al principio; para activarlo hay que confirmar la edad.
     Dialogo {
         id: adultDialog
@@ -455,56 +497,102 @@ ApplicationWindow {
             }
         }
 
-        StackLayout {
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: win.narrow ? 10 : 16
-            currentIndex: win.pageIndex
+            spacing: 0
 
-            LibraryPage {
-                id: library
-                onRemoveRequested: (w) => { removeDialog.target = w; removeDialog.open() }
-                Component.onCompleted: focusGrid()
-            }
-            ColumnLayout {                       // Workshop: Wallhaven o el de Steam (Wallpaper Engine)
-                id: shops
-                property int source: 0
-                spacing: 12
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    Label { text: "Fuente"; height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
-                    FilterChip { text: "Wallhaven"; checked: shops.source === 0; onClicked: shops.source = 0 }
-                    FilterChip { text: "Steam · Wallpaper Engine"; checked: shops.source === 1; onClicked: shops.source = 1 }
-                }
-                StackLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    currentIndex: shops.source
-                    WorkshopPage {
-                        onNotify: (text, isError) => win.notify(text, isError)
-                    }
-                    SteamPage { }
-                }
-            }
-            SettingsPage { }
-            ScrollView {                             // Acerca de
-                id: about
-                clip: true
-                contentWidth: availableWidth
-                ColumnLayout {
-                    width: about.availableWidth
-                    spacing: 8
-                    Texto { text: "NekoWall"; size: 1.95; font.weight: Font.DemiBold }
-                    Texto { text: "Gestor de fondos de pantalla estáticos y animados para Linux." }
-                    Texto { text: "Versión " + (typeof nekoVersion === "undefined" ? "?" : nekoVersion); opacity: 0.7 }
-                    Texto { text: "© 2026 Lost (LostXXI) · github.com/LostXXI/nekowall"; font.weight: Font.DemiBold }
+            // Versión portable: modo prueba y otros programas de fondos (no se desactivan: se avisa).
+            Rectangle {
+                id: trialBanner
+                property bool dismissed: false
+                readonly property bool others: Bridge.otherManagers.length > 0
+                visible: Bridge.portable && !dismissed && (others || Bridge.trialMode)
+                Layout.fillWidth: true
+                Layout.margins: win.narrow ? 10 : 16
+                Layout.bottomMargin: 0
+                implicitHeight: bannerRow.implicitHeight + 16
+                radius: 8
+                color: others ? Qt.rgba(0.95, 0.65, 0.15, 0.12) : Qt.rgba(0.22, 0.77, 0.73, 0.10)
+                border.color: others ? Qt.rgba(0.95, 0.65, 0.15, 0.7) : Qt.rgba(0.22, 0.77, 0.73, 0.5)
+                RowLayout {
+                    id: bannerRow
+                    anchors { fill: parent; margins: 8; leftMargin: 12 }
+                    spacing: 10
+                    Texto { text: trialBanner.others ? "⚠" : "ℹ"; size: 1.3; color: trialBanner.others ? "#f0a020" : "#39c5bb"; Layout.fillWidth: false }
                     Texto {
-                        text: "Licencia PolyForm Noncommercial 1.0.0: puedes usarlo, estudiarlo y modificarlo libremente para "
-                              + "uso personal y sin ánimo de lucro. Venderlo o usarlo para ganar dinero requiere permiso del autor."
-                        opacity: 0.8
+                        text: {
+                            const who = "<b>" + Bridge.otherManagers.join(", ") + "</b>"
+                            if (trialBanner.others && Bridge.trialMode)
+                                return who + " está activo: el fondo de NekoWall se pondrá encima mientras pruebas. "
+                                       + "Al cerrar NekoWall (eligiendo «Quitar el fondo») o la sesión vuelve el tuyo. No se desactiva nada."
+                            if (trialBanner.others)
+                                return who + " también pone fondos: al iniciar sesión puede verse uno u otro. NekoWall no lo desactiva; "
+                                       + "si quieres usar solo NekoWall, ciérralo o quítalo de tu arranque."
+                            return "<b>Modo prueba:</b> los fondos que pongas son solo para esta sesión y el escritorio volverá a como estaba. "
+                                   + "Para que se queden, activa «Mantener el fondo al iniciar sesión» en Ajustes."
+                        }
                     }
-                    Texto { text: "Inspirado visualmente en Aura (github.com/antwny/aura); no reutiliza su código."; opacity: 0.7 }
+                    ToolButton {
+                        text: "✕"
+                        onClicked: trialBanner.dismissed = true
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Ocultar el aviso"
+                    }
+                }
+            }
+
+            StackLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.margins: win.narrow ? 10 : 16
+                currentIndex: win.pageIndex
+
+                LibraryPage {
+                    id: library
+                    onRemoveRequested: (w) => { removeDialog.target = w; removeDialog.open() }
+                    Component.onCompleted: focusGrid()
+                }
+                ColumnLayout {                       // Workshop: Wallhaven o el de Steam (Wallpaper Engine)
+                    id: shops
+                    property int source: 0
+                    spacing: 12
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Label { text: "Fuente"; height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
+                        FilterChip { text: "Wallhaven"; checked: shops.source === 0; onClicked: shops.source = 0 }
+                        FilterChip { text: "Steam · Wallpaper Engine"; checked: shops.source === 1; onClicked: shops.source = 1 }
+                    }
+                    StackLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        currentIndex: shops.source
+                        WorkshopPage {
+                            onNotify: (text, isError) => win.notify(text, isError)
+                        }
+                        SteamPage { }
+                    }
+                }
+                SettingsPage { }
+                ScrollView {                             // Acerca de
+                    id: about
+                    clip: true
+                    contentWidth: availableWidth
+                    ColumnLayout {
+                        width: about.availableWidth
+                        spacing: 8
+                        Texto { text: "NekoWall"; size: 1.95; font.weight: Font.DemiBold }
+                        Texto { text: "Gestor de fondos de pantalla estáticos y animados para Linux." }
+                        Texto { text: "Versión " + (typeof nekoVersion === "undefined" ? "?" : nekoVersion); opacity: 0.7 }
+                        Texto { text: "© 2026 Lost (LostXXI) · github.com/LostXXI/nekowall"; font.weight: Font.DemiBold }
+                        Texto {
+                            text: "Licencia PolyForm Noncommercial 1.0.0: puedes usarlo, estudiarlo y modificarlo libremente para "
+                                  + "uso personal y sin ánimo de lucro. Venderlo o usarlo para ganar dinero requiere permiso del autor."
+                            opacity: 0.8
+                        }
+                        Texto { text: "Inspirado visualmente en Aura (github.com/antwny/aura); no reutiliza su código."; opacity: 0.7 }
+                    }
                 }
             }
         }

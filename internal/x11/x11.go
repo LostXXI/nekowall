@@ -208,6 +208,9 @@ func (b Backend) Apply(w *backend.Wallpaper, monitor string) error {
 	} else {
 		b.host().Stop()
 	}
+	if sys.Trial() { // modo prueba de la portable: solo esta sesión
+		return nil
+	}
 	return b.startup(exe)
 }
 

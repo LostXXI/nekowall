@@ -22,7 +22,11 @@ import (
 func Awww(path string, targets []string) error {
 	ready := func() bool { _, err := sys.Run("awww", "query"); return err == nil }
 	if !ready() {
-		sys.Detach(exec.Command("awww-daemon"))
+		if pid, err := sys.Detach(exec.Command("awww-daemon")); err == nil {
+			// Lo arrancó NekoWall: al quitar un fondo de prueba se cierra (ver StopOwnAwww).
+			os.MkdirAll(sys.RuntimeDir(), 0o755)
+			os.WriteFile(ownAwww(), []byte(strconv.Itoa(pid)), 0o644)
+		}
 		sys.WaitFor(30, 100*time.Millisecond, ready)
 	}
 	args := []string{"img", "--transition-type", "fade", "--transition-duration", "0.8"}

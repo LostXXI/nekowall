@@ -440,3 +440,37 @@ func toggleXDG(on bool) error {
 	}
 	return nil
 }
+
+// PcmanfmRestoreScript (modo prueba): si pcmanfm-qt dibuja el escritorio, las órdenes que le devuelven su fondo de
+// ahora (NekoWall lo cambia: la imagen, o un SVG transparente para ver el vídeo debajo). "" si no lo dibuja.
+func PcmanfmRestoreScript() string {
+	if !PcmanfmDesktop() {
+		return ""
+	}
+	profile := currentLaunch().profile
+	conf := settingsConf(profile)
+	text := sys.ReadText(conf)
+	file, mode := rcfile.IniGet(text, "Desktop", "Wallpaper"), rcfile.IniGet(text, "Desktop", "WallpaperMode")
+	if mode == "" {
+		mode = "stretch"
+	}
+	set := "pcmanfm-qt"
+	if profile != "" {
+		set += " --profile=" + sys.ShellQuote(profile)
+	}
+	if file != "" {
+		set += " --set-wallpaper " + sys.ShellQuote(file)
+	}
+	set += " --wallpaper-mode " + sys.ShellQuote(mode)
+	// Al iniciar sesión, si su escritorio aún no está, se cambia su archivo de ajustes antes de que lo lea.
+	sed := "sed -i " + sys.ShellQuote("/^\\[Desktop\\]/,/^\\[/{s|^Wallpaper=.*|Wallpaper="+sedEscape(file)+"|;s|^WallpaperMode=.*|WallpaperMode="+
+		sedEscape(mode)+"|}") + " " + sys.ShellQuote(conf)
+	return "# pcmanfm-qt: el fondo de su escritorio\n" +
+		"i=0; while [ $i -lt 20 ] && ! pgrep -f " + sys.ShellQuote("pcmanfm-qt.*--desktop") + " >/dev/null 2>&1; do i=$((i+1)); sleep 1; done\n" +
+		"if pgrep -f " + sys.ShellQuote("pcmanfm-qt.*--desktop") + " >/dev/null 2>&1; then " + set + "; else " + sed + "; fi"
+}
+
+// sedEscape protege lo que es especial en el reemplazo de `s|…|…|` de sed.
+func sedEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `|`, `\|`, `&`, `\&`).Replace(s)
+}

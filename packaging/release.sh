@@ -144,8 +144,12 @@ Quitar:       ./desinstalar.sh      (devuelve el fondo del escritorio, quita el 
 
 Todo se queda dentro de esta carpeta: datos/ (biblioteca, ajustes, cachés) y nekowallpapers/ (descargas). Si la
 mueves a otro sitio o a otro disco, NekoWall la sigue: los fondos de dentro se encuentran solos.
-El arranque al iniciar sesión y el atajo Meta+Alt+W apuntan a esta carpeta: si la mueves, ábrelo una vez desde el
-sitio nuevo para que se actualicen.
+
+Modo prueba: al principio, los fondos que pongas son solo para esta sesión. No se añade nada al arranque y, al
+iniciar la próxima sesión (o al cerrar NekoWall eligiendo «Quitar el fondo»), el escritorio queda como estaba,
+aunque el pendrive ya no esté. Otros programas de fondos (Waywallen, swww…) no se desactivan.
+Para que los fondos se queden: Ajustes → Versión portable → «Mantener el fondo al iniciar sesión». Entonces el
+arranque y el atajo Meta+Alt+W apuntan a esta carpeta: si la mueves, ábrelo una vez desde el sitio nuevo.
 
 $requisitos
 EOF

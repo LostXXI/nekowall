@@ -97,7 +97,12 @@ lo instala para tu usuario (descarga la versión oficial y comprueba su suma). S
 ¿Quieres llevar NekoWall en un USB o probarlo sin instalarlo? Pon un archivo vacío llamado `portable` junto a `nekowall` y
 `nekowall-gui`: todo lo suyo (ajustes, biblioteca, cachés) se guarda en la carpeta `datos` de al lado y los fondos nuevos
 en `nekowallpapers`, también al lado. Si mueves la carpeta, la biblioteca la sigue. Para quitarlo, `./desinstalar.sh`
-dentro de la carpeta. Más detalles en [DETALLES](docs/DETALLES.md#versión-portable).
+dentro de la carpeta.
+
+La portable empieza en **modo prueba**: los fondos son solo para esta sesión, no se añade nada al arranque y, al iniciar
+la próxima sesión (o al cerrar NekoWall eligiendo *Quitar el fondo*), el escritorio queda como estaba, aunque el
+pendrive ya no esté. Si usas otro programa de fondos (Waywallen, swww…), no se desactiva. Para que los fondos se queden,
+activa *Ajustes → Versión portable → Mantener el fondo al iniciar sesión*. Más detalles en [DETALLES](docs/DETALLES.md#versión-portable).
 
 ## Atajos de teclado
 

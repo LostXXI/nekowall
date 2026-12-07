@@ -39,6 +39,16 @@ Conexion {
         call("setVideoSettings", mode, battery, level, sound === undefined ? videoSound : sound,
              volume === undefined ? videoVolume : volume)
     }
+    // ── Versión portable: modo prueba (los fondos son solo para esta sesión) ──
+    property bool portable: false
+    property bool trialMode: false        // los fondos que se pongan son de prueba
+    property bool trialKeep: false        // «Mantener el fondo al iniciar sesión»
+    property bool trialActive: false      // hay un fondo de prueba puesto
+    property var otherManagers: []        // otros programas de fondos en marcha (Waywallen, swww…)
+    signal trialEnded(bool quit)
+    function loadTrial() { call("loadTrial") }
+    function setTrialKeep(on) { call("setTrialKeep", on) }
+    function endTrial(thenQuit) { call("endTrial", thenQuit) }
     function setDesktopIcons(on) { call("setDesktopIcons", on) }
     function loadDesktopIcons() { call("loadDesktopIcons") }
     function loadColors() { call("loadColors") }

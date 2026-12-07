@@ -418,8 +418,38 @@ para llevarlo en un USB o probarlo sin instalarlo. `nekowall status` dice si es 
 
 - **Cambiar de ruta:** si la carpeta se mueve o se copia, o el USB se monta en otro sitio, al abrirla NekoWall actualiza
   las rutas de los fondos de dentro (y sus miniaturas). Los fondos de fuera de la carpeta siguen donde estaban.
-- **Lo del escritorio** (el fondo puesto, el arranque al iniciar sesión y los atajos) sigue donde lo busca cada escritorio,
-  apuntando a la carpeta portable. Si el USB no está conectado al iniciar sesión, los vídeos no arrancan.
+- **Modo prueba** (lo normal en la portable): los fondos que pongas son **solo para esta sesión**. NekoWall no añade
+  nada al arranque del escritorio ni registra atajos, y antes del primer fondo guarda cómo estaba el escritorio en un
+  script, `~/.cache/nekowall-prueba/restaurar.sh` (fuera del pendrive), con un arranque de un solo uso
+  (`~/.config/autostart/nekowall-prueba.desktop`; en Wayfire, la clave `nekowall_prueba` de `[autostart]`; en niri,
+  `~/.config/niri/nekowall-prueba.kdl` incluido desde `config.kdl`). Al iniciar la próxima sesión, aunque el pendrive
+  ya no esté, ese script deja el escritorio como estaba y se borra con su arranque. Lo que guarda depende del
+  escritorio: en Plasma, el complemento de fondo de cada escritorio y los ajustes de ese complemento y de los que usa
+  NekoWall (imagen y vídeo); en MATE, `org.mate.background`; en XFCE, las propiedades `last-image` e `image-style` de
+  xfconf; con pcmanfm-qt (Wayfire, LXQt), `Wallpaper` y `WallpaperMode` de su perfil; con Noctalia (niri), el fondo de
+  cada pantalla; con awww, la imagen de cada pantalla; en gestores de ventanas de X11 sin programa de escritorio, el
+  fondo de feh (`~/.fehbg`) o de nitrogen (`nitrogen --restore`). Los vídeos (mpvpaper, la ventana de vídeo de X11)
+  son programas: se acaban con la sesión.
+  - Si no hay nada que guardar (el fondo era solo de la ventana raíz, sin feh ni nitrogen), no se escribe ningún
+    arranque: el script va en la carpeta de la sesión (`$XDG_RUNTIME_DIR/nekowall/prueba.sh`) con el número de la
+    sesión gráfica (`XDG_SESSION_ID`), y en otra sesión la prueba se da por terminada.
+  - Tras la prueba, NekoWall olvida los fondos que apuntó en `datos/` (la marca `datos/config/nekowall/prueba-puesta`):
+    no los muestra como puestos.
+  - **Al cerrar la ventana** con un fondo de prueba puesto, NekoWall pregunta: *Quitar el fondo* (el escritorio queda
+    ya como estaba, y se cierran los vídeos y el awww que abrió NekoWall) o *Dejarlo hasta cerrar sesión*. También
+    en *Ajustes → Versión portable → Quitar ahora el fondo de prueba* o con `nekowall trial end`.
+  - **Otros programas de fondos** (Waywallen, swww, wpaperd, hyprpaper, linux-wallpaperengine, Variety, Komorebi o un
+    mpvpaper ajeno): NekoWall no los desactiva. Avisa arriba de la ventana de que su fondo se pondrá encima mientras
+    pruebas y de que al terminar vuelve el tuyo.
+  - **Mantener el fondo al iniciar sesión** (*Ajustes → Versión portable*, o `nekowall trial keep on`): la portable se
+    comporta como la instalada (arranque y atajo apuntando a la carpeta portable). Si había un fondo de prueba, se
+    queda. Se guarda en `datos/config/nekowall/mantener-al-iniciar`. Al desactivarlo se quita el arranque.
+  - El fondo que tenía el escritorio antes de NekoWall (para `nekowall desktop-reset`) se apunta por equipo: el mismo
+    pendrive en otro PC no le devuelve el fondo del primero. Con un fondo de prueba puesto, `desktop-reset` (y
+    `./desinstalar.sh`) usan el script de la prueba.
+- **Lo del escritorio** con *Mantener el fondo al iniciar sesión* (el fondo puesto, el arranque y los atajos) sigue
+  donde lo busca cada escritorio, apuntando a la carpeta portable. Si el USB no está conectado al iniciar sesión, los
+  vídeos no arrancan.
 - **Quitarla:** `./desinstalar.sh` dentro de la carpeta quita lo que dejó en el escritorio y borra `datos/`; tus fondos se
   quedan en `nekowallpapers/`. Después se puede borrar la carpeta.
   Si en el mismo equipo también hay un NekoWall instalado, el desinstalador de la portable solo detiene los programas

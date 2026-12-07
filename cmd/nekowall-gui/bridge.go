@@ -239,6 +239,7 @@ func (b *bridge) loadStatus() {
 		if changed {
 			b.loadDesktopIcons()
 		}
+		b.loadTrial()
 	}, "status", "--json")
 }
 
@@ -275,6 +276,7 @@ func (b *bridge) apply(id string) {
 			b.currentByScreen[screen] = id
 		}
 		b.showTarget()
+		b.loadTrial() // el primer fondo de prueba deja el script que lo quita
 		b.Emit("applied", true, id, "")
 	}, args...)
 }

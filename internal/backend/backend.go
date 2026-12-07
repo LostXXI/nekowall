@@ -178,6 +178,26 @@ type Resetter interface {
 	Reset(original string) error
 }
 
+// Snapshotter lo cumplen los escritorios que guardan el fondo en su propia configuración (Plasma, MATE, XFCE,
+// pcmanfm-qt, awww): RestoreScript devuelve órdenes de sh que lo dejan como está AHORA, usando solo las herramientas del
+// escritorio (se ejecutan al iniciar sesión, cuando el pendrive con NekoWall puede no estar). "" = nada que guardar.
+// Se usa en el modo prueba de la versión portable.
+type Snapshotter interface {
+	RestoreScript() (string, error)
+}
+
+// LoginRunner lo cumplen los escritorios que no leen ~/.config/autostart (Wayfire): AddLoginCommand hace que cmd se
+// ejecute al iniciar sesión y devuelve la orden de sh que lo quita (o "" si no hace falta).
+type LoginRunner interface {
+	AddLoginCommand(key, cmd string) (undo string, err error)
+}
+
+// Stopper lo cumplen los escritorios donde NekoWall tiene procesos propios (vídeos, swaybg): StopAll los cierra y olvida
+// los fondos que puso, sin poner otro.
+type Stopper interface {
+	StopAll()
+}
+
 // Unpinner lo cumplen los escritorios donde NekoWall puede quedar fijado en la barra de tareas (al desinstalar).
 type Unpinner interface {
 	Unpin() error

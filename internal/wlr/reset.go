@@ -11,17 +11,7 @@ import (
 // Reset cierra los vídeos y los swaybg que abrió NekoWall y, si se sabe, vuelve a poner la imagen original (si no, el
 // fondo queda vacío hasta que otro programa ponga uno; el de antes vuelve al iniciar sesión si NekoWall lo desactivó).
 func (b Backend) Reset(original string) error {
-	st := sys.ReadState(statePath())
-	for _, m := range st.Keys("pid.") {
-		paper.StopVideo(m, st)
-	}
-	for _, m := range st.Keys("bg.") {
-		paper.Kill(st, "bg."+m, "swaybg")
-	}
-	for _, k := range st.Keys("mon.") {
-		delete(st, "mon."+k)
-	}
-	st.Write(statePath())
+	st := stopAll()
 	switch {
 	case original != "" && sys.IsFile(original):
 		var names []string
@@ -45,4 +35,20 @@ func (b Backend) Reset(original string) error {
 func PcmanfmNoWallpaper() error {
 	_, err := sys.Run("pcmanfm-qt", "--wallpaper-mode", "none")
 	return err
+}
+
+// stopAll cierra los vídeos y los swaybg de NekoWall y olvida sus fondos (sin poner otro). Devuelve el estado.
+func stopAll() sys.State {
+	st := sys.ReadState(statePath())
+	for _, m := range st.Keys("pid.") {
+		paper.StopVideo(m, st)
+	}
+	for _, m := range st.Keys("bg.") {
+		paper.Kill(st, "bg."+m, "swaybg")
+	}
+	for _, k := range st.Keys("mon.") {
+		delete(st, "mon."+k)
+	}
+	st.Write(statePath())
+	return st
 }
