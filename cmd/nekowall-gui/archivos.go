@@ -82,7 +82,7 @@ type mascot struct {
 
 func loadMascot() mascot {
 	num := func(key, d string) float64 { f, _ := strconv.ParseFloat(qml.Setting(key, d), 64); return f }
-	return mascot{qml.Setting("hud/mascot", filepath.Join(sys.DataHome(), "nekowall/mascota.jpg")),
+	return mascot{qml.Setting("hud/mascot", filepath.Join(sys.DataDir(), "mascota.jpg")),
 		num("hud/mascotFocusX", "0.63"), num("hud/mascotFocusY", "0.47"), qml.Setting("hud/showMascot", "true") == "true"}
 }
 
@@ -117,7 +117,7 @@ func (b *bridge) setMascotImage(from string) {
 	if len(l) == 0 {
 		return
 	}
-	dest := filepath.Join(sys.DataHome(), "nekowall", "mascota"+strings.ToLower(filepath.Ext(l[0])))
+	dest := filepath.Join(sys.DataDir(), "mascota"+strings.ToLower(filepath.Ext(l[0])))
 	if err := copyFile(l[0], dest); err != nil {
 		b.problem("No se pudo copiar la imagen")
 		return

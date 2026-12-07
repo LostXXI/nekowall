@@ -111,3 +111,46 @@ func TestUnknownTargetAndEmptyLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+type resettable struct {
+	fake
+	reset *string
+}
+
+func (r *resettable) Reset(original string) error { r.reset = &original; return nil }
+
+func TestOriginalWallpaper(t *testing.T) {
+	s, f, dir := setup(t, "a.png", "b.png")
+	outside := filepath.Join(t.TempDir(), "del-escritorio.jpg")
+	os.WriteFile(outside, []byte("x"), 0o644)
+
+	// El fondo de la biblioteca no cuenta como original.
+	f.current = backend.FromPath(filepath.Join(dir, "b.png"))
+	if _, err := s.ApplyTarget(filepath.Join(dir, "a.png"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if s.Original() != "" {
+		t.Fatal("un fondo de la biblioteca no es el original:", s.Original())
+	}
+	// El primero de fuera sí, y solo el primero.
+	f.current = backend.FromPath(outside)
+	s.ApplyTarget(filepath.Join(dir, "a.png"), "")
+	f.current = backend.FromPath(filepath.Join(t.TempDir(), "otro.jpg"))
+	s.ApplyTarget(filepath.Join(dir, "b.png"), "")
+	if s.Original() != outside {
+		t.Fatal("original:", s.Original())
+	}
+
+	if _, err := s.ResetDesktop(); err == nil {
+		t.Fatal("un escritorio sin Reset debe dar error")
+	}
+	r := &resettable{}
+	s.Backend = r
+	if got, err := s.ResetDesktop(); err != nil || got != outside || r.reset == nil || *r.reset != outside {
+		t.Fatal(got, err)
+	}
+	os.Remove(outside) // si ya no existe, el predeterminado
+	if got, _ := s.ResetDesktop(); got != "" || *r.reset != "" {
+		t.Fatal(got)
+	}
+}

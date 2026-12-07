@@ -118,7 +118,14 @@ func (a *app) cmdFitSource(o options) error {
 	if err != nil {
 		return err
 	}
-	printJSON(map[string]any{"source": src, "width": i.width, "height": i.height})
+	out := map[string]any{"source": src, "width": i.width, "height": i.height, "preview": src}
+	if backend.KindOf(src) == backend.Video {
+		if out["preview"], err = previewFrame(src); err != nil {
+			return err
+		}
+		out["video"] = true
+	}
+	printJSON(out)
 	return nil
 }
 
@@ -217,9 +224,19 @@ func (a *app) cmdOptimize(o options) error {
 	}
 
 	isImage := backend.KindOf(target) == backend.Static
+	fitted := isImage || f != nil // encuadrado: siempre desde el original, y se apunta cuál era
 	source := target
 	var c converted
-	if isImage {
+	if !isImage && f != nil {
+		// Un vídeo encuadrado: también desde el original (encuadrar una copia ya encuadrada perdería calidad).
+		source = a.fitSource(target)
+		if c, err = fitVideo(source, *f, fps, o.or("--codec", "auto"), defaultFolder(a.Library), wholeBar); err != nil {
+			return err
+		}
+		if err := a.Library.SetState("fit_source@"+canonicalOr(c.out), source); err != nil {
+			return err
+		}
+	} else if isImage {
 		// Las imágenes se ajustan siempre desde el original: recortar una copia perdería calidad.
 		source = a.fitSource(target)
 		if c, err = fitImage(source, width, height, defaultFolder(a.Library), f); err != nil {
@@ -251,7 +268,7 @@ func (a *app) cmdOptimize(o options) error {
 			reapplied++
 		}
 		// La copia anterior (hecha por NekoWall, nunca el original) ya no hace falta.
-		if isImage && target != source {
+		if fitted && target != source {
 			os.Remove(target)
 			os.Remove(thumbPath(backend.IDForPath(target)))
 		}
@@ -328,6 +345,7 @@ func (a *app) cmdLinkDownload(o options) error {
 		return err
 	}
 	d := download{url: url, format: o.or("--format", "directo"), title: o.or("--title", "fondo"), reencode: o.has("--reencode"),
+		audio: o.has("--audio"),
 		codec: o.or("--codec", "auto"), tmpDir: filepath.Join(sys.CacheDir(), "descargas")}
 	if d.convertTo, err = o.integer("--convert", 0); err != nil {
 		return err
@@ -339,7 +357,7 @@ func (a *app) cmdLinkDownload(o options) error {
 	}
 	p, err := d.run()
 	if err == nil {
-		printJSON(map[string]any{"path": p})
+		printJSON(map[string]any{"path": p, "missing": d.missing})
 	}
 	return err
 }

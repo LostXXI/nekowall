@@ -29,6 +29,11 @@ git clone https://github.com/LostXXI/nekowall.git
 cd nekowall
 ```
 
+> **Sin compilar:** en [Releases](https://github.com/LostXXI/nekowall/releases) está la versión **precompilada**
+> (`nekowall-<versión>-linux-x86_64.tar.gz`: descomprímela y sigue con el paso 3; el instalador no compila nada) y la
+> **portable** (`…-portable-…`: se usa desde su carpeta o un USB, sin instalar; lee su `LEEME.txt`). Necesitan glibc 2.34
+> y Qt 6.8 o más nuevos.
+
 > ¿Sale `git: command not found`? Instálalo primero con `sudo xbps-install -S git` (o `doas` en vez de `sudo`);
 > en Debian, con `sudo apt install git`.
 
@@ -64,7 +69,7 @@ menú de aplicaciones.
 |---|---|
 | `--yes` o `-y` | Responde «sí» a todo: instala sin hacer preguntas |
 | `--dry-run` | Muestra lo que haría, sin instalar ni cambiar nada (para mirar antes) |
-| `--uninstall` | Desinstala NekoWall y los paquetes que instaló (mira [Desinstalar](#actualizar-o-desinstalar)) |
+| `--uninstall` | Desinstala NekoWall sin dejar restos (igual que `desinstalar.sh`; mira [Desinstalar](#actualizar-o-desinstalar)) |
 | `--deps-only` | Solo instala los paquetes que faltan, sin compilar NekoWall |
 | `--kde` / `--mate` / `--xfce` / `--lxqt` / `--x11` / `--niri` / `--wlroots` | Elige el escritorio a mano (normalmente lo detecta solo; `--x11` = i3, Openbox, IceWM, JWM…; `--wlroots` = Wayfire, sway, labwc…) |
 | `--help` o `-h` | Muestra esta ayuda |
@@ -86,6 +91,13 @@ lo instala para tu usuario (descarga la versión oficial y comprueba su suma). S
    El botón **Mis fondos** la abre. ¿Ya tienes tus fondos en otra carpeta? Usa **Añadir carpeta…**.
    ¿No tienes fondos? Entra en **Workshop** (menú de la izquierda) y descárgalos con un clic.
 3. Pulsa **Aplicar** en el que quieras. ¡Listo! 🎉
+
+## Versión portable
+
+¿Quieres llevar NekoWall en un USB o probarlo sin instalarlo? Pon un archivo vacío llamado `portable` junto a `nekowall` y
+`nekowall-gui`: todo lo suyo (ajustes, biblioteca, cachés) se guarda en la carpeta `datos` de al lado y los fondos nuevos
+en `nekowallpapers`, también al lado. Si mueves la carpeta, la biblioteca la sigue. Para quitarlo, `./desinstalar.sh`
+dentro de la carpeta. Más detalles en [DETALLES](docs/DETALLES.md#versión-portable).
 
 ## Atajos de teclado
 
@@ -119,17 +131,23 @@ lo instala para tu usuario (descarga la versión oficial y comprueba su suma). S
 
 **Actualizar:** dentro de la carpeta `nekowall`, ejecuta `git pull` y después `./install.sh`.
 
-**Desinstalar:** dentro de la carpeta `nekowall`:
+**Desinstalar:** en cualquier carpeta,
 
 ```bash
-./install.sh --uninstall
+nekowall-desinstalar
 ```
 
-Quita el programa, sus atajos y su arranque, y devuelve los iconos a tu escritorio de siempre. Después te enseña los
-**paquetes que instaló NekoWall** y te pregunta si los quitas. Los que ya tenías antes, o los que ahora usa otro programa,
-no se tocan. Tus fondos tampoco: `~/Pictures/nekowallpapers` se queda donde está. En KDE también quita el plugin de vídeo, si
-lo instaló él; si tu fondo es un vídeo, antes te pregunta (sin el plugin, el escritorio se quedaría sin fondo). Para mirar antes sin
-cambiar nada, añade `--dry-run`.
+(o `./desinstalar.sh` dentro de la carpeta `nekowall`, que es lo mismo que `./install.sh --uninstall`). No deja restos:
+
+- **Quita el fondo que puso NekoWall.** Vuelve el que tenía tu escritorio antes de usarlo por primera vez o, si no se sabe
+  (instalaciones anteriores a esta versión), el predeterminado del escritorio. Los vídeos se paran.
+- Borra el programa, sus atajos y su arranque, y devuelve los iconos a tu escritorio de siempre.
+- Borra sus ajustes, la biblioteca, las cachés y miniaturas, SteamCMD y tu sesión de Steam.
+- Te enseña los **paquetes que instaló NekoWall** y te pregunta si los quitas. Los que ya tenías antes, o los que ahora usa
+  otro programa, no se tocan (`--keep-packages` los deja todos). En KDE también quita el plugin de vídeo, si lo instaló él.
+
+**Tus fondos no se tocan:** `~/Pictures/nekowallpapers` y las carpetas que añadiste se quedan donde están. Para mirar antes
+sin cambiar nada, añade `--dry-run`.
 
 ---
 
@@ -146,7 +164,14 @@ fondos en dos carruseles: vídeos en horizontal e imágenes en vertical.
   contenido apto). Se guardan en `nekowallpapers` y aparecen solos en la biblioteca.
 - **Instalador de fondos con enlaces** («Descargar con enlace», el botón azul de la Biblioteca): pega un
   enlace de YouTube, Reddit, una página con vídeo o un archivo directo, mira la vista previa y elige la
-  calidad (de menor a mayor). Se descarga sin audio, listo para usar como fondo.
+  calidad (de menor a mayor). Se descarga sin audio, o con él si marcas «Con audio».
+- **Fondos de Wallpaper Engine** (Workshop de Steam): en *Workshop → Steam · Wallpaper Engine* buscas y exploras su
+  Workshop (por popularidad, género, resolución…) y ves tus suscripciones; también puedes pegar el enlace de un fondo en
+  «Descargar con enlace». Solo se usa el Workshop de Wallpaper Engine: el de otros juegos no. Hace falta una cuenta de Steam con Wallpaper Engine, pero **no hay que abrirlo** ni instalar Steam: NekoWall
+  usa SteamCMD, el descargador oficial de Valve, y se queda solo con el vídeo, que funciona sin conexión. El contenido
+  para adultos está bloqueado hasta que lo actives en *Ajustes → Cuenta de Steam*. Las **escenas** (imágenes con
+  efectos animados) NekoWall las dibuja él mismo y las graba en un vídeo en bucle; necesitan Wallpaper Engine instalado
+  con SteamCMD (usa sus shaders, sin abrirlo). Las partículas sí se ven; los textos, los relojes y los scripts todavía no.
 - **Varias pantallas**: cada una puede tener su propio fondo (imagen o vídeo). El fondo se aplica en la
   pantalla donde está el ratón, o eliges otra (o todas) con el botón del selector o de la biblioteca.
 - **Colores según el fondo** (opcional, desactivado al principio): *Ajustes → Colores del sistema*. Al cambiar de fondo,

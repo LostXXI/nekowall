@@ -36,7 +36,7 @@ import (
 // Watcher es el subcomando interno del vigilante.
 const Watcher = "_wlr-video"
 
-func statePath() string { return filepath.Join(sys.ConfigHome(), "nekowall/wlr.conf") }
+func statePath() string { return filepath.Join(sys.ConfigDir(), "wlr.conf") }
 
 // Backend es un compositor wlroots.
 type Backend struct{}

@@ -31,6 +31,9 @@ func runDesktop() int {
 	if !startUI(true) {
 		return 1
 	}
+	if !capture {
+		go ensureThumbnailer()
+	}
 	if capture || sys.CurrentDesktopIs("MATE") {
 		return desktopMate(capture)
 	}

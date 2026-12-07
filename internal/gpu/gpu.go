@@ -64,7 +64,7 @@ func cards(root string) []card {
 }
 
 // settingFile guarda «old» o «normal» si el usuario lo fuerza (nekowall gpu old|normal|auto).
-func settingFile() string { return filepath.Join(sys.ConfigHome(), "nekowall/gpu") }
+func settingFile() string { return filepath.Join(sys.ConfigDir(), "gpu") }
 
 // Forced es lo que eligió el usuario: "old", "normal" o "" (automático). NEKOWALL_GPU manda sobre lo guardado.
 func Forced() string {

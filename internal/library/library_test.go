@@ -285,3 +285,56 @@ func TestConcurrentWritersWaitForEachOther(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoveFolder(t *testing.T) {
+	base, _ := filepath.EvalSymlinks(t.TempDir())
+	a, sub := filepath.Join(base, "a"), filepath.Join(base, "b", "sub")
+	for _, f := range []string{filepath.Join(a, "1.png"), filepath.Join(a, "2.png"), filepath.Join(base, "b", "3.png"),
+		filepath.Join(sub, "4.png"), filepath.Join(sub, "5.png")} {
+		os.MkdirAll(filepath.Dir(f), 0o755)
+		os.WriteFile(f, []byte("x"), 0o644)
+	}
+	lib, err := OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lib.Close()
+	lib.Import(a)
+	lib.Import(filepath.Join(base, "b"))
+	lib.Import(sub)   // subcarpeta de b, también recordada
+	lib.SyncFolders() // (la primera vez adopta las carpetas de las bibliotecas antiguas: aquí ya ha pasado)
+	e5, _ := lib.GetByPath(filepath.Join(sub, "5.png"))
+	lib.Remove(e5.ID) // oculto a mano
+	infos, _ := lib.FolderInfos()
+	if len(infos) != 3 || infos[0].Count != 2 || infos[1].Count != 2 || infos[2].Count != 1 {
+		t.Fatalf("%+v", infos)
+	}
+
+	ids, ok, err := lib.RemoveFolder(a + "/")
+	if err != nil || !ok || len(ids) != 2 {
+		t.Fatal(ids, ok, err)
+	}
+	if _, ok, _ := lib.RemoveFolder(a); ok {
+		t.Error("ya no estaba")
+	}
+	// La subcarpeta: sus fondos siguen porque b también la revisa, y el oculto sigue oculto.
+	if ids, _, _ := lib.RemoveFolder(sub); len(ids) != 0 {
+		t.Error("los fondos de sub los sigue revisando b:", ids)
+	}
+	lib.SyncFolders()
+	if hidden, _ := lib.IsIgnored(filepath.Join(sub, "5.png")); !hidden {
+		t.Error("el fondo oculto a mano debe seguir oculto")
+	}
+	l, _ := lib.List(Filter{})
+	if len(l) != 2 {
+		t.Errorf("quedan los de b: %+v", l)
+	}
+	for _, f := range []string{"1.png", "2.png"} {
+		if _, err := os.Stat(filepath.Join(a, f)); err != nil {
+			t.Error("no debe tocar los archivos:", err)
+		}
+	}
+	if f, _ := lib.Folders(); len(f) != 1 {
+		t.Error(f)
+	}
+}

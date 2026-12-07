@@ -250,7 +250,12 @@ func TestPauseSettingsParseAndDefaults(t *testing.T) {
 	}
 	cfg := "[Containments][1][Wallpaper][" + VideoPlugin + "][General]\nPauseMode=2\nBatteryPausesVideo=false\nPauseBatteryLevel=25\n" +
 		"[Containments][7][Wallpaper][" + VideoPlugin + "][General]\nPauseMode=3\n"
-	if s := parsePause(cfg); s != (pause.Settings{Mode: 2, BatteryPauses: false, BatteryPercent: 25}) {
+	if s := parsePause(cfg); s != (pause.Settings{Mode: 2, BatteryPauses: false, BatteryPercent: 25, Volume: 50}) {
+		t.Fatalf("%+v", s)
+	}
+	// Sonido: MuteMode distinto de 5 (siempre en silencio) = suena; Volume va de 0 a 1.
+	cfg = "[Containments][1][Wallpaper][" + VideoPlugin + "][General]\nMuteMode=4\nVolume=0.35\n"
+	if s := parsePause(cfg); !s.Sound || s.Volume != 35 {
 		t.Fatalf("%+v", s)
 	}
 	// Solo con la sección del plugin de imagen: valores por defecto.
@@ -262,11 +267,12 @@ func TestPauseSettingsParseAndDefaults(t *testing.T) {
 func TestPauseSettingsScriptAndValidation(t *testing.T) {
 	f := &fake{}
 	b := newBackend(t, f, true)
-	s := pause.Settings{Mode: 1, BatteryPauses: false, BatteryPercent: 30}
+	s := pause.Settings{Mode: 1, BatteryPauses: false, BatteryPercent: 30, Sound: true, Volume: 70}
 	if err := b.SetPauseSettings(s); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`writeConfig("PauseMode", 1)`, `writeConfig("BatteryPausesVideo", false)`, `writeConfig("PauseBatteryLevel", 30)`} {
+	for _, want := range []string{`writeConfig("PauseMode", 1)`, `writeConfig("BatteryPausesVideo", false)`, `writeConfig("PauseBatteryLevel", 30)`,
+		`writeConfig("MuteMode", 4)`, `writeConfig("Volume", 0.70)`} {
 		if !strings.Contains(f.lastScript(), want) {
 			t.Errorf("falta %s", want)
 		}
@@ -274,5 +280,9 @@ func TestPauseSettingsScriptAndValidation(t *testing.T) {
 	s.Mode = 9
 	if b.SetPauseSettings(s) == nil {
 		t.Fatal("aceptó un modo inexistente")
+	}
+	s.Mode, s.Volume = 1, 101
+	if b.SetPauseSettings(s) == nil {
+		t.Fatal("aceptó un volumen imposible")
 	}
 }

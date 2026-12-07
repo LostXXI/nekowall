@@ -16,6 +16,7 @@ import (
 
 	"github.com/LostXXI/nekowall/internal/jsonv"
 	"github.com/LostXXI/nekowall/internal/qml"
+	"github.com/LostXXI/nekowall/internal/steam"
 	"github.com/LostXXI/nekowall/internal/sys"
 )
 
@@ -45,6 +46,8 @@ type bridge struct {
 	largePolicy string // vídeos grandes al importar: ask | 30 | 60 | keep
 	codecPolicy string // formato de las conversiones: auto o un códec (h264, hevc, vp9, mpeg2video)
 	tasks       taskQueue
+
+	login *steam.Login // inicio de sesión en Steam en curso
 
 	firstList chan result
 }

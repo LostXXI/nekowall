@@ -58,6 +58,12 @@ func take(c *C.char) string {
 
 // Init arranca Qt. Antes de esto no se puede usar nada más del paquete, salvo Post y On. widgets: si la ventana usa controles
 // (Qt Quick Controls) y su estilo; sin ellos arranca antes.
+// SettingsHome cambia la carpeta donde Qt guarda los ajustes de las ventanas (<dir>/nekowall/nekowall.conf). Antes de
+// Init.
+func SettingsHome(dir string) {
+	with(func(c ...*C.char) { C.nk_settings_home(c[0]) }, dir)
+}
+
 func Init(widgets bool) {
 	argv := C.malloc(C.size_t(len(os.Args)+1) * C.size_t(unsafe.Sizeof(uintptr(0)))) // Qt la usa hasta el final
 	list := unsafe.Slice((**C.char)(argv), len(os.Args)+1)
@@ -161,6 +167,18 @@ func Clipboard() string { return take(C.nk_clipboard()) }
 // Trash manda un archivo a la papelera. false si no se puede (p. ej. un archivo del sistema).
 func Trash(path string) (ok bool) {
 	with(func(c ...*C.char) { ok = C.nk_trash(c[0]) != 0 }, path)
+	return
+}
+
+// RenderIcon dibuja una imagen (png, svg o xpm) en un PNG que cabe en size×size. Los SVG se dibujan a ese tamaño; las
+// imágenes más pequeñas no se agrandan. Necesita Init (vale QT_QPA_PLATFORM=offscreen).
+func RenderIcon(data []byte, format, out string, size int) (ok bool) {
+	if len(data) == 0 {
+		return false
+	}
+	p := C.CBytes(data)
+	defer C.free(p)
+	with(func(c ...*C.char) { ok = C.nk_render_icon(p, C.int64_t(len(data)), c[0], c[1], C.int(size)) != 0 }, format, out)
 	return
 }
 

@@ -52,7 +52,8 @@ func StartVideo(layer, monitor, video string, st sys.State) error {
 	StopVideo(monitor, st)
 	sock := pause.PaperSocket(monitor)
 	os.MkdirAll(filepath.Dir(sock), 0o755)
-	pid, err := sys.Detach(exec.Command("mpvpaper", "-l", layer, "-o", pause.PaperOptions(sock), monitor, video))
+	settings := pause.Load(func(k string) (string, bool) { v, ok := st[k]; return v, ok })
+	pid, err := sys.Detach(exec.Command("mpvpaper", "-l", layer, "-o", pause.PaperOptions(sock, settings), monitor, video))
 	if err != nil {
 		return err
 	}
@@ -78,6 +79,7 @@ func SavedOn(st sys.State, mons []backend.Monitor) []Saved {
 // want recibe las pantallas con vídeo y los ajustes, y devuelve si hay que pausar cada una.
 func Watch(stateFile string, want func(monitors []string, s pause.Settings) map[string]bool) {
 	paused := map[string]bool{}
+	sound := map[string]pause.Settings{} // el sonido que tiene cada mpvpaper (empezó con el de los ajustes)
 	for tick := 0; ; tick++ {
 		st := sys.ReadState(stateFile)
 		var videos []string
@@ -89,7 +91,16 @@ func Watch(stateFile string, want func(monitors []string, s pause.Settings) map[
 		if len(videos) == 0 {
 			return
 		}
-		for m, w := range want(videos, pause.LoadFile(stateFile)) {
+		s := pause.LoadFile(stateFile)
+		for _, m := range videos {
+			old, known := sound[m]
+			if !known {
+				sound[m] = s
+			} else if (old.Sound != s.Sound || old.Volume != s.Volume) && pause.SetSound(pause.PaperSocket(m), s) {
+				sound[m] = s
+			}
+		}
+		for m, w := range want(videos, s) {
 			was, known := paused[m]
 			// Cada ~5 s se reenvía aunque no haya cambiado: si el vídeo quedó en pausa (o en marcha) por otra
 			// causa, se corrige solo.

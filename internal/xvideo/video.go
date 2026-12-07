@@ -345,7 +345,7 @@ type player struct {
 	paused bool
 }
 
-func startPlayer(m backend.Monitor, video string, window []string) (*player, error) {
+func startPlayer(m backend.Monitor, video string, window []string, s pause.Settings) (*player, error) {
 	sock := mpvSocket(m.Name)
 	os.Remove(sock)
 	// (Una posición negativa va como «+-1280»: «-1280» sería desde el borde derecho.)
@@ -353,10 +353,10 @@ func startPlayer(m backend.Monitor, video string, window []string) (*player, err
 	args = append(args, window...)
 	// --no-config y --load-scripts=no: el fondo ignora la configuración personal de mpv. Sin esto, un script de
 	// controles instalado en ~/.config/mpv/scripts dibujaba su barra de reproducción encima del fondo.
-	args = append(args, "--", "mpv", "-wid", "WID", "--no-config", "--load-scripts=no", "--loop", "--no-audio", "--no-osc",
+	args = append(args, "--", "mpv", "-wid", "WID", "--no-config", "--load-scripts=no", "--loop", "--no-osc",
 		"--osd-level=0", "--no-osd-bar", "--no-input-default-bindings", "--no-input-cursor", "--cursor-autohide=always",
 		"--panscan=1.0", "--really-quiet", "--no-terminal", "--input-ipc-server="+sock)
-	for _, o := range pause.VideoOptions() {
+	for _, o := range append(s.AudioOptions(), pause.VideoOptions()...) {
 		args = append(args, "--"+o)
 	}
 	args = append(args, video)
@@ -487,7 +487,7 @@ func (w *watcher) sync() bool {
 		if geom == nil || w.failed[m].final() {
 			continue
 		}
-		p, err := startPlayer(*geom, v, w.window)
+		p, err := startPlayer(*geom, v, w.window, w.settings)
 		if err != nil {
 			w.fail(m, v)
 			continue
@@ -645,7 +645,13 @@ func (h *Host) Run(legacy string) error {
 		// por otra causa, se corrige solo.
 		if !w.peeking && tick%5 == 0 {
 			if tick%50 == 0 {
+				was := w.settings
 				w.settings = h.Conf.Settings() // recoge cambios hechos desde la interfaz
+				if was.Sound != w.settings.Sound || was.Volume != w.settings.Volume {
+					for _, p := range w.players {
+						pause.SetSound(mpvSocket(p.geom.Name), w.settings)
+					}
+				}
 			}
 			w.updatePause(tick%25 == 0)
 		}

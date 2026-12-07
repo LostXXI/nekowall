@@ -16,7 +16,7 @@ import (
 // Ajustes que dependen del escritorio: atajos, pausa del vídeo e iconos.
 
 func (b *bridge) connectDesktop() {
-	b.Do("setVideoSettings", func(a qml.Args) { b.setVideoSettings(a.Int(0), a.Bool(1), a.Int(2)) })
+	b.Do("setVideoSettings", func(a qml.Args) { b.setVideoSettings(a.Int(0), a.Bool(1), a.Int(2), a.Bool(3), a.Int(4)) })
 	b.Do("setDesktopIcons", func(a qml.Args) { b.setDesktopIcons(a.Bool(0)) })
 	b.Do("loadDesktopIcons", func(qml.Args) { b.loadDesktopIcons() })
 	b.Do("loadColors", func(qml.Args) { b.loadColors() })
@@ -47,20 +47,23 @@ func (b *bridge) loadVideoSettings() {
 		}
 		o := r.json()
 		b.Set(map[string]any{"pauseMode": o.Get("pause_mode").Int(), "batteryPauses": o.Get("battery_pauses").BoolOr(true),
-			"batteryLevel": o.Get("battery_level").Int(), "videoPluginInstalled": o.Get("plugin").BoolOr(false)})
+			"batteryLevel": o.Get("battery_level").Int(), "videoPluginInstalled": o.Get("plugin").BoolOr(false),
+			"videoSound": o.Get("sound").BoolOr(false), "videoVolume": o.Get("volume").Int(),
+			"linkAudio": qml.Setting(linkAudioKey, "false") == "true"})
 	}, "video-settings", "--json")
 }
 
-func (b *bridge) setVideoSettings(mode int, battery bool, level int) {
+func (b *bridge) setVideoSettings(mode int, battery bool, level int, sound bool, volume int) {
 	onOff := map[bool]string{true: "on", false: "off"}
 	b.run(func(r result) {
 		if r.err != nil {
-			b.problem("No se pudo cambiar la pausa: %v", r.err)
+			b.problem("No se pudieron cambiar los ajustes del vídeo: %v", r.err)
 		} else {
-			b.notice("Pausa del vídeo actualizada")
+			b.notice("Ajustes del vídeo guardados")
 		}
 		b.loadVideoSettings() // refleja lo que de verdad quedó guardado
-	}, "video-settings", "--json", "--pause-mode", strconv.Itoa(mode), "--battery", onOff[battery], "--battery-level", strconv.Itoa(level))
+	}, "video-settings", "--json", "--pause-mode", strconv.Itoa(mode), "--battery", onOff[battery], "--battery-level", strconv.Itoa(level),
+		"--sound", onOff[sound], "--volume", strconv.Itoa(volume))
 }
 
 func (b *bridge) loadColors() {

@@ -3,13 +3,15 @@
 # Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
 # install.sh — instala las dependencias de NekoWall en Void Linux / neko-void (xbps), en Arch / Artix
 # (pacman; solo con compositores wlroots) o en Debian 13 (apt; solo con KDE Plasma) y, si quieres,
-# compila e instala el programa para tu usuario.
+# compila e instala el programa para tu usuario. En la versión precompilada (con bin/nekowall) no compila:
+# instala solo lo necesario para ejecutarlo.
 #
 #   ./install.sh                 detecta el escritorio y pregunta en cada paso
 #   ./install.sh --kde | --mate | --xfce | --lxqt | --x11 | --niri | --wlroots  fuerza el escritorio
 #                                (wlroots = Wayfire, sway, labwc, Hyprland, river…; x11 = i3, Openbox, IceWM, JWM, bspwm…)
 #   ./install.sh --deps-only     solo instala las dependencias
-#   ./install.sh --uninstall     desinstala NekoWall y los paquetes que instaló este script (los que ya tenías, no)
+#   ./install.sh --uninstall     desinstala NekoWall y los paquetes que instaló este script (los que ya tenías, no);
+#                                es lo mismo que ./desinstalar.sh o, una vez instalado, nekowall-desinstalar
 #   ./install.sh --yes  (-y)     responde «sí» a todo (sin preguntas)
 #   ./install.sh --dry-run       muestra lo que haría, sin instalar ni cambiar nada
 #   ./install.sh --help  (-h)    muestra esta ayuda
@@ -19,6 +21,13 @@
 set -eu
 
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# Versión precompilada (packaging/release.sh): trae los programas en bin/ y no el código.
+PRECOMPILADO=0
+[ -x "$DIR/bin/nekowall" ] && [ -x "$DIR/bin/nekowall-gui" ] && [ ! -f "$DIR/go.mod" ] && PRECOMPILADO=1
+# Versión portable: los programas junto a este script y el archivo «portable». Aquí solo se instalan las dependencias
+# (la portable no se instala: se usa desde su carpeta).
+PORTABLE=0
+[ -x "$DIR/nekowall" ] && [ -f "$DIR/portable" ] && [ ! -f "$DIR/go.mod" ] && PRECOMPILADO=1 PORTABLE=1
 
 # ── Paquetes ────────────────────────────────────────────────────────────────
 COMUNES="git go gcc qt6-base-devel qt6-declarative-devel qt6-svg xdg-utils ffmpeg6 glib yt-dlp"
@@ -68,10 +77,19 @@ for a in "$@"; do
         --yes|-y|--si|--sí) SI=1 ;;
         --dry-run|--simular) SIMULAR=1 ;;
         --uninstall|--desinstalar) QUITAR=1 ;;
-        -h|--help|--ayuda) sed -n '4,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help|--ayuda) sed -n '4,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Opción desconocida: $a (prueba --help)" >&2; exit 1 ;;
     esac
 done
+
+# Desinstalar es cosa de desinstalar.sh (sirve también para la versión precompilada y la portable).
+if [ "$QUITAR" = 1 ]; then
+    [ -f "$DIR/desinstalar.sh" ] || { echo "error: falta desinstalar.sh junto a install.sh" >&2; exit 1; }
+    set --
+    [ "$SI" = 0 ] || set -- "$@" --yes
+    [ "$SIMULAR" = 0 ] || set -- "$@" --dry-run
+    exec sh "$DIR/desinstalar.sh" "$@"
+fi
 
 # ── Utilidades ──────────────────────────────────────────────────────────────
 if [ -t 1 ]; then V='\033[1;32m'; A='\033[1;33m'; R='\033[1;31m'; N='\033[0m'; else V=''; A=''; R=''; N=''; fi
@@ -207,259 +225,9 @@ empezar_registro() {
     trap 'exit 130' INT TERM
 }
 
-# ── Desinstalar ─────────────────────────────────────────────────────────────
+# Marca de los gestores de fondos que NekoWall desactiva en wayfire.ini (desinstalar.sh la quita).
 MARCA="# nekowall (desactivado: otro gestor de fondos): "
 
-# Lo que instaló una versión antigua de este script, que no llevaba registro: se deduce del registro de pacman. Ante la duda,
-# el paquete se queda: «pacman -S --needed git base-devel» lo escribe cualquiera para instalar yay, así que una orden solo
-# cuenta si todo lo que pide es de NekoWall y además incluye algo que casi nadie instala por su cuenta (marca). Los de AUR, solo
-# si van después de una de esas órdenes; y lo necesario para compilarlos, solo si va justo antes de ellos.
-segun_pacman_log() {
-    LC_ALL=C awk -v lista=" git base-devel rust cmake go qt6-base qt6-declarative qt6-svg xdg-utils ffmpeg glib2 yt-dlp swaybg wlr-randr layer-shell-qt qt6-wayland qt6-multimedia " \
-        -v marca=" swaybg wlr-randr layer-shell-qt " \
-        -v aur=" mpvpaper lswt mpvpaper-debug lswt-debug " \
-        -v compilar=" meson ninja mpv wayland wayland-protocols scdoc " '
-        function olvidar(   p) { for (p in espera) delete espera[p] }
-        /\[PACMAN\] Running / {
-            modo = ""
-            orden = $0; sub(/^.*Running ./, "", orden); sub(/.$/, "", orden)
-            n = split(orden, w, " ")
-            if (w[1] !~ /(^|\/)pacman$/) { olvidar(); next }
-            if (w[2] ~ /^-D/) next                       # yay marca cosas como dependencia entre medias
-            hay = 0; todos = 1; hay_marca = 0; todos_aur = 1; todos_compilar = 1; archivos = 0; necesita = 0
-            for (i = 2; i <= n; i++) {
-                p = w[i]
-                if (p == "--config" || p == "--dbpath" || p == "--root") { i++; continue }
-                if (p == "--needed") necesita = 1
-                if (p == "-U" || p == "--upgrade") archivos = 1
-                if (p ~ /^-/) continue
-                sub(/^.*\//, "", p)
-                if (p ~ /\.pkg\.tar/) sub(/-[^-]*-[^-]*-[^-]*\.pkg.*$/, "", p)
-                hay = 1
-                if (!index(lista, " " p " ")) todos = 0
-                if (index(marca, " " p " ")) hay_marca = 1
-                if (!index(aur, " " p " ")) todos_aur = 0
-                if (!index(compilar, " " p " ")) todos_compilar = 0
-            }
-            if (!hay) { olvidar(); next }
-            if (archivos) {
-                if (visto && todos_aur) { modo = "si"; for (p in espera) hay_que[p] = 1 }
-                olvidar()
-            } else if (w[2] == "-S" && necesita && todos && hay_marca) { modo = "si"; visto = 1; olvidar() }
-            else if (visto && todos_compilar) modo = "espera"
-            else olvidar()
-            next
-        }
-        /\[ALPM\] transaction (completed|failed|interrupted)/ { modo = "" }
-        /\[ALPM\] installed / { if (modo == "si") hay_que[$4] = 1; else if (modo == "espera") espera[$4] = 1 }
-        /\[ALPM\] removed / { delete hay_que[$4]; delete espera[$4] }      # si luego lo volvió a instalar el usuario, es suyo
-        END { for (p in hay_que) print p }
-    ' "${PACMAN_LOG:-/var/log/pacman.log}" 2>/dev/null | LC_ALL=C sort -u
-}
-
-# De una lista (una línea por paquete), los que se pueden quitar: los que no necesita nadie de fuera de la lista.
-quitables() {
-    if [ "$GESTOR" = pacman ]; then
-        # shellcheck disable=SC2046
-        LC_ALL=C pacman -Qi $(cat "$1") 2>/dev/null | awk -F' *: ' '/^Name /{n=$2} /^Required By/{print n, ($2=="None"?"":$2)}'
-    elif [ "$GESTOR" = apt ]; then
-        # Los que dependen de cada uno (Depends y Pre-Depends: los que apt quitaría con él; las recomendaciones, no).
-        while read -r p; do
-            echo "$p $(apt-cache rdepends --installed --no-recommends --no-suggests --no-conflicts --no-breaks --no-replaces \
-                       --no-enhances "$p" 2>/dev/null | sed -n '3,$s/^[ |]*//p' | sed 's/:.*//' | tr '\n' ' ')"
-        done < "$1"
-    else
-        while read -r p; do
-            echo "$p $(xbps-query -X "$p" 2>/dev/null | sed 's/-[^-]*$//' | tr '\n' ' ')"
-        done < "$1"
-    fi | awk '
-        { nombre[NR] = $1; esta[$1] = 1; $1 = ""; quien[NR] = $0 }
-        END {
-            do {
-                cambio = 0
-                for (i = 1; i <= NR; i++) if (esta[nombre[i]]) {
-                    n = split(quien[i], q, " ")
-                    for (j = 1; j <= n; j++) if (!esta[q[j]]) { esta[nombre[i]] = 0; cambio = 1; break }
-                }
-            } while (cambio)
-            for (i = 1; i <= NR; i++) if (esta[nombre[i]]) print nombre[i]
-        }'
-}
-
-desinstalar_paquetes() {
-    T=$(mktemp -d)
-    { cat "$REGISTRO" 2>/dev/null || true; [ "$GESTOR" != pacman ] || segun_pacman_log; } | LC_ALL=C sort -u > "$T/lista"
-    instalados | LC_ALL=C comm -12 - "$T/lista" > "$T/estan"     # los que siguen instalados
-    if [ ! -s "$T/estan" ]; then
-        paso "No hay paquetes que quitar: ninguno consta como instalado por este script."
-        [ -s "$REGISTRO" ] || [ "$GESTOR" != xbps ] || aviso "si instalaste NekoWall con una versión anterior, no quedó apuntado qué paquetes añadió. Usa: $COMUNES"
-        rm -rf "$T"; return 0
-    fi
-    while :; do
-        quitables "$T/estan" | LC_ALL=C sort > "$T/quitar"
-        LC_ALL=C comm -23 "$T/estan" "$T/quitar" > "$T/quedan"
-        [ ! -s "$T/quedan" ] || { paso "Se quedan, porque otros programas los necesitan (o los elegiste tú):"; tr '\n' ' ' < "$T/quedan" | fold -s -w 90 | sed 's/^/      /'; echo; }
-        [ -s "$T/quitar" ] || { paso "No queda ningún paquete por quitar."; rm -rf "$T"; return 0; }
-        paso "Paquetes que instaló NekoWall y ya no necesita nadie ($(wc -l < "$T/quitar")):"
-        tr '\n' ' ' < "$T/quitar" | fold -s -w 90 | sed 's/^/      /'; echo
-        [ "$SI" = 1 ] || [ "$SIMULAR" = 1 ] && break
-        printf 'Escribe los que quieras CONSERVAR (separados por espacios), o pulsa Intro para seguir: '
-        read -r conservar || conservar=""
-        [ -n "$conservar" ] || break
-        for p in $conservar; do grep -vxF -- "$p" "$T/estan" > "$T/otra" || true; mv "$T/otra" "$T/estan"; done
-    done
-    case "$GESTOR" in pacman) QUITA=pacman ;; apt) QUITA=apt-get ;; *) QUITA=xbps-remove ;; esac
-    if preguntar "¿Quitarlos con $ROOT $QUITA?"; then
-        LISTA=$(cat "$T/quitar")
-        if [ "$GESTOR" = apt ]; then
-            # Antes, un ensayo: si apt quisiera llevarse algo que no está en la lista, no se quita nada.
-            # shellcheck disable=SC2086
-            FUERA=$(LC_ALL=C apt-get -s remove $LISTA 2>/dev/null | awk '/^Remv /{print $2}' | sed 's/:.*//' \
-                    | LC_ALL=C sort -u | LC_ALL=C comm -23 - "$T/quitar")
-            if [ -n "$FUERA" ]; then
-                aviso "apt quitaría también paquetes que no instaló NekoWall ($(echo $FUERA)): no se ha borrado ninguno."
-                rm -rf "$T"; return 0
-            fi
-            # shellcheck disable=SC2086
-            hacer $ROOT apt-get remove -y $LISTA || { aviso "apt-get no pudo quitarlos."; rm -rf "$T"; return 0; }
-        elif [ "$GESTOR" = pacman ]; then
-            # Sin -s: la lista ya trae sus dependencias, y así no se lleva nada que estuviera antes.
-            # shellcheck disable=SC2086
-            hacer $ROOT pacman -Rn --noconfirm $LISTA || { aviso "pacman no pudo quitarlos: no se ha borrado ninguno."; rm -rf "$T"; return 0; }
-        else
-            # shellcheck disable=SC2086
-            hacer $ROOT xbps-remove -y $LISTA || { aviso "xbps-remove no pudo quitarlos."; rm -rf "$T"; return 0; }
-        fi
-        # Restos de compilar mpvpaper y lswt (AUR) y, de versiones anteriores, de Rust.
-        for p in mpvpaper lswt; do
-            grep -qx "$p" "$T/quitar" && hacer rm -rf "$HOME/.cache/yay/$p" "$HOME/.cache/paru/clone/$p"
-        done
-        if grep -qx 'rust\|cargo' "$T/quitar" && [ -d "$HOME/.cargo" ] && [ -z "$(ls -A "$HOME/.cargo/bin" 2>/dev/null)" ]; then
-            hacer rm -rf "$HOME/.cargo/registry" "$HOME/.cargo/git" "$HOME/.cargo/.package-cache" "$HOME/.cargo/.package-cache-mutate" "$HOME/.cargo/.global-cache"
-            [ "$SIMULAR" = 1 ] || rmdir "$HOME/.cargo/bin" "$HOME/.cargo" 2>/dev/null || true
-        fi
-        hacer rm -f "$REGISTRO"
-        [ "$SIMULAR" = 1 ] || rmdir "$(dirname "$REGISTRO")" 2>/dev/null || true
-    else
-        paso "Se quedan. Puedes volver a lanzar ./install.sh --uninstall cuando quieras."
-    fi
-    rm -rf "$T"
-}
-
-desinstalar() {
-    BIN="$HOME/.local/bin"
-    CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
-    DATOS="${XDG_DATA_HOME:-$HOME/.local/share}"
-    CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
-    preguntar "¿Desinstalar NekoWall? (tus fondos no se tocan)" || exit 0
-
-    # 1. Parar los vídeos de fondo y devolver los iconos al escritorio de siempre.
-    paso "Deteniendo NekoWall…"
-    # (Los patrones empiezan por el programa: no alcanzan a un editor o una terminal que tenga «nekowall» en su orden.)
-    hacer pkill -f '^[^ ]*nekowall _(wlr|niri|mate|x11)-video' || true
-    hacer pkill -f '^[^ ]*mpvpaper .*input-ipc-server=.*nekowall' || true
-    hacer pkill -f '^[^ ]*xwinwrap .*input-ipc-server=.*nekowall' || true
-    hacer pkill -f '^[^ ]*nekowall-gui( |$)' || true
-    for f in "$CONF"/nekowall/*.conf; do
-        [ ! -f "$f" ] || hacer sed -i '/^pid\./d' "$f"      # ya no hay vídeos: pcmanfm-qt no debe volver transparente
-    done
-    for f in "$CONF"/pcmanfm-qt/*/settings.conf; do
-        if grep -q '^Wallpaper=.*nekowall/transparente\.svg' "$f" 2>/dev/null; then
-            hacer sed -i 's|^Wallpaper=.*nekowall/transparente\.svg.*|Wallpaper=|; s|^WallpaperMode=.*|WallpaperMode=none|' "$f"
-            pgrep -f 'pcmanfm-qt.*--desktop' >/dev/null 2>&1 && hacer pcmanfm-qt --wallpaper-mode none || true
-        fi
-    done
-    if [ -x "$BIN/nekowall" ]; then
-        # Si los colores del sistema siguen al fondo, vuelven el tema y los iconos de antes.
-        ! grep -q '^on=1' "$CONF/nekowall/colors.conf" 2>/dev/null || hacer "$BIN/nekowall" colors off \
-            || aviso "no se pudo volver al tema anterior: elígelo en los ajustes de tu escritorio."
-        # (los de XFCE y LXQt devuelven los iconos del escritorio; si hay algún aviso, no importa)
-        for e in x11 wlr mate; do
-            [ "$("$BIN/nekowall" $e-desktop-icons status 2>/dev/null)" = on ] && hacer "$BIN/nekowall" $e-desktop-icons off --gui "$BIN/nekowall-gui" || true
-        done
-    fi
-
-    # 2. Arranque y atajos.
-    paso "Quitando el arranque y los atajos…"
-    [ ! -x "$BIN/nekowall" ] || hacer "$BIN/nekowall" x11-shortcut --remove || true      # XFCE, LXQt, i3, Openbox, sway, labwc…
-    hacer rm -f "$CONF/autostart/nekowall-x11.desktop" "$CONF/autostart/nekowall-fondo.desktop" "$CONF/autostart/nekowall-escritorio.desktop" "$CONF/autostart/nekowall-video.desktop"
-    INI="$CONF/wayfire.ini"
-    if [ -f "$INI" ]; then
-        hacer sed -i -E '/^[[:space:]]*(nekowall|nekowall_desktop|binding_nekowall|command_nekowall)[[:space:]]*=/d' "$INI"
-        if grep -qF "$MARCA" "$INI" && preguntar "NekoWall desactivó otro gestor de fondos en wayfire.ini. ¿Volver a activarlo?"; then
-            hacer sed -i "s|^$MARCA||" "$INI"
-        fi
-    fi
-    if [ -f "$CONF/niri/nekowall.kdl" ]; then
-        hacer sed -i '/^\/\/ NekoWall (fondos y atajo Meta+Alt+W)$/d; /^[[:space:]]*include "nekowall\.kdl"[[:space:]]*$/d' "$CONF/niri/config.kdl"
-        hacer rm -f "$CONF/niri/nekowall.kdl"
-    fi
-    for f in "$CONF"/autostart/*.desktop; do
-        if grep -q '^X-NekoWall-Otro-Gestor=true' "$f" 2>/dev/null && preguntar "¿Volver a activar $(basename "$f" .desktop) al iniciar sesión?"; then
-            hacer sed -i '/^X-NekoWall-Otro-Gestor=true$/d; /^Hidden=true$/d' "$f"
-        fi
-    done
-    if command -v dconf >/dev/null 2>&1; then
-        for k in nekowall nekowall-peek; do
-            [ -z "$(dconf list "/org/mate/desktop/keybindings/$k/" 2>/dev/null)" ] || hacer dconf reset -f "/org/mate/desktop/keybindings/$k/"
-        done
-    fi
-
-    # 3. El programa.
-    paso "Borrando el programa…"
-    hacer rm -f "$BIN/nekowall" "$BIN/nekowall-gui" "$DATOS/applications/nekowall.desktop" "$DATOS/kglobalaccel/nekowall.desktop"
-    [ "$SIMULAR" = 1 ] || rmdir "$DATOS/kglobalaccel" 2>/dev/null || true
-    ESC=$(xdg-user-dir DESKTOP 2>/dev/null || true)
-    { [ -n "$ESC" ] && [ "$ESC" != "$HOME" ]; } || ESC="$HOME/Desktop"
-    grep -q '^Exec=.*nekowall-gui' "$ESC/nekowall.desktop" 2>/dev/null && hacer rm -f "$ESC/nekowall.desktop"
-    command -v kbuildsycoca6 >/dev/null 2>&1 && hacer kbuildsycoca6 >/dev/null 2>&1 || true
-    for d in build target app/build; do
-        # (la versión de Go que se descarga para compilar queda de solo lectura: sin chmod, rm no puede borrarla)
-        [ ! -d "$DIR/$d" ] || { hacer chmod -R u+w "$DIR/$d"; hacer rm -rf "$DIR/$d"; }
-    done
-
-    hacer rm -f "$(dirname "$REGISTRO")/iconos-mate"
-    if [ -f "$(dirname "$REGISTRO")/matugen" ]; then      # el matugen que descargó este script (Debian)
-        hacer rm -f "$(cat "$(dirname "$REGISTRO")/matugen")" "$(dirname "$REGISTRO")/matugen"
-    fi
-    if [ -f "$(dirname "$REGISTRO")/plugin-video" ]; then  # el plugin de vídeo de KDE que instaló este script
-        PLUGIN_DIR=$(cat "$(dirname "$REGISTRO")/plugin-video")
-        # Si el fondo de KDE lo sigue usando, al quitarlo el escritorio se quedaría sin fondo.
-        if ! grep -qs "^wallpaperplugin=$PLUGIN_VIDEO\$" "$CONF/plasma-org.kde.plasma.desktop-appletsrc" \
-           || preguntar_no "Tu fondo de KDE es un vídeo: si quitas el plugin, el escritorio se queda sin fondo hasta que elijas otro. ¿Quitarlo igualmente?"; then
-            case "$PLUGIN_DIR" in */plasma/wallpapers/"$PLUGIN_VIDEO") hacer rm -rf "$PLUGIN_DIR" ;; esac
-            hacer rm -f "$(dirname "$REGISTRO")/plugin-video"
-        else
-            paso "El plugin de vídeo se queda. Cuando cambies el fondo, vuelve a ejecutar ./install.sh --uninstall para quitarlo."
-        fi
-    fi
-    [ "$SIMULAR" = 1 ] || rmdir "$(dirname "$REGISTRO")" 2>/dev/null || true
-
-    # 4. Los paquetes que trajo.
-    desinstalar_paquetes
-
-    # 5. Tus datos.
-    if [ -d "$DATOS/nekowall" ] || [ -d "$CONF/nekowall" ] || [ -d "$CACHE/nekowall" ]; then
-        if preguntar_no "¿Borrar también tu biblioteca (favoritos, carpetas añadidas) y los ajustes de NekoWall?"; then
-            hacer rm -rf "$CONF/nekowall" "$CACHE/nekowall"
-            # Se conservó algún paquete o el plugin de vídeo: su registro hace falta para quitarlos otro día.
-            if [ -f "$REGISTRO" ] || [ -f "$(dirname "$REGISTRO")/plugin-video" ]; then
-                hacer find "$DATOS/nekowall" -mindepth 1 -maxdepth 1 ! -name instalador -exec rm -rf {} +
-            else
-                hacer rm -rf "$DATOS/nekowall"
-            fi
-        else
-            echo "   Se quedan en $DATOS/nekowall, $CONF/nekowall y $CACHE/nekowall."
-        fi
-    fi
-    echo
-    if [ "$SIMULAR" = 1 ]; then paso "Simulación terminada: no se ha quitado ni cambiado nada."; exit 0; fi
-    paso "NekoWall desinstalado. Tus fondos siguen en su sitio."
-    echo "   El código sigue en $DIR: bórralo cuando quieras."
-    exit 0
-}
-
-[ "$QUITAR" = 0 ] || desinstalar
 
 if [ -z "$ESCRITORIO" ]; then
     case "$(printf '%s' "${XDG_CURRENT_DESKTOP:-}" | tr '[:upper:]' '[:lower:]')" in
@@ -502,7 +270,16 @@ elif [ "$GESTOR" = apt ]; then
     PAQUETES="$DEB_COMUNES $DEB_KDE"
 fi
 
-paso "Escritorio: $NOMBRE · paquetes con: $GESTOR · permisos con: $ROOT$( [ "$SIMULAR" = 1 ] && echo ' · MODO SIMULACIÓN')"
+# Precompilado: sin lo de compilar (Go, gcc, git, pkg-config); las bibliotecas de Qt, sin sus cabeceras.
+if [ "$PRECOMPILADO" = 1 ]; then
+    case "$GESTOR" in
+        xbps) PAQUETES=$(echo $PAQUETES | sed 's/\bqt6-base-devel\b/qt6-base/; s/\bqt6-declarative-devel\b/qt6-declarative/') ;;
+        apt) PAQUETES=$(echo $PAQUETES | sed 's/\bqt6-base-dev\b/libqt6widgets6 libqt6network6 qt6-qpa-plugins/; s/\bqt6-declarative-dev\b/libqt6quickcontrols2-6/') ;;
+    esac
+    PAQUETES=$(for p in $PAQUETES; do case "$p" in git|go|golang-go|gcc|base-devel|build-essential|pkg-config|pkgconf) ;; *) echo "$p" ;; esac; done | tr '\n' ' ')
+fi
+
+paso "Escritorio: $NOMBRE · paquetes con: $GESTOR · permisos con: $ROOT$( [ "$PRECOMPILADO" = 1 ] && echo ' · versión precompilada')$( [ "$SIMULAR" = 1 ] && echo ' · MODO SIMULACIÓN')"
 
 empezar_registro
 
@@ -516,7 +293,7 @@ if [ "$GESTOR" = pacman ]; then
         paso "Todas las dependencias de los repositorios ya están instaladas."
     else
         paso "Faltan:$FALTAN"
-        preguntar "¿Instalarlas ahora con $ROOT pacman?" || error "sin estas dependencias NekoWall no se puede compilar."
+        preguntar "¿Instalarlas ahora con $ROOT pacman?" || error "sin estas dependencias NekoWall no se puede compilar ni usar."
         # shellcheck disable=SC2086
         hacer $ROOT pacman -S --needed $( [ "$SI" = 1 ] && echo --noconfirm ) $FALTAN \
             || error "no se pudieron instalar (en Artix, algunos paquetes vienen de los repos de Arch: instala artix-archlinux-support)."
@@ -565,7 +342,7 @@ if [ "$GESTOR" = apt ]; then
         paso "Todas las dependencias ya están instaladas."
     else
         paso "Faltan:$FALTAN"
-        preguntar "¿Instalarlas ahora con $ROOT apt-get?" || error "sin estas dependencias NekoWall no se puede compilar."
+        preguntar "¿Instalarlas ahora con $ROOT apt-get?" || error "sin estas dependencias NekoWall no se puede compilar ni usar."
         # «apt-get update» solo descarga la lista de paquetes al día: no actualiza nada del sistema.
         hacer $ROOT apt-get update || aviso "no se pudo actualizar la lista de paquetes: lo intento con la que hay."
         # shellcheck disable=SC2086
@@ -584,7 +361,7 @@ if [ -z "$FALTAN" ]; then
     paso "Todas las dependencias ya están instaladas."
 else
     paso "Faltan:$FALTAN"
-    preguntar "¿Instalarlas ahora con $ROOT xbps-install?" || error "sin estas dependencias NekoWall no se puede compilar."
+    preguntar "¿Instalarlas ahora con $ROOT xbps-install?" || error "sin estas dependencias NekoWall no se puede compilar ni usar."
     # shellcheck disable=SC2086
     if ! hacer $ROOT xbps-install -Sy $FALTAN; then
         # Causa típica en Void: el sistema no está al día y los repos ya traen otras versiones
@@ -643,6 +420,32 @@ if [ "$GESTOR" = apt ] && ! command -v matugen >/dev/null 2>&1 && [ ! -x "$HOME/
     fi
 fi
 
+# Steam (opcional): SteamCMD, el descargador oficial de Valve con el que NekoWall baja fondos del Workshop de Wallpaper
+# Engine, es un programa de 32 bits. NekoWall lo descarga solo al iniciar sesión; aquí van solo sus librerías.
+tiene_32bit() {
+    for f in /lib/ld-linux.so.2 /usr/lib32/ld-linux.so.2 /lib32/ld-linux.so.2 /usr/lib/ld-linux.so.2; do [ -e "$f" ] && return 0; done
+    return 1
+}
+if [ "$(uname -m)" = x86_64 ] && ! tiene_32bit \
+   && preguntar_no "¿Instalar las librerías de 32 bits que necesita SteamCMD para descargar fondos del Workshop de Steam? (opcional)"; then
+    case "$GESTOR" in
+        xbps)   # están en el repositorio multilib de Void: primero se añade el repositorio y luego se instalan
+            { hacer $ROOT xbps-install -Sy void-repo-multilib && hacer $ROOT xbps-install -Sy glibc-32bit libgcc-32bit; } \
+                || aviso "no se pudieron instalar: los fondos de Steam no se podrán descargar (lo demás funciona igual)." ;;
+        apt)
+            hacer $ROOT apt-get install $( [ "$SI" = 1 ] && echo -y ) lib32gcc-s1 \
+                || aviso "no se pudo instalar lib32gcc-s1: los fondos de Steam no se podrán descargar (lo demás funciona igual)." ;;
+        pacman)
+            if grep -q '^\[multilib\]' /etc/pacman.conf 2>/dev/null; then
+                hacer $ROOT pacman -S --needed $( [ "$SI" = 1 ] && echo --noconfirm ) lib32-gcc-libs \
+                    || aviso "no se pudo instalar lib32-gcc-libs: los fondos de Steam no se podrán descargar."
+            else
+                aviso "lib32-gcc-libs está en el repositorio multilib, que no tienes activado. Actívalo en /etc/pacman.conf"
+                echo "      (quita el # de las líneas [multilib] e Include) e instálalo con: sudo pacman -Sy lib32-gcc-libs"
+            fi ;;
+    esac
+fi
+
 apuntar
 
 # El yt-dlp de Debian se queda en la versión con la que salió, y YouTube cambia a menudo.
@@ -664,10 +467,16 @@ if [ "$ESCRITORIO" = kde ] && [ ! -d "/usr/share/plasma/wallpapers/$PLUGIN_VIDEO
     fi
 fi
 
+[ "$PORTABLE" = 1 ] && { paso "Listo: abre NekoWall con  $DIR/nekowall-gui  (todo se guarda en $DIR/datos)."; exit 0; }
 [ "$SOLO_DEPS" = 1 ] && { paso "Listo (solo dependencias)."; exit 0; }
 
 # ── 2. Compilar ─────────────────────────────────────────────────────────────
-[ -f "$DIR/go.mod" ] || error "ejecuta el script desde la carpeta del código de NekoWall."
+if [ "$PRECOMPILADO" = 1 ]; then
+    PROGRAMAS="$DIR/bin"
+    paso "Versión precompilada: no hace falta compilar."
+else
+PROGRAMAS="$DIR/build"
+[ -f "$DIR/go.mod" ] || error "ejecuta el script desde la carpeta del código de NekoWall (o desde la versión precompilada)."
 preguntar "¿Compilar NekoWall ahora? (unos minutos la primera vez)" || { paso "Listo. Para compilar más tarde, mira el README."; exit 0; }
 
 cd "$DIR"
@@ -694,6 +503,7 @@ paso "Compilando el núcleo…"
 hacer go build -trimpath -ldflags "-s -w" -o build/nekowall ./cmd/nekowall
 paso "Compilando la interfaz…"
 hacer go build -trimpath -ldflags "-s -w" -o build/nekowall-gui ./cmd/nekowall-gui
+fi
 
 # ── 3. Instalar para tu usuario ─────────────────────────────────────────────
 preguntar "¿Instalar NekoWall en ~/.local/bin y añadirlo al menú?" || { paso "Compilado en $DIR (sin instalar)."; exit 0; }
@@ -701,7 +511,10 @@ preguntar "¿Instalar NekoWall en ~/.local/bin y añadirlo al menú?" || { paso 
 BIN="$HOME/.local/bin"
 APPS="$HOME/.local/share/applications"
 hacer mkdir -p "$BIN" "$APPS"
-hacer install -m755 build/nekowall build/nekowall-gui "$BIN/"
+hacer install -m755 "$PROGRAMAS/nekowall" "$PROGRAMAS/nekowall-gui" "$BIN/"
+hacer install -m755 "$DIR/desinstalar.sh" "$BIN/nekowall-desinstalar"     # para quitarlo aunque ya no tengas el código
+# Dónde está el código: el desinstalador borra también lo compilado (build/, con el Go descargado).
+if [ "$SIMULAR" = 0 ] && [ "$PRECOMPILADO" = 0 ]; then mkdir -p "$(dirname "$REGISTRO")" && echo "$DIR" > "$(dirname "$REGISTRO")/codigo"; fi
 
 # El icono: si hay uno llamado «nekowall» en los temas (el que se haya puesto el usuario), ese; si no, el genérico de fondos.
 ICONO=preferences-desktop-wallpaper
@@ -811,10 +624,27 @@ else
     ATAJOS="Cierra sesión y vuelve a entrar una vez para que KDE active Meta+Alt+W (selector)."
 fi
 
+# ── Steam (opcional) ────────────────────────────────────────────────────────
+# SteamCMD, el descargador oficial de Valve, para los fondos del Workshop de Wallpaper Engine. Va a
+# ~/.local/share/nekowall/steamcmd (sin permisos de administrador). Si no se descarga ahora, NekoWall lo hace la primera
+# vez que se inicia sesión en Steam. La contraseña la pide SteamCMD y no se guarda.
+STEAMCMD="${XDG_DATA_HOME:-$HOME/.local/share}/nekowall/steamcmd"
+if [ "$(uname -m)" = x86_64 ] && { tiene_32bit || [ "$SIMULAR" = 1 ]; } && [ ! -x "$STEAMCMD/linux32/steamcmd" ] \
+   && preguntar_no "¿Descargar SteamCMD (unos 200 MB) para bajar fondos del Workshop de Wallpaper Engine? (opcional; también se puede más tarde desde NekoWall)"; then
+    if hacer "$BIN/nekowall" steam install; then
+        if preguntar_no "¿Iniciar sesión en Steam ahora? (hace falta una cuenta con Wallpaper Engine; la contraseña no se guarda)"; then
+            hacer "$BIN/nekowall" steam login \
+                || aviso "no se inició sesión: puedes hacerlo en NekoWall → Ajustes → Cuenta de Steam (o en la pestaña Steam de Workshop)."
+        fi
+    else
+        aviso "no se pudo descargar SteamCMD: NekoWall lo intentará de nuevo al iniciar sesión en Steam."
+    fi
+fi
+
 # ── Fin ─────────────────────────────────────────────────────────────────────
 echo
 if [ "$SIMULAR" = 1 ]; then paso "Simulación terminada: no se ha instalado ni cambiado nada."; exit 0; fi
-paso "NekoWall instalado."
+paso "NekoWall $("$BIN/nekowall" --version 2>/dev/null | sed 's/^NekoWall //') instalado."
 echo "   • Ábrelo desde el menú (NekoWall) o con:  $BIN/nekowall-gui"
 echo "   • $ATAJOS"
 echo "   • Primer paso: «Añadir carpeta…» con tus fondos."

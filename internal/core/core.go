@@ -7,6 +7,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/LostXXI/nekowall/internal/backend"
 	"github.com/LostXXI/nekowall/internal/library"
@@ -16,6 +17,7 @@ import (
 const (
 	keyCurrent  = "current_path"
 	keyPrevious = "previous_path"
+	keyOriginal = "original_path" // el fondo que tenía el escritorio antes de que NekoWall pusiera el primero
 )
 
 var (
@@ -58,6 +60,7 @@ func key(base, monitor string) string {
 // escritorio tuvo éxito.
 func (s *Service) Apply(w *backend.Wallpaper, monitor string) error {
 	before, _ := s.Backend.Current(monitor)
+	s.rememberOriginal(before)
 	if err := s.Backend.Apply(w, monitor); err != nil {
 		return err
 	}
@@ -145,6 +148,44 @@ func (s *Service) Step(delta int, monitor string) (*backend.Wallpaper, error) {
 		}
 	}
 	return list[idx], s.Apply(list[idx], monitor)
+}
+
+// rememberOriginal apunta, la primera vez, el fondo que tenía el escritorio antes de NekoWall: el que se vuelve a poner al
+// desinstalar. Solo si no es de la biblioteca ni una imagen que compuso NekoWall (si no, ya no es el original).
+func (s *Service) rememberOriginal(before *backend.Wallpaper) {
+	if before == nil || before.Path == "" || !sys.Exists(before.Path) || strings.HasPrefix(before.Path, sys.CacheDir()+"/") {
+		return
+	}
+	if _, ok, err := s.Library.State(keyOriginal); ok || err != nil {
+		return
+	}
+	if e, err := s.Library.GetByPath(before.Path); err != nil || e != nil {
+		return
+	}
+	s.Library.SetState(keyOriginal, before.Path)
+}
+
+// Original es el fondo que tenía el escritorio antes de NekoWall ("" si no se sabe o ya no existe).
+func (s *Service) Original() string {
+	p, ok, err := s.Library.State(keyOriginal)
+	if !ok || err != nil || !sys.Exists(p) {
+		return ""
+	}
+	return p
+}
+
+// ResetDesktop quita el fondo que puso NekoWall: vuelve al original o, si no se sabe, al predeterminado del escritorio.
+// Devuelve a cuál volvió ("" = el predeterminado).
+func (s *Service) ResetDesktop() (string, error) {
+	r, ok := s.Backend.(backend.Resetter)
+	if !ok {
+		return "", fmt.Errorf("en este escritorio (%s) NekoWall no sabe quitar el fondo: elige otro en sus ajustes", s.Backend.Name())
+	}
+	orig := s.Original()
+	if err := r.Reset(orig); err != nil {
+		return "", err
+	}
+	return orig, nil
 }
 
 // RestorePrevious vuelve al fondo anterior (y el actual pasa a ser «anterior»: alterna).

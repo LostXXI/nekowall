@@ -400,6 +400,98 @@ func (l *Library) ForgetFolder(path string) (bool, error) {
 	return n > 0, err
 }
 
+// FolderInfo es una carpeta recordada con cuántos fondos de la biblioteca tiene dentro.
+type FolderInfo struct {
+	Path   string
+	Count  int
+	Exists bool // false: disco sin montar o carpeta borrada
+}
+
+// FolderInfos son las carpetas recordadas con su recuento (los fondos de una subcarpeta recordada cuentan en las dos).
+func (l *Library) FolderInfos() ([]FolderInfo, error) {
+	folders, err := l.Folders()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]FolderInfo, 0, len(folders))
+	for _, f := range folders {
+		var n int
+		if err := l.db.QueryRow("SELECT COUNT(*) FROM wallpapers WHERE substr(path, 1, length(?1)) = ?1",
+			strings.TrimRight(f, "/")+"/").Scan(&n); err != nil {
+			return nil, dbErr(err)
+		}
+		out = append(out, FolderInfo{f, n, sys.IsDir(f)})
+	}
+	return out, nil
+}
+
+// RemoveFolder quita una carpeta de la biblioteca: deja de revisarse y sus fondos dejan de aparecer (los archivos no se
+// tocan). Los que también están en otra carpeta recordada se quedan. Devuelve los ids quitados (para sus miniaturas);
+// ok = false si la carpeta no estaba.
+func (l *Library) RemoveFolder(path string) (ids []string, ok bool, err error) {
+	path = strings.TrimRight(path, "/")
+	err = l.inTx(func(tx *sql.Tx) error {
+		res, err := tx.Exec("DELETE FROM folders WHERE path = ?1", path)
+		if err != nil {
+			return dbErr(err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		ok = true
+		others, err := column(tx, "SELECT path FROM folders")
+		if err != nil {
+			return dbErr(err)
+		}
+		inside := func(p string) bool {
+			for _, o := range others {
+				if strings.HasPrefix(p, strings.TrimRight(o, "/")+"/") {
+					return true
+				}
+			}
+			return false
+		}
+		r, err := tx.Query("SELECT id, path FROM wallpapers WHERE substr(path, 1, length(?1)) = ?1", path+"/")
+		if err != nil {
+			return dbErr(err)
+		}
+		var drop []string
+		for r.Next() {
+			var id, p string
+			if err := r.Scan(&id, &p); err != nil {
+				r.Close()
+				return dbErr(err)
+			}
+			if !inside(p) {
+				drop = append(drop, id)
+			}
+		}
+		r.Close()
+		for _, id := range drop {
+			if _, err := tx.Exec("DELETE FROM wallpapers WHERE id = ?1", id); err != nil {
+				return dbErr(err)
+			}
+		}
+		// Los ocultos de esa carpeta ya no hacen falta (si se vuelve a añadir, empieza de cero), salvo los que sigue
+		// revisando otra carpeta.
+		hidden, err := column(tx, "SELECT path FROM ignored WHERE substr(path, 1, length(?1)) = ?1", path+"/")
+		if err != nil {
+			return dbErr(err)
+		}
+		for _, p := range hidden {
+			if inside(p) {
+				continue
+			}
+			if _, err := tx.Exec("DELETE FROM ignored WHERE path = ?1", p); err != nil {
+				return dbErr(err)
+			}
+		}
+		ids = drop
+		return nil
+	})
+	return ids, ok, err
+}
+
 // SyncFolders vuelve a revisar las carpetas recordadas: añade los fondos nuevos (salvo los quitados a mano) y
 // marca los que ya no existen. Una carpeta que no existe (disco sin montar) se salta.
 func (l *Library) SyncFolders() (SyncReport, error) {
@@ -590,8 +682,9 @@ func (l *Library) Relocate(oldDir, newDir string) ([]Moved, error) {
 				}
 			}
 		}
-		// current_path / previous_path, también los de cada pantalla («current_path@HDMI-1»).
-		keys, err := column(tx, `SELECT key FROM state WHERE key IN ('current_path','previous_path')
+		// current_path / previous_path, también los de cada pantalla («current_path@HDMI-1»), la carpeta propia y el fondo
+		// que había antes de NekoWall.
+		keys, err := column(tx, `SELECT key FROM state WHERE key IN ('current_path','previous_path','default_folder','original_path')
 			OR key LIKE 'current\_path@%' ESCAPE '\' OR key LIKE 'previous\_path@%' ESCAPE '\'`)
 		if err != nil {
 			return dbErr(err)

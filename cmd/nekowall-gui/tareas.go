@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/LostXXI/nekowall/internal/backend"
 	"math"
 	"os/exec"
 	"path/filepath"
@@ -52,7 +53,13 @@ func (b *bridge) connectTasks() {
 	b.Handle("clipboardUrl", func(qml.Args) any { return linkIn(qml.Clipboard()) })
 	b.Do("linkInfo", func(a qml.Args) { b.linkInfo(strings.TrimSpace(a.Str(0))) })
 	b.Do("linkPreview", func(a qml.Args) { b.linkPreview(a.Str(0)) })
-	b.Do("linkDownload", func(a qml.Args) { b.linkDownload(a.Str(0), a.Str(1), a.Int(2), a.Bool(3), a.Str(4), a.Bool(5)) })
+	b.Do("linkDownload", func(a qml.Args) {
+		b.linkDownload(a.Str(0), a.Str(1), a.Int(2), a.Bool(3), a.Str(4), a.Bool(5), a.Bool(6))
+	})
+	b.Do("setLinkAudio", func(a qml.Args) {
+		qml.SetSetting(linkAudioKey, a.Bool(0))
+		b.Set(map[string]any{"linkAudio": a.Bool(0)})
+	})
 }
 
 func (b *bridge) showTask(text string) {
@@ -115,11 +122,12 @@ func (b *bridge) requestOptimize(path string) {
 func (b *bridge) openAdjust(path, name string) {
 	b.run(func(r result) {
 		if r.err != nil {
-			b.problem("No se pudo abrir la imagen: %v", r.err)
+			b.problem("No se pudo abrir el fondo: %v", r.err)
 			return
 		}
 		o := r.json()
 		b.Emit("adjustReady", map[string]any{"target": path, "name": name, "source": o.Get("source").Any,
+			"preview": o.Get("preview").Any, "video": o.Get("video").BoolOr(false),
 			"width": o.Get("width").Any, "height": o.Get("height").Any})
 	}, "fit-source", path)
 }
@@ -139,6 +147,9 @@ func (b *bridge) adjustImage(target, name string, scaleX, scaleY, x, y float64, 
 		}
 		args = append(args, "--scale-x", num(scaleX, 'g', 10), "--scale-y", num(scaleY, 'g', 10),
 			"--x", num(x, 'f', 2), "--y", num(y, 'f', 2), "--fill", fill)
+	}
+	if backend.KindOf(target) == backend.Video {
+		args = append(args, "--fps", "60") // los de un vídeo: los suyos, hasta 60
 	}
 	if applyNow {
 		args = append(args, "--apply")
@@ -275,7 +286,10 @@ func (b *bridge) linkPreview(url string) {
 	}, "link-preview", url)
 }
 
-func (b *bridge) linkDownload(url, format string, convertTo int, reencode bool, title string, applyAfter bool) {
+// linkAudioKey: la casilla «Con audio» de «Descargar con enlace» recuerda lo último elegido.
+const linkAudioKey = "links/audio"
+
+func (b *bridge) linkDownload(url, format string, convertTo int, reencode bool, title string, applyAfter, audio bool) {
 	if b.tasks.running {
 		b.problem("Espera a que termine la tarea en curso")
 		return
@@ -289,18 +303,33 @@ func (b *bridge) linkDownload(url, format string, convertTo int, reencode bool, 
 	if reencode {
 		args = append(args, "--reencode")
 	}
+	if audio {
+		args = append(args, "--audio")
+	}
 	b.runTask(func(r result) {
 		b.tasks.running = false
 		b.showTask("")
 		path := r.json().Get("path").StrOr("")
+		var missing []string
+		for _, m := range r.json().Get("missing").List() {
+			if t, ok := m.Str(); ok {
+				missing = append(missing, t)
+			}
+		}
 		switch {
 		case r.err != nil || path == "":
 			b.problem("No se pudo descargar «%s»: %v", title, r.err)
+			if r.err != nil && strings.Contains(r.err.Error(), "iniciar sesión en Steam") {
+				b.Emit("steamLoginNeeded")
+			}
 		case applyAfter:
 			b.applyFile(path) // también lo añade a la biblioteca
 		default:
 			b.doImport([]string{path}, nil, "", "")
 			b.notice("Descargado en nekowallpapers: %s", filepath.Base(path))
+		}
+		if r.err == nil && path != "" && len(missing) > 0 {
+			b.notice("La escena se grabó sin: %s (NekoWall aún no sabe dibujarlo)", strings.Join(missing, ", "))
 		}
 		if len(b.tasks.queue) > 0 { // lo que se pidió ajustar durante la descarga
 			b.nextJob()

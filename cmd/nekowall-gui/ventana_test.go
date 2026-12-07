@@ -212,9 +212,10 @@ func TestMainWindow(t *testing.T) {
 	wait(t, "la descarga", shows("grande (800p30)", "Bajado 1 2 (480p)"))
 
 	// Los ajustes llegan a la CLI y vuelven.
-	use("setVideoSettings", 2, false, 33)
-	wait(t, "los ajustes de pausa", func() bool {
-		return strings.Contains(sys.ReadText(gui.home+"/.config/nekowall/mate.conf"), "battery_level=33")
+	use("setVideoSettings", 2, false, 33, true, 40)
+	wait(t, "los ajustes de pausa y sonido", func() bool {
+		c := sys.ReadText(gui.home + "/.config/nekowall/mate.conf")
+		return strings.Contains(c, "battery_level=33") && strings.Contains(c, "sound=true") && strings.Contains(c, "volume=40")
 	})
 	use("registerMateShortcut")
 	wait(t, "los atajos", func() bool {
@@ -226,4 +227,18 @@ func TestMainWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait(t, "el cambio desde la terminal", shows("grande (800p30)★", "Bajado 1 2 (480p)"))
+
+	// Ajustes → Biblioteca: el gestor de archivos elegido se guarda, y quitar la carpeta quita sus fondos (no los archivos).
+	use("setFileManager", "org.kde.dolphin.desktop")
+	wait(t, "el gestor de archivos", func() bool { return preferredFileManager() == "org.kde.dolphin.desktop" })
+	use("setFileManager", "")
+	wait(t, "volver al automático", func() bool { return preferredFileManager() == "" })
+	use("removeFolder", dir)
+	wait(t, "quitar la carpeta", shows("Bajado 1 2 (480p)")) // la descarga está en nekowallpapers, que sigue
+	if !sys.Exists(dir + "/grande.mp4") {
+		t.Error("quitar la carpeta no debe borrar sus archivos")
+	}
+	if out, _ := exec.Command(b.cli, "folders").CombinedOutput(); strings.Contains(string(out), dir+" ") {
+		t.Error("la carpeta sigue en la biblioteca:", string(out))
+	}
 }

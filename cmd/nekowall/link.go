@@ -24,6 +24,7 @@ import (
 	"github.com/LostXXI/nekowall/internal/backend"
 	"github.com/LostXXI/nekowall/internal/hw"
 	"github.com/LostXXI/nekowall/internal/jsonv"
+	"github.com/LostXXI/nekowall/internal/steam"
 	"github.com/LostXXI/nekowall/internal/sys"
 )
 
@@ -34,7 +35,7 @@ import (
 // un archivo de vídeo o imagen.
 //
 // Para cada altura se ofrece un único formato, el más liviano de reproducir: H.264 si existe (casi todos los equipos lo
-// decodifican por hardware), si no VP9; AV1 solo si no hay otro. Siempre sin audio: un fondo no lo necesita. Si el sitio
+// decodifican por hardware), si no VP9; AV1 solo si no hay otro. Sin audio, salvo que se pida (--audio). Si el sitio
 // da una sola versión, se ofrecen además versiones más pequeñas que NekoWall crea convirtiendo el vídeo tras descargarlo.
 
 var (
@@ -57,6 +58,7 @@ type format struct {
 	ConvertTo int     `json:"convert_to"` // >0 = versión creada por NekoWall convirtiendo el original a esa altura
 	Reencode  bool    `json:"reencode"`   // misma altura, pero convertida (el original no le conviene a la gráfica)
 	Suits     bool    `json:"suits"`      // la gráfica lo reproduce bien (ver hw.Info.Suits)
+	Audio     bool    `json:"audio"`      // ya trae el audio dentro (no hace falta añadírselo)
 }
 
 // codecIDs pasa los nombres de codecs (abajo) a los de ffprobe.
@@ -109,6 +111,23 @@ func codecOf(vcodec string) (name string, rank int) {
 }
 
 // pickFormats elige un formato por altura de la lista de yt-dlp (solo vídeo, descarga directa por http).
+// hasAudio: el formato de yt-dlp trae sonido.
+func hasAudio(f jsonv.V) bool {
+	a := f.Get("acodec").StrOr("none")
+	return a != "none" && a != ""
+}
+
+// maxVideoHeight es la altura del formato de vídeo más grande (0 si no hay vídeo).
+func maxVideoHeight(raw []jsonv.V) int {
+	h := 0
+	for _, f := range raw {
+		if f.Get("vcodec").StrOr("") != "none" {
+			h = max(h, f.Get("height").Int())
+		}
+	}
+	return h
+}
+
 func pickFormats(raw []jsonv.V) []format {
 	type ranked struct {
 		format
@@ -126,7 +145,7 @@ func pickFormats(raw []jsonv.V) []format {
 			rank += len(codecs)
 		}
 		r := ranked{format{ID: f.Get("format_id").StrOr(""), Width: f.Get("width").Int(), Height: h, FPS: f.Get("fps").NumOr(0),
-			Ext: f.Get("ext").StrOr("mp4"), Codec: name}, rank}
+			Ext: f.Get("ext").StrOr("mp4"), Codec: name, Audio: hasAudio(f)}, rank}
 		for _, k := range []string{"filesize", "filesize_approx"} {
 			if n, ok := f.Get(k).Num(); ok {
 				size := int64(n)
@@ -246,6 +265,9 @@ func probeDirect(url string) (map[string]any, error) {
 
 // linkInfo es `nekowall link-info <url>`: título, miniatura, vista previa y formatos (de menor a mayor).
 func linkInfo(url string) (map[string]any, error) {
+	if id, ok := steam.IDFromURL(url); ok { // un fondo del Workshop de Wallpaper Engine (enlace o número)
+		return steamLinkInfo(id)
+	}
 	if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") {
 		return nil, errors.New("pega un enlace que empiece por https://")
 	}
@@ -284,13 +306,16 @@ func linkInfo(url string) (map[string]any, error) {
 			v["title"], v["thumbnail"], v["webpage_url"], v["direct_url"] = d.Get("title").Any, d.Get("thumbnail").Any, url, u
 			return v, nil
 		}
+		if h := maxVideoHeight(raw); h > 0 {
+			return nil, fmt.Errorf("este vídeo solo está en %dp o menos: como fondo se vería borroso (NekoWall usa 360p o más)", h)
+		}
 		return nil, errors.New("no encontré ningún vídeo en ese enlace")
 	}
 	preview, previewCodec := previewOf(raw)
 	return map[string]any{
 		"title": d.Get("title").Any, "duration": d.Get("duration").Any, "thumbnail": d.Get("thumbnail").Any,
 		"webpage_url": d.Get("webpage_url").StrOr(url), "preview": preview, "preview_codec": previewCodec, "image": false,
-		"formats": roundFps(addConversions(formats)),
+		"formats": roundFps(addConversions(formats)), "audio": slices.ContainsFunc(raw, hasAudio),
 	}, nil
 }
 
@@ -363,12 +388,15 @@ type download struct {
 	url, format, title, outDir, tmpDir string
 	convertTo                          int
 	reencode                           bool
-	codec                              string // formato de la conversión: «auto» o un códec de ffprobe
+	audio                              bool     // con yt-dlp: añadirle el mejor audio (si el formato no lo trae)
+	codec                              string   // formato de la conversión: «auto» o un códec de ffprobe
+	rendered                           bool     // una escena ya grabada a la altura y el formato pedidos
+	missing                            []string // lo que una escena no pudo dibujar («partículas»…)
 }
 
 // run descarga a una carpeta temporal (para que la carpeta vigilada no vea archivos a medias), convierte si hace falta
 // y mueve el resultado a outDir. Devuelve la ruta final.
-func (d download) run() (string, error) {
+func (d *download) run() (string, error) {
 	if err := os.MkdirAll(d.outDir, 0o755); err != nil {
 		return "", err
 	}
@@ -384,7 +412,10 @@ func (d download) run() (string, error) {
 		bar = progress{0, 60}
 	}
 	fetch := d.withYtdlp
-	if d.format == "directo" || !hasYtdlp() {
+	switch {
+	case d.format == "steam":
+		fetch = d.withSteam
+	case d.format == "directo" || !hasYtdlp():
 		fetch = d.withCurl
 	}
 	result, err := fetch(bar)
@@ -392,12 +423,14 @@ func (d download) run() (string, error) {
 		return "", err
 	}
 	stem := safeName(d.title)
-	if d.convertTo > 0 {
+	if d.convertTo > 0 && !d.rendered {
 		c, err := convert(result, d.convertTo, 60, d.reencode, d.codec, progress{60, 40})
 		if err != nil {
 			return "", err
 		}
 		result = c.out
+		stem = fmt.Sprintf("%s (%dp)", stem, d.convertTo)
+	} else if d.rendered && d.convertTo > 0 {
 		stem = fmt.Sprintf("%s (%dp)", stem, d.convertTo)
 	}
 	ext := backend.Ext(result)
@@ -412,6 +445,9 @@ func (d download) run() (string, error) {
 	})
 	if err := move(result, dest); err != nil {
 		return "", err
+	}
+	if id, ok := steam.IDFromURL(d.url); ok && d.format == "steam" {
+		steam.Remember(id, dest) // para marcarlo como «Descargado» en el Workshop de Steam
 	}
 	wholeBar.report(100)
 	return dest, nil
@@ -480,7 +516,15 @@ func (d download) withCurl(bar progress) (string, error) {
 
 func (d download) withYtdlp(bar progress) (string, error) {
 	var stderr bytes.Buffer
-	c := exec.Command("yt-dlp", "--no-playlist", "--no-warnings", "--newline", "--no-part", "--socket-timeout", "20", "-f", d.format,
+	formats := d.format
+	if d.audio {
+		// El audio en AAC (m4a) cabe en el mismo MP4; mejor estéreo (YouTube también ofrece 5.1 a ~390 kbps, que
+		// triplica lo que pesa un vídeo de 360p). Si no hay m4a, el que haya (y entonces, si no cabe, sale MKV). Si el
+		// sitio no tiene audio aparte, el formato tal cual.
+		formats = fmt.Sprintf("%[1]s+bestaudio[ext=m4a][audio_channels<=2]/%[1]s+bestaudio[ext=m4a]/%[1]s+bestaudio/%[1]s", d.format)
+	}
+	c := exec.Command("yt-dlp", "--no-playlist", "--no-warnings", "--newline", "--no-part", "--socket-timeout", "20", "-f", formats,
+		"--merge-output-format", "mp4/mkv",
 		"-o", filepath.Join(d.tmpDir, "descarga.%(ext)s"), "--progress-template", "download:avance %(progress._percent_str)s",
 		"--print", "after_move:filepath", "--", d.url)
 	c.Stderr = &stderr

@@ -4,6 +4,7 @@
 #include "puente.h"
 
 #include <QAbstractListModel>
+#include <QBuffer>
 #include <QApplication>
 #include <QClipboard>
 #include <QCollator>
@@ -59,6 +60,12 @@ static QString text(const char *s) { return QString::fromUtf8(s); }
 static void event(const char *name) { nkEvent(const_cast<char *>(name)); }
 
 // ── Programa ────────────────────────────────────────────────────────────────
+
+extern "C" void nk_settings_home(const char *dir)
+{
+    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, QString::fromUtf8(dir));
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, QString::fromUtf8(dir));
+}
 
 extern "C" void nk_init(int argc, char **argv, int widgets)
 {
@@ -133,6 +140,22 @@ extern "C" int nk_cursor_screen(void)
 extern "C" char *nk_clipboard(void) { return copy(QGuiApplication::clipboard()->text().toUtf8()); }
 
 extern "C" int nk_trash(const char *path) { return QFile::moveToTrash(text(path)); }
+
+extern "C" int nk_render_icon(const void *data, int64_t len, const char *format, const char *out, int size)
+{
+    QByteArray bytes(static_cast<const char *>(data), len);
+    QBuffer buffer(&bytes);
+    QImageReader reader(&buffer, QByteArray(format));
+    QSize s = reader.size();   // en SVG, el tamaño que dice el dibujo
+    if (!s.isValid() || s.isEmpty())
+        s = QSize(size, size);
+    // Cabe en size×size; los SVG se dibujan a ese tamaño (nítidos), las imágenes pequeñas no se agrandan.
+    if (s.width() > size || s.height() > size || qstrcmp(format, "svg") == 0)
+        s.scale(size, size, Qt::KeepAspectRatio);
+    reader.setScaledSize(s);
+    const QImage image = reader.read();
+    return !image.isNull() && image.save(text(out), "PNG");
+}
 
 extern "C" char *nk_setting(const char *key)
 {

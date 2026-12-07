@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
 // «Pegar enlace»: descargar un fondo desde un enlace (YouTube, Reddit, una página con vídeo, un archivo
-// directo…). Vista previa FIJA a la izquierda; los formatos, de menor a mayor, en un carrusel a la
-// derecha que se desplaza por su cuenta. Se descarga sin audio a nekowallpapers.
+// directo, un fondo del Workshop de Wallpaper Engine en Steam…). Vista previa FIJA a la izquierda; los formatos, de menor a mayor, en un carrusel a la
+// derecha que se desplaza por su cuenta. Se descarga a nekowallpapers, sin audio salvo que se marque «Con audio».
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -30,6 +30,11 @@ Popup {
     }
 
     readonly property var formats: info ? info.formats : []
+    readonly property var steam: info && info.steam ? info.steam : null      // datos si es un fondo del Workshop de Steam
+    // Se puede descargar: hay formatos y, si es de Steam, hay sesión iniciada.
+    readonly property bool canDownload: choice >= 0 && formats.length > 0 && !Bridge.taskActive
+                                        && (!steam || steam.local || Bridge.steam.loggedIn === true)
+                                        && !(steam && steam.needsEngine)
     readonly property int screenH: Math.max(1, Bridge.fitHeight())
 
     function openWith(text) {
@@ -88,7 +93,9 @@ Popup {
     function download(applyAfter) {
         const f = formats[choice]
         const url = info.direct_url ? info.direct_url : analyzed
-        Bridge.linkDownload(url, f.id, f.convert_to, f.reencode === true, info.title || "fondo", applyAfter)
+        // Con audio solo si el sitio lo tiene aparte (yt-dlp) y el formato elegido no lo trae ya dentro.
+        const audio = info.audio === true && Bridge.linkAudio && f.audio !== true
+        Bridge.linkDownload(url, f.id, f.convert_to, f.reencode === true, info.title || "fondo", applyAfter, audio)
         close()
     }
     function durationText(s) {
@@ -144,7 +151,7 @@ Popup {
                 id: urlField
                 Layout.fillWidth: true
                 Layout.columnSpan: win.narrow ? 2 : 1
-                placeholderText: "Pega aquí el enlace: YouTube, Reddit, una página con vídeo o el enlace directo a un vídeo…"
+                placeholderText: "Pega aquí el enlace: YouTube, Reddit, el Workshop de Steam, una página con vídeo o un vídeo directo…"
                 selectByMouse: true
                 onAccepted: dlg.analyze()
             }
@@ -189,12 +196,13 @@ Popup {
                     radius: 6
                     clip: true
 
-                    Image {
+                    AnimatedImage {          // animada: las vistas previas del Workshop de Steam suelen ser GIF
                         anchors.fill: parent
                         source: dlg.info && dlg.info.thumbnail ? dlg.info.thumbnail : ""
                         fillMode: Image.PreserveAspectFit
                         asynchronous: true
                         visible: !videoLoader.item || !videoLoader.item.ready
+                        playing: visible && dlg.visible
                     }
                     Loader {
                         id: videoLoader
@@ -230,6 +238,15 @@ Popup {
                         visible: !dlg.analyzing && !dlg.info
                         text: dlg.error !== "" ? dlg.error
                               : "Pega un enlace y pulsa «Analizar» para ver la vista previa y los formatos."
+                    }
+                    Texto {                    // fondo para adultos sin aceptar: la vista previa no se enseña
+                        anchors.centerIn: parent
+                        width: parent.width - 60
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        color: "white"
+                        visible: !!(dlg.steam && dlg.steam.adult && !dlg.info.thumbnail)
+                        text: "Vista previa oculta: contenido para adultos (" + (dlg.steam ? dlg.steam.rating : "") + ")."
                     }
                     Button {
                         anchors.left: parent.left
@@ -287,6 +304,89 @@ Popup {
                         opacity: 0.75
                         size: 0.9
                     }
+                    // ── Workshop de Steam: por qué no se puede, o falta iniciar sesión ──
+                    Texto {
+                        Layout.fillWidth: true
+                        visible: !!dlg.steam
+                        size: 0.9
+                        opacity: 0.75
+                        wrapMode: Text.Wrap
+                        text: dlg.steam ? "Workshop de Wallpaper Engine · "
+                                          + ({ video: "Vídeo", scene: "Escena", web: "Web", application: "Programa" }[dlg.steam.type] || "Fondo")
+                                          + (dlg.steam.rating ? " · " + dlg.steam.rating : "") : ""
+                    }
+                    Button {
+                        visible: !!dlg.steam
+                        text: "Suscribirse en Steam…"
+                        icon.name: "bookmark-new"
+                        onClicked: Bridge.openSteamPage(dlg.steam.id)
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 400
+                        ToolTip.text: "Abre su página en Steam (en el cliente, si lo tienes): pulsa «Suscribirse» allí y queda en tu perfil. "
+                                      + "NekoWall no toca tu cuenta. Si tienes Wallpaper Engine, Steam lo descarga y NekoWall usa esa copia."
+                    }
+                    // ── Escenas: se dibujan y se graban en un vídeo en bucle ──
+                    Texto {
+                        Layout.fillWidth: true
+                        visible: !!(dlg.steam && dlg.steam.type === "scene" && dlg.steam.compatible)
+                        size: 0.9
+                        wrapMode: Text.Wrap
+                        text: !dlg.steam ? ""
+                              : "NekoWall dibuja la escena y la graba en un vídeo en bucle de 30 segundos (tarda un poco). "
+                                + (dlg.steam.local
+                                   ? (dlg.steam.missing && dlg.steam.missing.length
+                                      ? "No se verán: " + dlg.steam.missing.join(", ") + "."
+                                      : "Se verá completa.")
+                                   : "Si usa textos, relojes o scripts, por ahora no se verán.")
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        visible: !!(dlg.steam && dlg.steam.needsEngine && dlg.steam.compatible)
+                        implicitHeight: engineText.implicitHeight + 20
+                        radius: 8
+                        color: Qt.rgba(0.95, 0.65, 0.15, 0.12)
+                        border.color: Qt.rgba(0.95, 0.65, 0.15, 0.7)
+                        Texto {
+                            id: engineText
+                            anchors { fill: parent; margins: 10 }
+                            wrapMode: Text.Wrap
+                            text: "Para las escenas hace falta Wallpaper Engine instalado con SteamCMD (unos 770 MB): NekoWall "
+                                  + "usa sus shaders, pero no lo abre. Todavía no se puede instalar desde aquí."
+                        }
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        visible: !!(dlg.steam && (!dlg.steam.compatible || (!Bridge.steam.loggedIn && !dlg.steam.local)))
+                        implicitHeight: steamBox.implicitHeight + 20
+                        radius: 8
+                        color: Qt.rgba(0.95, 0.65, 0.15, 0.12)
+                        border.color: Qt.rgba(0.95, 0.65, 0.15, 0.7)
+                        ColumnLayout {
+                            id: steamBox
+                            anchors { fill: parent; margins: 10 }
+                            spacing: 8
+                            Texto {
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                text: !dlg.steam ? ""
+                                      : !dlg.steam.compatible ? dlg.steam.reason
+                                      : "Para descargar fondos del Workshop hay que iniciar sesión con una cuenta de Steam que "
+                                        + "tenga Wallpaper Engine (no hace falta abrirlo)."
+                            }
+                            Button {
+                                visible: !!(dlg.steam && dlg.steam.compatible && !Bridge.steam.loggedIn && !dlg.steam.local)
+                                text: "Iniciar sesión en Steam"
+                                icon.name: "im-user"
+                                onClicked: steamLoginDialog.begin()
+                            }
+                            Button {
+                                visible: !!(dlg.steam && dlg.steam.adult && !Bridge.steam.adult)
+                                text: "Permitir contenido para adultos…"
+                                onClicked: adultDialog.ask(() => dlg.analyze())
+                            }
+                        }
+                    }
+
                     Texto {
                         visible: dlg.formats.length > 0
                         text: "Formato (de menor a mayor)"
@@ -346,6 +446,15 @@ Popup {
                         }
                     }
 
+                    CheckBox {
+                        Layout.topMargin: 6
+                        visible: dlg.formats.length > 0 && dlg.info && dlg.info.audio === true && !dlg.steam
+                        text: "Con audio"
+                        checked: Bridge.linkAudio
+                        onToggled: Bridge.setLinkAudio(checked)
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Descarga también el sonido. Se oye si activas «Reproducir el sonido de los vídeos» en Ajustes."
+                    }
                     Texto {
                         Layout.fillWidth: true
                         Layout.topMargin: 10
@@ -353,7 +462,15 @@ Popup {
                         wrapMode: Text.Wrap
                         size: 0.9
                         opacity: 0.7
-                        text: "Se descarga sin audio (un fondo no lo necesita y pesa menos) a la carpeta nekowallpapers, "
+                        text: dlg.steam && dlg.steam.local
+                              ? "Ya está en tu equipo (es una de tus suscripciones): se usa esa copia, sin descargar nada. "
+                                + "El vídeo pasa a la carpeta nekowallpapers y aparece solo en tu biblioteca."
+                              : dlg.steam
+                              ? "Se descarga con SteamCMD (Wallpaper Engine no se abre) y queda solo el vídeo, en la carpeta "
+                                + "nekowallpapers; aparece sola en tu biblioteca y funciona sin conexión."
+                              : (dlg.info && dlg.info.audio === true && Bridge.linkAudio
+                                 ? "Se descarga con audio a la carpeta nekowallpapers, "
+                                 : "Se descarga sin audio (pesa menos) a la carpeta nekowallpapers, ")
                               + "y aparece sola en tu biblioteca."
                               + "\n\nMoeWalls: su botón «Download» no se puede usar desde aquí. Descarga el vídeo en su web "
                               + "y arrástralo a NekoWall, o pega aquí el enlace del archivo."
@@ -377,14 +494,14 @@ Popup {
                 Button {
                     text: "Descargar"
                     icon.name: "download"
-                    enabled: dlg.choice >= 0 && dlg.formats.length > 0 && !Bridge.taskActive
+                    enabled: dlg.canDownload
                     onClicked: dlg.download(false)
                 }
                 Button {
                     text: "Descargar y aplicar"
                     icon.name: "dialog-ok-apply"
                     highlighted: true
-                    enabled: dlg.choice >= 0 && dlg.formats.length > 0 && !Bridge.taskActive
+                    enabled: dlg.canDownload
                     onClicked: dlg.download(true)
                 }
             }

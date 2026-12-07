@@ -287,8 +287,40 @@ func coverFrame(iw, ih, sw, sh int) frame {
 // filter es el filtro de ffmpeg del encuadre de una imagen de iw×ih. Solo se escala la parte visible (rápido aunque el
 // zoom sea grande).
 func (f frame) filter(iw, ih int) (string, error) {
+	fg, px, py, err := f.visible(iw, ih, "lanczos")
+	if err != nil {
+		return "", err
+	}
+	if f.black {
+		return fmt.Sprintf("color=c=black:s=%dx%d:d=1[bg];[0:v]%s[fg];[bg][fg]overlay=%d:%d:shortest=1,format=yuvj444p", f.sw, f.sh, fg, px, py), nil
+	}
+	return fmt.Sprintf("[0:v]split=2[a][b];"+
+		"[a]scale=%d:%d:force_original_aspect_ratio=increase,crop=%[1]d:%[2]d,gblur=sigma=30,eq=brightness=-0.06[bg];"+
+		"[b]%[3]s[fg];[bg][fg]overlay=%[4]d:%[5]d,format=yuvj444p", f.sw, f.sh, fg, px, py), nil
+}
+
+// videoFilter es lo mismo para cada fotograma de un vídeo a fps fotogramas por segundo; la salida se llama [v]. El
+// desenfoque del fondo se hace a un cuarto del tamaño (en un vídeo se repite en cada fotograma: así es mucho más rápido
+// y, desenfocado, no se nota).
+func (f frame) videoFilter(iw, ih, fps int) (string, error) {
+	fg, px, py, err := f.visible(iw, ih, "bicubic")
+	if err != nil {
+		return "", err
+	}
+	if f.black {
+		return fmt.Sprintf("color=c=black:s=%dx%d:r=%d[bg];[0:v]fps=%[3]d,%[4]s[fg];[bg][fg]overlay=%[5]d:%[6]d:shortest=1,format=yuv420p[v]",
+			f.sw, f.sh, fps, fg, px, py), nil
+	}
+	qw, qh := max(f.sw/4, 2)&^1, max(f.sh/4, 2)&^1
+	return fmt.Sprintf("[0:v]fps=%d,split=2[a][b];"+
+		"[a]scale=%d:%d:force_original_aspect_ratio=increase,crop=%[2]d:%[3]d,gblur=sigma=8,scale=%d:%d,eq=brightness=-0.06[bg];"+
+		"[b]%s[fg];[bg][fg]overlay=%d:%d,format=yuv420p[v]", fps, qw, qh, f.sw, f.sh, fg, px, py), nil
+}
+
+// visible recorta y escala la parte de la imagen que cae en la pantalla; (px, py) es dónde va.
+func (f frame) visible(iw, ih int, flags string) (fg string, px, py int, err error) {
 	if !(f.sx > 0 && f.sy > 0) || math.IsInf(f.sx+f.sy, 0) {
-		return "", errors.New("escala no válida")
+		return "", 0, 0, errors.New("escala no válida")
 	}
 	// En cada eje: parte de la imagen que cae dentro de la pantalla (en píxeles de la imagen) y dónde y con qué tamaño va.
 	axis := func(img, screen int, scale, pos float64) (from, size, dst, at int, ok bool) {
@@ -305,15 +337,97 @@ func (f frame) filter(iw, ih int) (string, error) {
 	cx, cw, dw, px, okx := axis(iw, f.sw, f.sx, f.x)
 	cy, ch, dh, py, oky := axis(ih, f.sh, f.sy, f.y)
 	if !okx || !oky {
-		return "", errors.New("la imagen quedó fuera de la pantalla")
+		return "", 0, 0, errors.New("la imagen quedó fuera de la pantalla")
 	}
-	fg := fmt.Sprintf("crop=%d:%d:%d:%d,scale=%d:%d:flags=lanczos", cw, ch, cx, cy, dw, dh)
-	if f.black {
-		return fmt.Sprintf("color=c=black:s=%dx%d:d=1[bg];[0:v]%s[fg];[bg][fg]overlay=%d:%d:shortest=1,format=yuvj444p", f.sw, f.sh, fg, px, py), nil
+	return fmt.Sprintf("crop=%d:%d:%d:%d,scale=%d:%d:flags=%s", cw, ch, cx, cy, dw, dh, flags), px, py, nil
+}
+
+// scaled es el mismo encuadre en una pantalla k veces más pequeña.
+func (f frame) scaled(k float64) frame {
+	return frame{sw: int(math.Round(float64(f.sw)*k/2)) * 2, sh: int(math.Round(float64(f.sh)*k/2)) * 2,
+		sx: f.sx * k, sy: f.sy * k, x: f.x * k, y: f.y * k, black: f.black}
+}
+
+// fitVideo encuadra un vídeo en la pantalla como fitImage (cada fotograma igual) y guarda «nombre (ancho×alto).mp4»
+// junto al original, en el formato que mejor decodifica la gráfica y con el audio tal cual. fps: máximo de fotogramas
+// por segundo (nunca más que el original).
+func fitVideo(src string, f frame, maxFps int, codec, fallbackDir string, bar progress) (converted, error) {
+	i, err := probe(src)
+	if err != nil {
+		return converted{}, err
 	}
-	return fmt.Sprintf("[0:v]split=2[a][b];"+
-		"[a]scale=%d:%d:force_original_aspect_ratio=increase,crop=%[1]d:%[2]d,gblur=sigma=30,eq=brightness=-0.06[bg];"+
-		"[b]%[3]s[fg];[bg][fg]overlay=%[4]d:%[5]d,format=yuvj444p", f.sw, f.sh, fg, px, py), nil
+	if gpu.Old() { // lo decodifica el procesador: pequeño y a 30 fps
+		maxFps = min(maxFps, gpu.MaxFps)
+		if f.sh > gpu.MaxHeight {
+			f = f.scaled(float64(gpu.MaxHeight) / float64(f.sh))
+		}
+	}
+	f.sw, f.sh = max(f.sw&^1, 2), max(f.sh&^1, 2) // yuv420p: medidas pares
+	fps := targetFps(i, maxFps)
+	filter, err := f.videoFilter(i.width, i.height, fps)
+	if err != nil {
+		return converted{}, err
+	}
+	info := hardware()
+	target := info.Target(codec, i.codec, i.bits, true)
+	dir := filepath.Dir(src)
+	if !dirWritable(dir) {
+		if dir = fallbackDir; dir == "" {
+			return converted{}, errors.New("no se puede escribir en la carpeta del vídeo")
+		}
+	}
+	out := freePath(dir, func(n int) string {
+		if n == 1 {
+			return fmt.Sprintf("%s (%dx%d).mp4", backend.Stem(src), f.sw, f.sh)
+		}
+		return fmt.Sprintf("%s (%dx%d-%d).mp4", backend.Stem(src), f.sw, f.sh, n)
+	})
+	tmp := partPath(out, "mp4")
+	args := []string{"-n", "10", "ffmpeg", "-hide_banner", "-v", "error", "-nostdin", "-y", "-nostats", "-progress", "pipe:1",
+		"-i", src, "-filter_complex", filter, "-map", "[v]", "-map", "0:a?"}
+	args = append(args, encoderArgs(target, !info.HWDecodes(target, 8))...)
+	c := exec.Command("nice", append(args, "-c:a", "copy", "-movflags", "+faststart", tmp)...)
+	err = runFfmpeg(c, tmp, i.duration, bar)
+	if err == nil {
+		err = os.Rename(tmp, out)
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return converted{}, err
+	}
+	bar.report(100)
+	return converted{out, hw.Encoder[target], false}, nil
+}
+
+// previewFrame es un fotograma del vídeo (a un 10 % de su duración, como mucho al segundo 3) a tamaño completo, para la
+// vista previa de «Ajustar». Se guarda en la caché.
+func previewFrame(src string) (string, error) {
+	i, err := probe(src)
+	if err != nil {
+		return "", err
+	}
+	st, err := os.Stat(src)
+	if err != nil {
+		return "", err
+	}
+	out := filepath.Join(sys.CacheDir(), "ajustar", fmt.Sprintf("%s-%d.jpg", backend.IDForPath(src), st.ModTime().Unix()))
+	if sys.NotEmpty(out) {
+		return out, nil
+	}
+	os.MkdirAll(filepath.Dir(out), 0o755)
+	old, _ := filepath.Glob(filepath.Join(filepath.Dir(out), backend.IDForPath(src)+"-*.jpg"))
+	for _, o := range old {
+		os.Remove(o)
+	}
+	at := strconv.FormatFloat(min(i.duration/10, 3), 'f', 2, 64)
+	tmp := partPath(out, "jpg")
+	_, stderr, err := sys.Exec("ffmpeg", "-hide_banner", "-v", "error", "-nostdin", "-y", "-ss", at, "-i", src,
+		"-frames:v", "1", "-q:v", "2", tmp)
+	if err != nil || !sys.NotEmpty(tmp) {
+		os.Remove(tmp)
+		return "", errors.New(sys.LastLine(stderr, "ffmpeg falló"))
+	}
+	return out, os.Rename(tmp, out)
 }
 
 // freePath es el primer nombre libre: name(1), name(2)… (así nunca se pisa un archivo que el escritorio está mostrando).

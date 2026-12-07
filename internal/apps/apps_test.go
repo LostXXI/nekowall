@@ -48,3 +48,23 @@ func TestFoldersOpenWithTheUsersFileManager(t *testing.T) {
 		t.Errorf("abrió «%s»", got)
 	}
 }
+
+func TestFileManagers(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", filepath.Join(data, "user"))
+	t.Setenv("XDG_DATA_DIRS", filepath.Join(data, "sys"))
+	write := func(dir, name, body string) {
+		os.MkdirAll(filepath.Join(data, dir, "applications"), 0o755)
+		os.WriteFile(filepath.Join(data, dir, "applications", name), []byte("[Desktop Entry]\n"+body), 0o644)
+	}
+	write("sys", "org.kde.dolphin.desktop", "Name=Dolphin\nExec=dolphin %u\nIcon=system-file-manager\nMimeType=inode/directory;\nCategories=Qt;KDE;System;FileTools;FileManager;\n")
+	write("sys", "thunar.desktop", "Name=Thunar File Manager\nName[es]=Gestor de archivos Thunar\nExec=thunar %F\nMimeType=inode/directory;\nCategories=System;FileManager;\n")
+	write("sys", "code.desktop", "Name=VS Code\nExec=code %F\nMimeType=inode/directory;text/plain;\nCategories=Development;\n") // abre carpetas, pero no es un gestor
+	write("sys", "caja-folder-handler.desktop", "Name=Caja\nExec=caja %U\nNoDisplay=true\nMimeType=inode/directory;\nCategories=FileManager;\n")
+	write("user", "thunar.desktop", "Name=Thunar\nHidden=true\n") // el usuario lo ocultó
+	t.Setenv("LANG", "es_CL.UTF-8")
+	got := FileManagers()
+	if len(got) != 1 || got[0].ID != "org.kde.dolphin.desktop" || got[0].Name != "Dolphin" {
+		t.Fatalf("%+v", got)
+	}
+}

@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LostXXI/nekowall"
 	"github.com/LostXXI/nekowall/internal/backend"
 	"github.com/LostXXI/nekowall/internal/colors"
 	"github.com/LostXXI/nekowall/internal/core"
@@ -49,7 +50,8 @@ type options []string
 
 // withValue son las opciones a las que sigue un valor.
 var withValue = []string{"--height", "--width", "--fps", "--scale", "--scale-x", "--scale-y", "--x", "--y", "--fill", "--monitor",
-	"--format", "--convert", "--codec", "--title", "--out", "--gui", "--pause-mode", "--battery", "--battery-level", "--folders", "--tone"}
+	"--format", "--convert", "--codec", "--title", "--out", "--gui", "--pause-mode", "--battery", "--battery-level", "--folders", "--tone",
+	"--sort", "--type", "--resolution", "--page", "--genre"}
 
 func (o options) has(name string) bool { return slices.Contains(o, name) }
 
@@ -121,7 +123,29 @@ func dbPath() string {
 	if p := os.Getenv("NEKOWALL_DB"); p != "" {
 		return p
 	}
-	return filepath.Join(sys.DataHome(), "nekowall/library.db")
+	return filepath.Join(sys.DataDir(), "library.db")
+}
+
+// followPortable: si la versión portable está en otra ruta que la última vez (el USB se montó en otro sitio, se movió la
+// carpeta, se copió), los fondos de dentro de ella se buscan en la ruta nueva. Las miniaturas viajan con ella.
+func followPortable(lib *library.Library) {
+	dir := sys.Portable()
+	if dir == "" {
+		return
+	}
+	const key = "portable_dir"
+	old, ok, err := lib.State(key)
+	if err != nil || ok && old == dir {
+		return
+	}
+	if ok {
+		if moved, err := lib.Relocate(old, dir); err == nil {
+			for _, m := range moved {
+				os.Rename(thumbPath(m.OldID), thumbPath(m.NewID))
+			}
+		}
+	}
+	lib.SetState(key, dir)
 }
 
 func thumbsDir() string { return filepath.Join(sys.CacheDir(), "thumbs") }
@@ -165,6 +189,9 @@ func defaultFolder(lib *library.Library) string {
 		return p
 	}
 	p = filepath.Join(picturesDir(), "nekowallpapers")
+	if d := sys.Portable(); d != "" { // la versión portable lleva sus fondos consigo
+		p = filepath.Join(d, "nekowallpapers")
+	}
 	if os.MkdirAll(p, 0o755) != nil {
 		return ""
 	}
@@ -238,6 +265,9 @@ func run(args []string) error {
 	case "help", "-h", "--help":
 		fmt.Print(help)
 		return nil
+	case "version", "--version":
+		fmt.Println("NekoWall", nekowall.Version())
+		return nil
 	case "gui":
 		return errors.New("usa el programa `nekowall-gui` (carpeta app/)")
 	case "hud":
@@ -287,6 +317,8 @@ func run(args []string) error {
 		return gpuCommand(opts)
 	case "hw":
 		return hwCommand(opts)
+	case "steam":
+		return steamCommand(opts)
 	case "_va-probe":
 		return vaProbe(opts)
 	case "peek":
@@ -310,6 +342,7 @@ func run(args []string) error {
 		return err
 	}
 	defer lib.Close()
+	followPortable(lib)
 	a := &app{Service: &core.Service{Library: lib, Backend: detectBackend()}, json: opts.has("--json")}
 	return f(a, slices.DeleteFunc(opts, func(s string) bool { return s == "--json" }))
 }
@@ -387,7 +420,7 @@ var commands = map[string]func(*app, options) error{
 	"sync": (*app).cmdSync, "folders": (*app).cmdFolders, "status": (*app).cmdStatus, "thumbs": (*app).cmdThumbs, "probe": (*app).cmdProbe,
 	"optimize": (*app).cmdOptimize, "link-info": (*app).cmdLinkInfo, "link-preview": (*app).cmdLinkPreview,
 	"link-download": (*app).cmdLinkDownload, "fit-source": (*app).cmdFitSource, "relocate": (*app).cmdRelocate,
-	"video-settings": (*app).cmdVideoSettings, "colors": (*app).cmdColors,
+	"video-settings": (*app).cmdVideoSettings, "colors": (*app).cmdColors, "desktop-reset": (*app).cmdDesktopReset,
 	colors.Updater: func(a *app, _ options) error { return colors.Update(a.Backend.Name(), a.mainWallpaper()) },
 }
 
@@ -519,6 +552,29 @@ func (a *app) cmdRestore(o options) error {
 	return applied("Restaurado", o, w, err)
 }
 
+// cmdDesktopReset es `nekowall desktop-reset`: quita el fondo que puso NekoWall (lo usa el desinstalador) y deja el que
+// tenía el escritorio antes o, si no se sabe, el predeterminado.
+func (a *app) cmdDesktopReset(o options) error {
+	orig, err := a.ResetDesktop()
+	if err != nil {
+		return err
+	}
+	// --uninstall (el desinstalador): también fuera de la barra de tareas.
+	if u, ok := a.Backend.(backend.Unpinner); ok && o.has("--uninstall") {
+		if err := u.Unpin(); err != nil {
+			fmt.Fprintln(os.Stderr, "aviso: no se pudo quitar NekoWall de la barra de tareas:", err)
+		}
+	}
+	if a.json {
+		printJSON(map[string]any{"original": orig})
+	} else if orig != "" {
+		fmt.Println("Fondo del escritorio: el que tenía antes de NekoWall (" + orig + ")")
+	} else {
+		fmt.Println("Fondo del escritorio: el predeterminado (no consta cuál había antes de NekoWall)")
+	}
+	return nil
+}
+
 func wallpaperJSON(w *backend.Wallpaper) any {
 	if w == nil {
 		return nil
@@ -647,6 +703,26 @@ func (a *app) cmdSync(options) error {
 }
 
 func (a *app) cmdFolders(o options) error {
+	if dir, ok := o.value("--remove"); ok {
+		if c, err := sys.Canonical(dir); err == nil {
+			dir = c
+		}
+		ids, ok, err := a.Library.RemoveFolder(dir)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("esa carpeta no está en la biblioteca: %s", dir)
+		}
+		for _, id := range ids {
+			os.Remove(thumbPath(id))
+		}
+		if a.json {
+			printJSON(map[string]any{"removed": len(ids)})
+			return nil
+		}
+		return say(fmt.Sprintf("Quitada de la biblioteca: %s (%d fondos; los archivos no se han tocado)", dir, len(ids)), nil)
+	}
 	if dir, ok := o.value("--forget"); ok {
 		if c, err := sys.Canonical(dir); err == nil {
 			dir = c
@@ -660,19 +736,28 @@ func (a *app) cmdFolders(o options) error {
 		}
 		return say("Ya no se revisa "+dir+" (sus fondos siguen en la biblioteca)", nil)
 	}
-	folders, err := a.Library.Folders()
+	folders, err := a.Library.FolderInfos()
 	if err != nil {
 		return err
 	}
+	own, _, _ := a.Library.State("default_folder")
 	if a.json {
-		printJSON(append([]string{}, folders...))
+		out := []any{}
+		for _, f := range folders {
+			out = append(out, map[string]any{"path": f.Path, "count": f.Count, "exists": f.Exists, "own": f.Path == own})
+		}
+		printJSON(out)
 		return nil
 	}
 	if len(folders) == 0 {
 		fmt.Println("No hay carpetas: añade una con «nekowall import <carpeta>».")
 	}
-	for _, d := range folders {
-		fmt.Println(d)
+	for _, f := range folders {
+		note := ""
+		if !f.Exists {
+			note = " · no está (¿disco sin montar?)"
+		}
+		fmt.Printf("%s (%d fondos%s)\n", f.Path, f.Count, note)
 	}
 	return nil
 }
@@ -689,7 +774,7 @@ func (a *app) cmdStatus(options) error {
 	c, kde := s.Capabilities, plasma.IsCurrentDesktop()
 	if a.json {
 		printJSON(map[string]any{
-			"backend": s.Backend, "kde": kde, "db": dbPath(), "thumbs_dir": thumbsDir(),
+			"backend": s.Backend, "kde": kde, "db": dbPath(), "thumbs_dir": thumbsDir(), "portable": sys.Portable(),
 			"capabilities": map[string]any{"static": c.Static, "video": c.Video, "per_monitor": c.PerMonitor, "pause": c.PauseVideo},
 			"current":      wallpaperJSON(s.Current), "monitors": monitorsJSON(s.Monitors),
 			"counts": map[string]any{"total": s.Counts.Total, "favorites": s.Counts.Favorites, "missing": missing},
@@ -704,6 +789,9 @@ func (a *app) cmdStatus(options) error {
 	}
 	fmt.Println("Fondo actual:", cur)
 	fmt.Printf("Biblioteca: %d fondos · %d favoritos · %d sin archivo\n", s.Counts.Total, s.Counts.Favorites, missing)
+	if d := sys.Portable(); d != "" {
+		fmt.Println("Versión portable: todo se guarda en", filepath.Join(d, "datos"))
+	}
 	return nil
 }
 
@@ -828,8 +916,20 @@ func (a *app) cmdVideoSettings(o options) error {
 		*dst, set = int(n), true
 		return nil
 	}
-	if err := errors.Join(number("--pause-mode", &s.Mode), number("--battery-level", &s.BatteryPercent)); err != nil {
+	if err := errors.Join(number("--pause-mode", &s.Mode), number("--battery-level", &s.BatteryPercent),
+		number("--volume", &s.Volume)); err != nil {
 		return err
+	}
+	if v, ok := o.value("--sound"); ok {
+		switch v {
+		case "on", "true", "1":
+			s.Sound = true
+		case "off", "false", "0":
+			s.Sound = false
+		default:
+			return fmt.Errorf("--sound espera on u off, no «%s»", v)
+		}
+		set = true
 	}
 	if v, ok := o.value("--battery"); ok {
 		switch v {
@@ -851,11 +951,17 @@ func (a *app) cmdVideoSettings(o options) error {
 		}
 	}
 	if a.json {
-		printJSON(map[string]any{"pause_mode": s.Mode, "battery_pauses": s.BatteryPauses, "battery_level": s.BatteryPercent, "plugin": available})
+		printJSON(map[string]any{"pause_mode": s.Mode, "battery_pauses": s.BatteryPauses, "battery_level": s.BatteryPercent,
+			"sound": s.Sound, "volume": s.Volume, "plugin": available})
 		return nil
 	}
 	yes := map[bool]string{true: "sí", false: "no"}
 	fmt.Println("Pausar el vídeo con:", []string{"ventana maximizada o a pantalla completa", "ventana activa", "cualquier ventana visible", "nunca"}[s.Mode])
 	fmt.Printf("Pausar con batería baja: %s (por debajo del %d %%)\n", yes[s.BatteryPauses], s.BatteryPercent)
+	if s.Sound {
+		fmt.Printf("Sonido de los vídeos: sí, volumen %d %%\n", s.Volume)
+	} else {
+		fmt.Println("Sonido de los vídeos: no")
+	}
 	return nil
 }

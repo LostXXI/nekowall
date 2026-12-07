@@ -18,6 +18,12 @@ uso desde la terminal y notas de desarrollo. Para instalar, mira el [README](../
   en MATE (máquina virtual).*
 - **Carpetas vigiladas**: las carpetas añadidas se revisan al abrir NekoWall y, mientras está abierto, al
   cambiar: lo que copies aparece solo y lo que borres desaparece. Lo que quitas a mano no vuelve.
+- **Carpetas de la biblioteca** (*Ajustes → Biblioteca*): la lista de carpetas con cuántos fondos tiene cada una, para
+  abrirlas, añadir otra o quitarla. Quitar una carpeta la deja de revisar y quita sus fondos de la biblioteca (los
+  archivos no se tocan; los que también están en otra carpeta añadida se quedan).
+- **Gestor de archivos** (*Ajustes → Biblioteca*): con cuál se abren las carpetas desde NekoWall (botones «Abrir» y
+  «Mostrar en la carpeta», y las carpetas de los iconos del escritorio). «Automático» usa el predeterminado del sistema;
+  la lista son los gestores instalados (los programas que abren carpetas y se presentan como gestor de archivos).
 - **Carpeta propia**: `nekowallpapers` dentro de la carpeta de Imágenes (`XDG_PICTURES_DIR`, normalmente
   `~/Pictures`). Se crea la primera vez y se vigila siempre; el botón **Mis fondos** la abre. Si la dejas de
   vigilar (`nekowall folders --forget …`), no se vuelve a crear.
@@ -39,7 +45,9 @@ uso desde la terminal y notas de desarrollo. Para instalar, mira el [README](../
   `qt6-multimedia`) y a la derecha los formatos de menor a mayor, con el de tu pantalla ya marcado. Por cada
   altura se elige el formato más liviano de reproducir entre los que tu gráfica decodifica (H.264, luego VP9; AV1
   solo si no hay otro), y cada formato dice si tu gráfica lo decodifica. Se
-  descarga sin audio a `nekowallpapers`. Si el sitio da una sola versión, NekoWall ofrece versiones más
+  descarga a `nekowallpapers`, sin audio salvo que marques **Con audio** (la casilla aparece si el sitio tiene
+  sonido y recuerda lo último elegido; con yt-dlp se le añade el mejor audio, en AAC si existe para que quepa en el
+  MP4). Si el sitio da una sola versión, NekoWall ofrece versiones más
   pequeñas convirtiendo el vídeo tras descargarlo. MoeWalls no se puede analizar (su botón de descarga usa un
   código propio): descarga en su web y arrastra el archivo. También: `nekowall-gui --link=<enlace>` abre esa ventana con el enlace ya analizado.
 - **Fondos oficiales de neko-void**: en neko-void, `/usr/share/backgrounds` (paquete `neko-backgrounds`) se
@@ -55,7 +63,16 @@ uso desde la terminal y notas de desarrollo. Para instalar, mira el [README](../
   `fondo (1920x1080).jpg`, junto al original (o en `nekowallpapers` si la carpeta es del sistema). La biblioteca
   usa la copia, conserva el favorito y, si era el fondo puesto, lo cambia por la copia. El original no se borra.
   Ejemplo medido: 1915×2456 PNG de 10,1 MB → 1,7 MB (SSIM 0,979) en 0,7 s.
+- **Ajustar vídeos**: los vídeos también tienen **Ajustar**, con la misma ventana (la vista previa muestra un
+  fotograma): mover, escala, estirar y relleno desenfocado o negro. Crea `vídeo (1920x1080).mp4` junto al original con
+  ese encuadre en cada fotograma, el audio tal cual, los fps del vídeo (hasta 60) y el formato que mejor decodifica tu
+  gráfica. Como con las imágenes, se parte siempre del original y la copia anterior se borra. En equipos con gráfica
+  antigua sale a 720p y 30 fps como mucho.
 - **Ahorro**: pausa del vídeo con ventanas maximizadas / activas / visibles y con batería baja.
+- **Sonido de los vídeos** (*Ajustes → Vídeo*, o `nekowall video-settings --sound on --volume 40`): apagado por
+  defecto. Encendido, el vídeo de fondo suena con ese volumen y se calla cuando el vídeo se pausa. En KDE lo aplica el
+  plugin de vídeo (sus opciones `MuteMode` y `Volume`); en X11, MATE, niri y wlroots, mpv, y los cambios llegan al
+  momento por su socket (sin reiniciar el vídeo).
 - **Colores del sistema según el fondo** (opcional; *Ajustes → Colores del sistema* o `nekowall colors on`): mira
   [cómo funciona](#colores-del-sistema-según-el-fondo).
 - **CLI** (`nekowall`) para usar todo desde la terminal o desde scripts.
@@ -223,7 +240,7 @@ Para quitarlo: borra ese archivo y la línea `include`.
   [pantalla] <ruta>`: Noctalia hace la transición y genera los colores del sistema a partir del fondo. Sin
   Noctalia, **awww** (`awww img`, NekoWall arranca `awww-daemon` si hace falta).
 - **Vídeos**: un **mpvpaper** por pantalla en la capa `bottom` (encima del fondo y debajo de las ventanas),
-  sin audio y en bucle. Debajo se pone un fotograma del vídeo, así los colores de Noctalia siguen al vídeo.
+  en bucle, con el sonido según Ajustes. Debajo se pone un fotograma del vídeo, así los colores de Noctalia siguen al vídeo.
 - **Pausa**: el vigilante `nekowall _niri-video` mira cada segundo las ventanas del escritorio activo de cada
   pantalla y pausa ese vídeo según Ajustes (ventana maximizada / activa / cualquiera / nunca, y batería
   baja). Medido en la VM: 40 % de CPU con el vídeo a la vista y 0 % con una ventana maximizada encima.
@@ -299,7 +316,7 @@ arranque va por el autostart XDG y el atajo se añade a mano; en Hyprland:
     desactivarlo) y se añade `nekowall_desktop = … --desktop`; en otros, autostart XDG. Proceso aparte
     (`nekowall-gui --desktop`), una sola instancia. No hace: arrastrar iconos hacia otros programas.
 - **Sin pcmanfm-qt**: imágenes con **awww** (si está) o **swaybg** (uno por pantalla).
-- **Vídeos**: **mpvpaper** por pantalla, sin audio ni configuración personal de mpv; debajo, un fotograma.
+- **Vídeos**: **mpvpaper** por pantalla, con el sonido según Ajustes y sin la configuración personal de mpv; debajo, un fotograma.
 - **Pausa**: `nekowall _wlr-video` mira las ventanas con **lswt** (maximizadas, activas, visibles) y pausa
   según Ajustes.
 - **No uses otro gestor de fondos a la vez** (Waywallen, swaybg en el autostart del compositor…): pelearían
@@ -383,24 +400,68 @@ ln -sf ../applications/nekowall.desktop ~/.local/share/kglobalaccel/nekowall.des
 **Icono propio:** guarda tu imagen como `~/.local/share/icons/hicolor/256x256/apps/nekowall.png` y vuelve a ejecutar
 `./install.sh` (o pon `Icon=nekowall` en el acceso). El instalador la usa y no la cambia al actualizar.
 
+## Versión
+
+El número está en un solo sitio, el archivo `VERSION` (ahora `0.1.0`), que va dentro de los dos programas al compilar.
+`nekowall --version` y `nekowall-gui --version` lo muestran, igual que *Ajustes → Acerca de*. Si el código no es
+exactamente el de esa versión publicada (la etiqueta `v0.1.0` de git), lleva detrás el commit: `0.1.0+3a1b2c4`, y
+`.modificado` si había cambios sin commit. Go apunta esos datos solo al compilar; con el código descargado de una
+versión (sin git) sale el número a secas. Para sacar otra versión: cambiar `VERSION` (y `version=` en
+`packaging/void/nekowall/template`), hacer el commit y la etiqueta `vX.Y.Z`.
+
+## Versión portable
+
+Si junto a `nekowall` y `nekowall-gui` hay un archivo llamado `portable` (vacío), NekoWall no escribe nada en tu carpeta
+personal: sus ajustes, la biblioteca, las cachés, SteamCMD y los ajustes de la ventana van en la carpeta `datos/` de al
+lado (`datos/config`, `datos/share`, `datos/cache`), y los fondos nuevos en `nekowallpapers/`, también al lado. Sirve
+para llevarlo en un USB o probarlo sin instalarlo. `nekowall status` dice si es la versión portable.
+
+- **Cambiar de ruta:** si la carpeta se mueve o se copia, o el USB se monta en otro sitio, al abrirla NekoWall actualiza
+  las rutas de los fondos de dentro (y sus miniaturas). Los fondos de fuera de la carpeta siguen donde estaban.
+- **Lo del escritorio** (el fondo puesto, el arranque al iniciar sesión y los atajos) sigue donde lo busca cada escritorio,
+  apuntando a la carpeta portable. Si el USB no está conectado al iniciar sesión, los vídeos no arrancan.
+- **Quitarla:** `./desinstalar.sh` dentro de la carpeta quita lo que dejó en el escritorio y borra `datos/`; tus fondos se
+  quedan en `nekowallpapers/`. Después se puede borrar la carpeta.
+  Si en el mismo equipo también hay un NekoWall instalado, el desinstalador de la portable solo detiene los programas
+  de su carpeta y solo quita los arranques que apuntan a ella.
+- **Cachés de Qt y de la gráfica** (el QML compilado y los sombreadores): también en `datos/cache`, no en `~/.cache`.
+  Los programas que abre NekoWall (gestor de archivos, navegador) no heredan esas rutas.
+- **Probado en un USB con NTFS** (montado con ntfs-3g en Debian 13): la biblioteca SQLite, las miniaturas, la
+  interfaz y mover la carpeta funcionan.
+- En USB con FAT32 o exFAT, SteamCMD no funciona (necesita permisos de ejecución y enlaces simbólicos): usa ext4 o
+  descarga los fondos de Steam desde una versión instalada.
+
 ## Desinstalar
 
-`./install.sh --uninstall` (con `--dry-run` solo muestra lo que haría):
+`desinstalar.sh` (instalado también como `~/.local/bin/nekowall-desinstalar`; `./install.sh --uninstall` lo llama). Sirve
+para la versión compilada con `install.sh`, la precompilada y la portable. Opciones: `--dry-run` (solo muestra lo que
+haría), `--yes`, `--keep-packages`.
 
-1. Para los vídeos, devuelve los iconos a pcmanfm-qt o Caja, y quita el arranque y los atajos (autostart, `wayfire.ini`,
-   `niri/nekowall.kdl`, atajos de MATE). Si el instalador desactivó otro gestor de fondos, ofrece volver a activarlo.
-2. Borra los dos programas, el acceso del menú y del escritorio, y lo compilado en la carpeta del código.
-3. **Paquetes:** `install.sh` compara los paquetes instalados antes y después, y apunta solo los nuevos en
+1. **El fondo:** `nekowall desktop-reset`. La primera vez que NekoWall pone un fondo apunta el que tenía el escritorio
+   (`original_path` en la biblioteca; solo si no es de la biblioteca ni una imagen que compuso NekoWall). Al desinstalar
+   vuelve ese; si no consta o ya no existe, el predeterminado: en KDE el del tema global (Breeze: «Next») con el plugin de
+   imágenes, en MATE `gsettings reset`, en XFCE se quitan sus `last-image`, en pcmanfm sin imagen y, sin programa de
+   escritorio, la ventana raíz en negro; en wlroots y niri se cierran los swaybg/mpvpaper de NekoWall (awww en negro).
+2. Para los vídeos y SteamCMD, devuelve los iconos a pcmanfm-qt o Caja, quita los colores del sistema si los seguía al
+   fondo, y quita el arranque y los atajos (autostart, `wayfire.ini`, `niri/nekowall.kdl`, atajos de MATE y de KDE en
+   `kglobalshortcutsrc`) y, en KDE, el icono fijado en la barra de tareas (`desktop-reset --uninstall`). Si el instalador
+   desactivó otro gestor de fondos, ofrece volver a activarlo. `wayfire.ini` queda sin nada de NekoWall: ni sus claves ni
+   sus comentarios «# nekowall (desactivado…)» (el escritorio de pcmanfm-qt vuelve siempre; el otro gestor de fondos, si
+   dices que no, se queda desactivado con un `#` normal), ni las secciones que quedaron vacías, ni la copia
+   `wayfire.ini.antes-de-nekowall`.
+3. Borra los programas (también `nekowall-desinstalar`), el acceso del menú y del escritorio, y lo compilado (`build/`,
+   con el Go descargado) en la carpeta del código: `install.sh` apunta cuál es en `~/.local/share/nekowall/instalador/codigo`.
+   También el matugen y el plugin de vídeo de KDE, si los puso `install.sh`, y los ajustes que Plasma guardaba del plugin.
+4. **Paquetes:** `install.sh` compara los paquetes instalados antes y después, y apunta solo los nuevos en
    `~/.local/share/nekowall/instalador/paquetes` (con sus dependencias y los de AUR). Al desinstalar propone quitar los de
    esa lista que ya no necesita ningún otro paquete. Puedes escribir los que quieras conservar. Lo que estaba
    antes de NekoWall no está en la lista, así que no se toca.
    - Versiones anteriores de `install.sh` no apuntaban nada. En Arch/Artix se deduce de `/var/log/pacman.log`; en Void no se
      puede saber, y el script lo dice en vez de adivinar.
-4. Pregunta si borras también la biblioteca y los ajustes (`~/.local/share/nekowall/`, `~/.config/nekowall/` y
-   `~/.cache/nekowall/`). Por defecto **no**, tampoco con `--yes`. Los fondos no se borran nunca.
-
-A mano: borra `~/.local/bin/nekowall`, `~/.local/bin/nekowall-gui` y `~/.local/share/applications/nekowall.desktop`, y los
-`nekowall-*.desktop` de `~/.config/autostart/`.
+5. Borra la biblioteca, los ajustes y las cachés: `~/.local/share/nekowall/` (SteamCMD, la sesión de Steam y las
+   descargas), `~/.config/nekowall/` (también los ajustes de la ventana, `nekowall.conf`), `~/.cache/nekowall/`
+   (miniaturas, vistas previas, Workshop) y `$XDG_RUNTIME_DIR/nekowall`. Si se quedó algún paquete o el plugin, se
+   conserva solo su registro, para poder quitarlos otro día. **Los fondos no se borran nunca.**
 
 ## Atajos de la ventana
 
@@ -419,7 +480,8 @@ nekowall next | previous | restore [--monitor PANTALLA]   Siguiente / anterior /
 nekowall favorite <id> [--off]       Marca o desmarca favorito
 nekowall remove <id>                 Quita de la biblioteca (no borra el archivo)
 nekowall sync                        Busca fondos nuevos (o borrados) en las carpetas añadidas
-nekowall folders [--forget <ruta>]   Carpetas que se revisan (o deja de revisar una)
+nekowall folders [--forget <ruta>]   Carpetas que se revisan, con cuántos fondos (o deja de revisar una)
+nekowall folders --remove <ruta>     Quita una carpeta de la biblioteca con sus fondos (no borra archivos)
 nekowall status [--json]             Escritorio, capacidades y fondo actual
 nekowall thumbs [--force]            Genera las miniaturas que falten
 nekowall optimize <id|ruta> [--height 1080] [--fps 30] [--replace-in-library]
@@ -486,6 +548,79 @@ Medido en una Intel UHD 620 con `intel-media-driver` 26.4: decodifica H.264, HEV
 
 En **Ajustes → Tu equipo y los vídeos** se ven las gráficas, lo que decodifica cada una y el formato que usan las
 conversiones («Automático» sigue a la gráfica). `nekowall hw` lo dice en la terminal.
+
+## Fondos de Wallpaper Engine (Workshop de Steam)
+
+En **Workshop → Steam · Wallpaper Engine** se busca en el Workshop de Wallpaper Engine sin salir de NekoWall: texto,
+orden (populares de la semana, recientes, más suscritos, mejor valorados), tipo (vídeos o escenas), género y
+resolución. **Mis suscripciones** enseña los fondos a los que estás suscrito en Steam que
+SteamCMD ya bajó a tu equipo (al instalar Wallpaper Engine con tu cuenta los baja todos): se usan sin volver a
+descargarlos, también sin conexión. Al elegir un fondo se abre «Descargar con enlace» con él. También puedes pegar ahí el
+enlace (`https://steamcommunity.com/sharedfiles/filedetails/?id=…`) o solo el número: NekoWall enseña el título, la
+miniatura y los formatos (el original y conversiones a tamaños menores o a un formato que tu gráfica decodifique).
+El botón **Suscribirse en Steam…** abre la página del fondo en el cliente de Steam (si está instalado; si no, en el
+navegador): al pulsar «Suscribirse» allí, queda en tu perfil de Steam. NekoWall no se suscribe por su cuenta porque
+necesitaría tu sesión web de Steam, y nunca la pide.
+
+- **Solo Wallpaper Engine:** la búsqueda va siempre al Workshop de Wallpaper Engine (app 431960) y se descarta cualquier
+  resultado de otra aplicación; un enlace del Workshop de otro juego da un error. Tampoco salen los ajustes (*Preset*),
+  los recursos (*Asset*), los fondos web ni los programas.
+- **Sin clave de Steam:** la búsqueda lee la página pública del Workshop (la misma que ves en el navegador), que trae los
+  resultados en un bloque de datos; los detalles de cada fondo salen de la API pública de Steam. Si Valve cambia esa
+  página, NekoWall lo dice («hace falta actualizar NekoWall») en vez de enseñar resultados raros.
+- **Miniaturas fijas:** muchas vistas previas son GIF animados que empiezan en negro (un fundido). En la cuadrícula se
+  enseña un fotograma del medio que no sea oscuro, guardado como JPG pequeña (5-35 KB) en `~/.cache/nekowall/steam-miniaturas`
+  (lo que no se usa en 30 días se borra). Así no ocupan memoria: un GIF animado guarda todos sus fotogramas (~7 MB). El
+  GIF se reproduce al elegir el fondo, en la ventana de descarga. Solo se preparan las que se ven, de 6 en 6.
+
+- **Sin Wallpaper Engine ni Steam:** se usa **SteamCMD**, el descargador oficial de Valve para la terminal. Hace falta una
+  cuenta de Steam que tenga Wallpaper Engine (Steam solo deja descargar su Workshop a quien lo tiene). SteamCMD se
+  descarga la primera vez que inicias sesión (unos 200 MB, en `~/.local/share/nekowall/steamcmd`, sin permisos de
+  administrador) y se ejecuta con esa carpeta como `HOME`, así que no crea `~/Steam`.
+- **Es de 32 bits:** necesita `glibc-32bit libgcc-32bit` en Void (repositorio `void-repo-multilib`), `lib32gcc-s1` en
+  Debian o `lib32-gcc-libs` en Arch (repositorio multilib). `install.sh` lo ofrece (opcional) y, al final, también
+  descargar SteamCMD e iniciar sesión en Steam desde la terminal (las dos preguntas son opcionales y por defecto «no»).
+- **La contraseña no se guarda:** se escribe con el botón **Iniciar sesión en Steam** (en la pestaña Steam de Workshop, en
+  *Ajustes → Cuenta de Steam* y en «Descargar con enlace») o en `nekowall steam login`,
+  se le pasa a SteamCMD por su entrada (nunca en la línea de órdenes) y se olvida. SteamCMD guarda solo un permiso de
+  sesión, como la app de Steam, y con él descarga sin volver a preguntar. Si Steam lo pide, se escribe el código de
+  Steam Guard (del correo o de la app del móvil). «Cerrar sesión» revoca ese permiso y borra la configuración.
+- **Solo queda el vídeo:** tras descargar, el vídeo se mueve a `nekowallpapers` (y se convierte si elegiste otro tamaño o
+  formato) y la carpeta que dejó SteamCMD se borra. El fondo funciona sin conexión. Una suscripción que ya estaba en el
+  equipo no se toca: se copia su vídeo.
+- **Contenido para adultos:** los fondos clasificados como *Questionable* o *Mature* están bloqueados al principio, como
+  en Steam: no se descargan y su miniatura no se enseña. Se activa en *Ajustes → Cuenta de Steam* confirmando que eres
+  mayor de edad (o con `nekowall steam adult on`). Solo afecta a Steam: el Workshop de Wallhaven sigue siendo solo apto.
+- **Escenas:** son imágenes por capas con efectos (olas, pulso, viento en el pelo, rayos de luz…) que Wallpaper Engine
+  dibuja en tiempo real. NekoWall las dibuja con su propio motor (`internal/scene`) y las graba en un **vídeo en bucle de
+  30 s** a la altura elegida (o la de la escena, hasta 2160p), con un fundido de 2 s entre el final y el principio para
+  que no se note el salto, en el formato que mejor decodifica tu gráfica. En un portátil con Intel UHD 620, 30 s en
+  1080p tardan unos 20 s.
+  - **Hace falta Wallpaper Engine instalado con SteamCMD** (unos 770 MB, en la carpeta de SteamCMD): las escenas usan
+    sus shaders base y sus efectos, que NekoWall no distribuye. No se abre ni se ejecuta: solo se leen sus archivos.
+  - **Cómo dibuja:** lee el `scene.pkg` (formato documentado por RePKG, licencia MIT; el lector es propio) y sus
+    texturas `.tex` (RGBA, DXT1/3/5, máscaras de 1 y 2 canales, PNG/JPG incrustados, LZ4, hojas de sprites de GIF). Los
+    shaders de Wallpaper Engine (GLSL con funciones de HLSL) se compilan con OpenGL 3.0 tras añadirles unas
+    definiciones (`mul`, `frac`, `lerp`, `saturate`…) y arreglar lo que HLSL perdona y GLSL no. Se dibuja sin ventana
+    (EGL «surfaceless» de Mesa, cargado con purego, sin cgo), así que funciona igual en X11, Wayland o sin escritorio.
+  - **Partículas** (`internal/scene/particles.go`, propio, a partir de la documentación pública del editor de partículas
+    y de los archivos de las escenas): emisores en esfera y en caja (ritmo, ráfaga, duración, retraso), inicializadores
+    (vida, tamaño, color, opacidad, velocidad, giro, velocidad angular, velocidad turbulenta; con exponente), operadores
+    (movimiento con gravedad y frenado, fundidos, cambios de opacidad, tamaño y color, oscilaciones, turbulencia con
+    ruido, giro, vórtice, atracción a puntos de control fijos), dibujo como sprites (hojas de sprites en secuencia o al
+    azar), estelas y cuerdas, mezcla aditiva o translúcida, texturas de 1 y 2 canales como opacidad (igual que Wallpaper
+    Engine), hijos (fijos, que siguen a cada partícula, al nacer y al morir) y los cambios de la capa (cantidad, ritmo,
+    vida, tamaño, opacidad, velocidad, color y brillo; un color distinto del blanco sustituye al de las partículas). Se
+    simulan en la CPU a paso fijo (1/fps) y de forma determinista, empezando unos segundos antes (lo que dure una
+    partícula, hasta 20 s, o su «starttime») para que el vídeo no empiece vacío; el fundido del final usa una segunda
+    simulación idéntica, así el bucle enlaza. No se simula lo que sigue al ratón ni la reacción al sonido; las partículas
+    que deforman el fondo (refracción) no se dibujan. Probado con las 42 escenas con partículas de una biblioteca real y
+    comparado con las vistas previas de sus autores.
+  - **Lo que aún no dibuja:** textos y relojes, scripts (SceneScript), marionetas (`.mdl`), luces, vídeos
+    dentro de la escena, modos de mezcla de color y algunos efectos de terceros con código que solo acepta HLSL. Se
+    graba sin ellos y se avisa: antes de descargar si la escena ya está en el equipo, y al terminar si no. El sonido y
+    lo que sigue al ratón no tienen sentido en un vídeo.
+- **Fondos web y programas:** no se pueden usar.
 
 ## Gráficas antiguas
 
@@ -557,7 +692,7 @@ Todo es Go, salvo el QML y un puente pequeño con Qt en C++, `internal/qml/puent
 - `internal/core`: orquestación (aplicar, siguiente/anterior, restaurar).
 - `internal/wlr` y `internal/niri`: compositores wlroots y niri. `internal/pause`: cuándo se pausa y opciones de mpv.
 - `internal/mate`: backend de MATE. Imágenes: gsettings `org.mate.background picture-filename`. Vídeo
-  (`video.go`): `xwinwrap` (ventana tipo escritorio, sin entrada `-ni`) + `mpv` en bucle sin audio, ENCIMA de la
+  (`video.go`): `xwinwrap` (ventana tipo escritorio, sin entrada `-ni`) + `mpv` en bucle (con el sonido según Ajustes), ENCIMA de la
   ventana de escritorio de Caja. Marco sube Caja al cerrarse cualquier ventana: el vigilante escucha los cambios
   de apilado (`xprop -spy _NET_CLIENT_LIST_STACKING`) y sube el vídeo con `xdotool windowraise` (~50 ms, sin tocar
   Caja; recrear el escritorio de Caja queda como último recurso). Vídeo→vídeo se cambia por IPC (`loadfile`)
@@ -575,6 +710,12 @@ Todo es Go, salvo el QML y un puente pequeño con Qt en C++, `internal/qml/puent
 - `internal/plasma`: backend de KDE Plasma (`plasma-apply-wallpaperimage` para imágenes; script por
   D-Bus a `org.kde.plasmashell /PlasmaShell evaluateScript` para el plugin de vídeo).
 - `internal/apps`: programas predeterminados (`mimeapps.list`) y lanzadores. `internal/gpu`: gráficas antiguas.
+- `internal/appimage`: saca el icono de un AppImage sin ejecutarlo (lector de squashfs).
+- `internal/wepkg`: lector de los paquetes de Wallpaper Engine (`scene.pkg`) y sus texturas `.tex`.
+- `internal/scene`: motor de escenas (capas, efectos con los shaders de Wallpaper Engine, animaciones) con OpenGL sin
+  ventana; graba el bucle con ffmpeg.
+- `internal/steam`: SteamCMD (instalar, iniciar sesión leyendo sus preguntas, descargar del Workshop de Wallpaper Engine),
+  la búsqueda en la página pública del Workshop, la API pública de los fondos y `project.json`.
 - `internal/hw`: tarjetas gráficas (integrada/dedicada), lo que decodifica cada una (VA-API con purego) y a qué formato convertir.
 - `internal/workshop`: búsquedas en Wallhaven, caché y descargas.
 - `internal/icons`: iconos del escritorio (modelo común, pcmanfm-qt y Caja). `internal/caja`: colocación y dibujo como Caja.
@@ -606,6 +747,27 @@ KF6WindowSystem), paneles de cristal con brillo, acento turquesa (#39C5BB), halo
 tarjeta activa. La ilustración opcional la elige el usuario en Ajustes; se copia a
 `~/.local/share/nekowall/mascota.*` y se «hornea» una vez (recortada y fundida) en
 `~/.cache/nekowall/hud-art-*.png`, de modo que el selector dibuja una sola imagen sin efectos.
+
+### Iconos de los AppImage
+
+En el escritorio, un AppImage se ve con su propio icono, como en los gestores de archivos. `internal/appimage` lo lee sin
+ejecutar el AppImage: el archivo es un ELF pequeño con un squashfs pegado detrás, y el icono es `.DirIcon` en su raíz
+(normalmente un enlace a un PNG o SVG). Lector propio de squashfs 4.0 (gzip y zstd); para zstd se usa el descompresor que
+trae Go para las secciones comprimidas de los ELF (`debug/elf`), envolviendo cada bloque en un ELF mínimo en memoria, así
+no hace falta otra librería. Comprueba todos los tamaños y posiciones (un AppImage puede venir de cualquier sitio; probado
+con archivos estropeados a propósito). El icono se guarda en `~/.cache/nekowall/iconos-appimage/` y solo se vuelve a leer
+si el archivo cambia (o si cambia el lector: la versión del lector va en la clave de la caché). Los AppImage comprimidos
+con xz, lz4 o lzo (raros) y los de tipo 1 (ISO 9660, antiguos) se ven con el icono genérico.
+
+**En el gestor de archivos (pcmanfm-qt, Caja, Thunar, Nautilus…):** la ventana de NekoWall y sus iconos del escritorio
+dejan un miniaturizador (especificación de miniaturas de freedesktop) en
+`~/.local/share/thumbnailers/nekowall-appimage.thumbnailer`, que llama a `nekowall-gui --appimage-thumb %i %o %s`: el
+mismo lector y Qt sin ventana (`QT_QPA_PLATFORM=offscreen`) dibujan el icono en PNG (los SVG a su tamaño; ~40 ms por
+AppImage). Así los AppImage también tienen su icono cuando el escritorio es el de pcmanfm-qt (lo predeterminado en
+wlroots) o Caja. Apunta al programa con su ruta completa: si se mueve la carpeta portable, se actualiza al abrir NekoWall.
+Si ya hay otro miniaturizador para `application/vnd.appimage`, NekoWall no pone el suyo. El desinstalador lo quita (el
+portable, solo si es el suyo). Dolphin no usa miniaturizadores de este tipo. Para que se vea, el gestor de archivos
+tiene que tener las miniaturas activadas.
 
 ### Iconos del escritorio en MATE (imitación de Caja)
 

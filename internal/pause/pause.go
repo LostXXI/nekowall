@@ -32,17 +32,41 @@ type Settings struct {
 	Mode           int
 	BatteryPauses  bool
 	BatteryPercent int
+	Sound          bool // el sonido de los vídeos (se para con el vídeo cuando se pausa)
+	Volume         int  // 0-100
 }
 
-// Default son los valores por defecto del plugin de KDE (main.xml de Smart Video Wallpaper Reborn).
-func Default() Settings { return Settings{Mode: WhenBig, BatteryPauses: true, BatteryPercent: 10} }
+// Default son los valores por defecto del plugin de KDE (main.xml de Smart Video Wallpaper Reborn), salvo el volumen:
+// el sonido va apagado y, al encenderlo, empieza a la mitad.
+func Default() Settings {
+	return Settings{Mode: WhenBig, BatteryPauses: true, BatteryPercent: 10, Volume: 50}
+}
 
 // Validate comprueba los rangos.
 func (s Settings) Validate() error {
-	if s.Mode < 0 || s.Mode > 3 || s.BatteryPercent < 0 || s.BatteryPercent > 100 {
-		return fmt.Errorf("valores fuera de rango: modo %d (0-3), batería %d %% (0-100)", s.Mode, s.BatteryPercent)
+	if s.Mode < 0 || s.Mode > 3 || s.BatteryPercent < 0 || s.BatteryPercent > 100 || s.Volume < 0 || s.Volume > 100 {
+		return fmt.Errorf("valores fuera de rango: modo %d (0-3), batería %d %% (0-100), volumen %d (0-100)",
+			s.Mode, s.BatteryPercent, s.Volume)
 	}
 	return nil
+}
+
+// AudioOptions son las opciones de sonido de mpv (sin «--»).
+func (s Settings) AudioOptions() []string {
+	if !s.Sound {
+		return []string{"no-audio"}
+	}
+	return []string{fmt.Sprintf("volume=%d", s.Volume)}
+}
+
+// SetSound cambia el sonido de un mpv que ya está en marcha («aid»: la pista de audio; no = sin sonido).
+func SetSound(socket string, s Settings) bool {
+	aid := `"no"`
+	if s.Sound {
+		aid = `"auto"`
+	}
+	return Send(socket, fmt.Sprintf(`{"command":["set_property","volume",%d]}`, s.Volume)) &&
+		Send(socket, `{"command":["set_property","aid",`+aid+`]}`)
 }
 
 func atMost(v string, max, d int) int {
@@ -64,6 +88,12 @@ func Load(get func(key string) (string, bool)) Settings {
 	if v, ok := get("battery_level"); ok {
 		s.BatteryPercent = atMost(v, 100, s.BatteryPercent)
 	}
+	if v, ok := get("sound"); ok {
+		s.Sound = v == "true"
+	}
+	if v, ok := get("volume"); ok {
+		s.Volume = atMost(v, 100, s.Volume)
+	}
 	return s
 }
 
@@ -72,6 +102,8 @@ func (s Settings) Save(set func(key, value string)) {
 	set("pause_mode", strconv.Itoa(s.Mode))
 	set("battery_pauses", strconv.FormatBool(s.BatteryPauses))
 	set("battery_level", strconv.Itoa(s.BatteryPercent))
+	set("sound", strconv.FormatBool(s.Sound))
+	set("volume", strconv.Itoa(s.Volume))
 }
 
 // LoadFile y SaveFile son lo mismo sobre un archivo de estado de NekoWall.
@@ -125,11 +157,12 @@ func PaperSocket(monitor string) string {
 	return filepath.Join(sys.RuntimeDir(), "mpvpaper-"+monitor+".sock")
 }
 
-// PaperOptions son las opciones de mpv para mpvpaper: en bucle, sin audio y sin la configuración ni los scripts
-// personales de mpv (un script de controles dibujaría su barra encima del fondo) ni mensajes en pantalla.
-func PaperOptions(socket string) string {
+// PaperOptions son las opciones de mpv para mpvpaper: en bucle, con el sonido elegido y sin la configuración ni los
+// scripts personales de mpv (un script de controles dibujaría su barra encima del fondo) ni mensajes en pantalla.
+func PaperOptions(socket string, s Settings) string {
 	return "config=no load-scripts=no osc=no osd-level=0 osd-bar=no input-cursor=no input-default-bindings=no " +
-		"no-audio loop-file=inf " + strings.Join(VideoOptions(), " ") + " panscan=1.0 input-ipc-server=" + socket
+		strings.Join(s.AudioOptions(), " ") + " loop-file=inf " + strings.Join(VideoOptions(), " ") +
+		" panscan=1.0 input-ipc-server=" + socket
 }
 
 // VideoOptions es cómo decodifica y dibuja mpv: por hardware, solo con los métodos seguros. Con una gráfica antigua, con el

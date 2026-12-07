@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -38,8 +39,89 @@ func ConfigHome() string { return xdg("XDG_CONFIG_HOME", ".config") }
 func CacheHome() string  { return xdg("XDG_CACHE_HOME", ".cache") }
 func DataHome() string   { return xdg("XDG_DATA_HOME", ".local/share") }
 
-// CacheDir es la caché de NekoWall (~/.cache/nekowall).
-func CacheDir() string { return filepath.Join(CacheHome(), "nekowall") }
+// ── Versión portable ────────────────────────────────────────────────────────
+// Si junto a los programas hay un archivo llamado «portable», lo propio de NekoWall (ajustes, biblioteca, cachés,
+// SteamCMD) se guarda en la carpeta «datos» de al lado y no en la carpeta personal. Lo que es del escritorio (fondo,
+// arranque, atajos) sigue donde lo busca el escritorio.
+
+// PortableMark es el nombre del archivo que marca la versión portable.
+const PortableMark = "portable"
+
+var portableExe = sync.OnceValue(func() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	dir, err := Canonical(filepath.Dir(exe))
+	if err != nil || !IsFile(filepath.Join(dir, PortableMark)) {
+		return ""
+	}
+	return dir
+})
+
+// Portable es la carpeta de la versión portable, o "" si NekoWall está instalado. NEKOWALL_PORTABLE=<carpeta> la
+// simula (pruebas).
+func Portable() string {
+	if p := os.Getenv("NEKOWALL_PORTABLE"); p != "" {
+		if c, err := Canonical(p); err == nil {
+			return c
+		}
+		return p
+	}
+	return portableExe()
+}
+
+// own es la carpeta de NekoWall dentro de la carpeta XDG home (o de datos/<sub> en la versión portable).
+func own(home func() string, sub string) string {
+	if p := Portable(); p != "" {
+		return filepath.Join(p, "datos", sub, "nekowall")
+	}
+	return filepath.Join(home(), "nekowall")
+}
+
+// ConfigDir son los ajustes de NekoWall (~/.config/nekowall), DataDir sus datos (~/.local/share/nekowall: biblioteca,
+// SteamCMD…) y CacheDir su caché (~/.cache/nekowall). En la versión portable, dentro de su carpeta «datos».
+func ConfigDir() string { return own(ConfigHome, "config") }
+func DataDir() string   { return own(DataHome, "share") }
+func CacheDir() string  { return own(CacheHome, "cache") }
+
+// QtSettingsHome es la carpeta base de los ajustes de la ventana (Qt los guarda en <base>/nekowall/nekowall.conf), o
+// "" para la de siempre (~/.config).
+func QtSettingsHome() string {
+	if p := Portable(); p != "" {
+		return filepath.Join(p, "datos", "config")
+	}
+	return ""
+}
+
+// ownEnv son las variables de entorno que NekoWall se pone a sí mismo (Qt, cachés de la versión portable): los
+// programas del usuario que abre (gestor de archivos, navegador…) no las heredan.
+var ownEnv []string
+
+// SetOwnEnv pone una variable de entorno solo para NekoWall y sus procesos (no para los programas que abre).
+func SetOwnEnv(key, value string) {
+	os.Setenv(key, value)
+	ownEnv = append(ownEnv, key)
+}
+
+// ExternalEnv es el entorno para un programa del usuario: el de NekoWall sin lo que puso SetOwnEnv.
+func ExternalEnv() []string {
+	return slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		k, _, _ := strings.Cut(kv, "=")
+		return slices.Contains(ownEnv, k)
+	})
+}
+
+// PortableCaches: en la versión portable, las cachés de Qt (QML compilado) y de la gráfica (sombreadores) van a su
+// carpeta, no a ~/.cache. Se llama antes de arrancar Qt.
+func PortableCaches() {
+	if Portable() == "" {
+		return
+	}
+	SetOwnEnv("QML_DISK_CACHE_PATH", filepath.Join(CacheDir(), "qmlcache"))
+	SetOwnEnv("MESA_SHADER_CACHE_DIR", filepath.Join(CacheDir(), "sombreadores"))
+	SetOwnEnv("__GL_SHADER_DISK_CACHE_PATH", filepath.Join(CacheDir(), "sombreadores"))
+}
 
 // RuntimeDir es la carpeta de sockets y pids de NekoWall ($XDG_RUNTIME_DIR/nekowall).
 func RuntimeDir() string {

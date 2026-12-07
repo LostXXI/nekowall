@@ -12,6 +12,7 @@ extern "C" {
 #endif
 
 // ── Programa ──
+void nk_settings_home(const char *dir);                  // carpeta base de QSettings (versión portable); antes de nk_init
 void nk_init(int argc, char **argv, int widgets);
 int nk_exec(void);
 // Ejecuta la tarea id en el hilo principal. Se puede llamar desde cualquier hilo.
@@ -22,6 +23,7 @@ char *nk_info(void);                                     // plataforma, pantalla
 int nk_cursor_screen(void);
 char *nk_clipboard(void);
 int nk_trash(const char *path);                          // manda un archivo a la papelera
+int nk_render_icon(const void *data, int64_t len, const char *format, const char *out, int size); // icono → PNG
 char *nk_setting(const char *key);                       // ajustes de la interfaz (~/.config/nekowall/nekowall.conf)
 void nk_set_setting(const char *key, const char *json);
 

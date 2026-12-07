@@ -171,6 +171,18 @@ func PrimaryName(mons []Monitor) string {
 
 // Backend es un escritorio en el que poner fondos. En todos los métodos, monitor "" = todas las pantallas
 // (en Current, la principal).
+// Resetter lo cumplen los escritorios que saben quitar el fondo que puso NekoWall (al desinstalar): vuelven a original
+// (el que tenía el escritorio antes de NekoWall, imagen o carpeta de fondo) o, si es "", al predeterminado del
+// escritorio. También paran los vídeos.
+type Resetter interface {
+	Reset(original string) error
+}
+
+// Unpinner lo cumplen los escritorios donde NekoWall puede quedar fijado en la barra de tareas (al desinstalar).
+type Unpinner interface {
+	Unpin() error
+}
+
 type Backend interface {
 	Name() string
 	Capabilities() Capabilities

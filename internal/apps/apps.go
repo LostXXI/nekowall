@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/LostXXI/nekowall/internal/sys"
@@ -179,16 +180,55 @@ func Default(mime string) string {
 // Start lanza un programa aparte, en esa carpeta.
 func Start(dir, program string, args ...string) bool {
 	c := exec.Command(program, args...)
-	c.Dir = dir
+	c.Dir, c.Env = dir, sys.ExternalEnv()
 	_, err := sys.Detach(c)
 	return err == nil
 }
 
-// OpenFolder abre una carpeta (o «trash:///») con el gestor de archivos que el usuario tenga por defecto. Se lee directamente de
-// sus ajustes porque xdg-open, según el escritorio que crea que hay, abre otro.
+// FileManager es un gestor de archivos instalado.
+type FileManager struct {
+	ID, Name, Icon string // ID: el nombre de su .desktop («org.kde.dolphin.desktop»)
+}
+
+// FileManagers son los gestores de archivos instalados: los programas que abren carpetas (inode/directory) y se
+// presentan como gestor de archivos (categoría FileManager). Sin repetir, por nombre.
+func FileManagers() []FileManager {
+	var out []FileManager
+	seen := map[string]bool{}
+	for _, d := range Dirs() {
+		files, _ := filepath.Glob(filepath.Join(d, "*.desktop"))
+		for _, f := range files {
+			id := filepath.Base(f)
+			if seen[id] {
+				continue // el del usuario tapa al del sistema
+			}
+			seen[id] = true
+			e := Read(f)
+			if e["NoDisplay"] == "true" || e["Hidden"] == "true" || e["Terminal"] == "true" || e["Exec"] == "" ||
+				!strings.Contains(";"+e["MimeType"]+";", ";inode/directory;") || !strings.Contains(";"+e["Categories"]+";", ";FileManager;") {
+				continue
+			}
+			out = append(out, FileManager{id, e.Local("Name"), e["Icon"]})
+		}
+	}
+	slices.SortFunc(out, func(a, b FileManager) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	return out
+}
+
+// PreferredFileManager da el gestor de archivos que eligió el usuario en NekoWall (id de su .desktop), o "" para el
+// predeterminado del sistema. Lo pone la interfaz.
+var PreferredFileManager = func() string { return "" }
+
+// OpenFolder abre una carpeta (o «trash:///») con el gestor de archivos elegido en NekoWall o, si no hay, el que el
+// usuario tenga por defecto. Se lee directamente de sus ajustes porque xdg-open, según el escritorio que crea que hay,
+// abre otro.
 func OpenFolder(where string) bool {
 	home := os.Getenv("HOME")
-	if id := Default("inode/directory"); id != "" {
+	id := PreferredFileManager()
+	if id == "" || Find(id) == "" {
+		id = Default("inode/directory")
+	}
+	if id != "" {
 		if e := Read(Find(id)); e["Terminal"] != "true" {
 			command := e["Exec"]
 			if !fileCode.MatchString(command) {

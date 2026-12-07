@@ -9,6 +9,7 @@
 //	nekowall-gui --desktop            iconos del escritorio de NekoWall, encima del fondo animado (--profile=P: el de pcmanfm-qt)
 //	nekowall-gui --import <ruta>...   ventana principal e importa esas rutas («Abrir con» desde el gestor de archivos)
 //	nekowall-gui --link=<enlace>      «Descargar con enlace» con ese enlace ya analizado
+//	nekowall-gui --appimage-thumb <AppImage> <salida.png> [tamaño]   icono de un AppImage (para el gestor de archivos)
 //
 // NEKOWALL_TIMING=1 imprime cuánto tarda en aparecer el primer fotograma.
 package main
@@ -20,6 +21,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LostXXI/nekowall"
+	"github.com/LostXXI/nekowall/internal/apps"
 	"github.com/LostXXI/nekowall/internal/gpu"
 	"github.com/LostXXI/nekowall/internal/qml"
 	"github.com/LostXXI/nekowall/internal/sys"
@@ -29,6 +32,13 @@ import (
 var started = time.Now()
 
 func main() {
+	if slices.Contains(os.Args, "--version") {
+		fmt.Println("NekoWall", nekowall.Version())
+		return
+	}
+	if i := slices.Index(os.Args, "--appimage-thumb"); i >= 0 { // lo llama el gestor de archivos (miniaturas.go)
+		os.Exit(runAppImageThumb(os.Args[i+1:]))
+	}
 	sys.AddUserBin()
 	if slices.Contains(os.Args, "--hud") {
 		os.Exit(runHud())
@@ -44,11 +54,17 @@ func startUI(widgets bool) bool {
 	// Gráfica antigua: Qt dibuja con el procesador y las ventanas prescinden de los efectos, que pueden colgarla.
 	old := gpu.Old()
 	if old && os.Getenv("QT_QUICK_BACKEND") == "" {
-		os.Setenv("QT_QUICK_BACKEND", "software")
-		os.Setenv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES", ",") // la vista previa de los enlaces, sin decodificar por hardware
+		sys.SetOwnEnv("QT_QUICK_BACKEND", "software")
+		sys.SetOwnEnv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES", ",") // la vista previa de los enlaces, sin decodificar por hardware
+	}
+	if d := sys.QtSettingsHome(); d != "" { // versión portable: los ajustes y las cachés de la ventana, en su carpeta
+		qml.SettingsHome(d)
+		sys.PortableCaches()
 	}
 	qml.Init(widgets)
+	apps.PreferredFileManager = preferredFileManager
 	qml.Context("nekoSimple", old || os.Getenv("QT_QUICK_BACKEND") == "software")
+	qml.Context("nekoVersion", nekowall.Version())
 	dir, err := uiDir()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error: no se pudieron preparar las ventanas:", err)
@@ -103,6 +119,7 @@ func runHud() int {
 }
 
 func runMain() int {
+	go ensureThumbnailer()
 	b := newBridge()
 	if !openMain(b) {
 		return 1
@@ -125,11 +142,13 @@ func openMain(b *bridge) bool {
 		return false
 	}
 	b.connectLibrary()
+	b.connectFolders()
 	b.connectTasks()
+	b.connectSteam()
 	b.connectDesktop()
 	b.Expose("Bridge")
 	qml.On("frame", timing)
-	if !connectWorkshop() || qml.Open("Main.qml") == nil {
+	if !connectWorkshop() || !connectSteamShop() || qml.Open("Main.qml") == nil {
 		return false
 	}
 	b.watch()

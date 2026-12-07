@@ -326,8 +326,9 @@ Item {
         MenuItem {
             text: "Ajustar a mi pantalla…"
             icon.name: "transform-crop"
-            visible: menu.target && menu.target.kind === "static" && !menu.target.missing
+            visible: menu.target && (menu.target.kind === "static" || menu.target.kind === "video") && !menu.target.missing
             height: visible ? implicitHeight : 0
+            enabled: !Bridge.taskActive
             onTriggered: Bridge.openAdjust(menu.target.path, menu.target.name)
         }
         MenuItem {

@@ -39,7 +39,7 @@ const themeName = "NekoWall-" // + «a» o «b»
 // Tones son los tonos que se pueden elegir; «auto» sigue al tema que tenía el usuario.
 var Tones = []string{"auto", "dark", "light"}
 
-func statePath() string { return filepath.Join(sys.ConfigHome(), "nekowall/colors.conf") }
+func statePath() string { return filepath.Join(sys.ConfigDir(), "colors.conf") }
 
 // Settings son las opciones del usuario.
 type Settings struct {

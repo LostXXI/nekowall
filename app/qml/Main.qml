@@ -87,6 +87,7 @@ ApplicationWindow {
         function onLargeVideosFound(videos, paths) { videoDialog.openFor(videos, paths) }
         function onAdjustReady(info) { adjustDialog.openFor(info) }
         function onOptimizeOffer(videos) { videoDialog.openFor(videos, null) }
+        function onSteamLoginNeeded() { steamLoginDialog.begin() }
         function onRemoved(id, path) {
             const name = path.split("/").pop()
             win.undoRemoved = { path: path, name: name }
@@ -118,6 +119,33 @@ ApplicationWindow {
     }
 
     AdjustDialog { id: adjustDialog }
+    SteamLoginDialog { id: steamLoginDialog }
+
+    // Contenido para adultos del Workshop de Steam: desactivado al principio; para activarlo hay que confirmar la edad.
+    Dialogo {
+        id: adultDialog
+        property var after: null           // qué hacer si se activa (p. ej. volver a analizar el enlace)
+        function ask(then) { after = then || null; adultAge.checked = false; open() }
+        wanted: 480
+        title: "Contenido para adultos"
+            Texto {
+                text: "Algunos fondos del Workshop de Wallpaper Engine están clasificados como <b>Questionable</b> "
+                      + "(sugerente) o <b>Mature</b> (solo para adultos). Al activarlo, NekoWall te dejará verlos y descargarlos."
+            }
+            Casilla { id: adultAge; text: "Confirmo que soy mayor de edad" }
+        footer: DialogButtonBox {
+            Button { text: "Cancelar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            Button {
+                text: "Activar"
+                enabled: adultAge.checked
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+        }
+        onAccepted: {
+            Bridge.setSteamAdult(true)
+            if (after) Qt.callLater(after)
+        }
+    }
     LinkDialog {
         id: linkDialog
         Component.onCompleted: if (win.startLink !== "") Qt.callLater(() => linkDialog.openWith(win.startLink))
@@ -438,8 +466,26 @@ ApplicationWindow {
                 onRemoveRequested: (w) => { removeDialog.target = w; removeDialog.open() }
                 Component.onCompleted: focusGrid()
             }
-            WorkshopPage {
-                onNotify: (text, isError) => win.notify(text, isError)
+            ColumnLayout {                       // Workshop: Wallhaven o el de Steam (Wallpaper Engine)
+                id: shops
+                property int source: 0
+                spacing: 12
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Label { text: "Fuente"; height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
+                    FilterChip { text: "Wallhaven"; checked: shops.source === 0; onClicked: shops.source = 0 }
+                    FilterChip { text: "Steam · Wallpaper Engine"; checked: shops.source === 1; onClicked: shops.source = 1 }
+                }
+                StackLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    currentIndex: shops.source
+                    WorkshopPage {
+                        onNotify: (text, isError) => win.notify(text, isError)
+                    }
+                    SteamPage { }
+                }
             }
             SettingsPage { }
             ScrollView {                             // Acerca de
@@ -451,7 +497,7 @@ ApplicationWindow {
                     spacing: 8
                     Texto { text: "NekoWall"; size: 1.95; font.weight: Font.DemiBold }
                     Texto { text: "Gestor de fondos de pantalla estáticos y animados para Linux." }
-                    Texto { text: "Versión 0.1 (prototipo)"; opacity: 0.7 }
+                    Texto { text: "Versión " + (typeof nekoVersion === "undefined" ? "?" : nekoVersion); opacity: 0.7 }
                     Texto { text: "© 2026 Lost (LostXXI) · github.com/LostXXI/nekowall"; font.weight: Font.DemiBold }
                     Texto {
                         text: "Licencia PolyForm Noncommercial 1.0.0: puedes usarlo, estudiarlo y modificarlo libremente para "

@@ -42,7 +42,9 @@ func (b *bridge) connectLibrary() {
 
 // openURL abre un archivo o un enlace con el programa del usuario.
 func openURL(what string) bool {
-	_, err := sys.Detach(exec.Command("xdg-open", what))
+	c := exec.Command("xdg-open", what)
+	c.Env = sys.ExternalEnv()
+	_, err := sys.Detach(c)
 	return err == nil
 }
 
@@ -271,7 +273,7 @@ func dbFile() string {
 	if p := os.Getenv("NEKOWALL_DB"); p != "" {
 		return p
 	}
-	return filepath.Join(sys.DataHome(), "nekowall/library.db")
+	return filepath.Join(sys.DataDir(), "library.db")
 }
 
 // watch empieza a vigilar. Las carpetas de fondos las añade syncFolders.
@@ -343,6 +345,7 @@ func (b *bridge) synced(o jsonv.V) {
 	} else if added > 1 {
 		b.notice("%d fondos nuevos en tus carpetas", added)
 	}
+	b.loadFolders() // pudo cambiar (carpeta añadida o con fondos nuevos)
 	if d := o.Get("default_dir").StrOr(""); d != s.defaultFolder {
 		s.defaultFolder = d
 		b.Set(map[string]any{"defaultFolder": d})

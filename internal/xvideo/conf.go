@@ -18,7 +18,7 @@ import (
 // pantalla y los ajustes. La lee también el vigilante, que reacciona cuando cambia.
 type Conf struct{ Path string }
 
-func UserConf(name string) Conf { return Conf{filepath.Join(sys.ConfigHome(), "nekowall", name)} }
+func UserConf(name string) Conf { return Conf{filepath.Join(sys.ConfigDir(), name)} }
 
 type pair struct{ key, value string }
 
@@ -121,7 +121,9 @@ func (c Conf) SaveAssignments(a Assignments) error {
 func (c Conf) Settings() pause.Settings { return pause.Load(c.Get) }
 
 func (c Conf) SaveSettings(s pause.Settings) error {
-	ps := c.without(func(k string) bool { return k == "pause_mode" || k == "battery_pauses" || k == "battery_level" })
+	keys := map[string]bool{}
+	s.Save(func(k, _ string) { keys[k] = true })
+	ps := c.without(func(k string) bool { return keys[k] })
 	s.Save(func(k, v string) { ps = append(ps, pair{k, v}) })
 	return c.write(ps)
 }

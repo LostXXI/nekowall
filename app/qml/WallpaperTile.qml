@@ -137,7 +137,7 @@ Item {
             Item { Layout.fillWidth: true }
             ToolButton {
                 // Abre la ventana «Ajustar» (vista previa, mover, escala, relleno).
-                visible: tile.modelData.kind === "static" && !tile.modelData.missing
+                visible: (tile.modelData.kind === "static" || tile.modelData.kind === "video") && !tile.modelData.missing
                 text: "Ajustar"
                 Layout.preferredHeight: Math.max(34, implicitHeight)
                 enabled: !Bridge.taskActive

@@ -200,8 +200,20 @@ func (b *Backend) SetPauseSettings(s pause.Settings) error {
 	_, err := b.evaluate(allDesktops(fmt.Sprintf(`%s
   d.writeConfig("PauseMode", %d);
   d.writeConfig("BatteryPausesVideo", %t);
-  d.writeConfig("PauseBatteryLevel", %d);`, configGroup(VideoPlugin), s.Mode, s.BatteryPauses, s.BatteryPercent)))
+  d.writeConfig("PauseBatteryLevel", %d);
+  d.writeConfig("MuteMode", %d);
+  d.writeConfig("Volume", %s);`, configGroup(VideoPlugin), s.Mode, s.BatteryPauses, s.BatteryPercent, muteMode(s),
+		strconv.FormatFloat(float64(s.Volume)/100, 'f', 2, 64))))
 	return err
+}
+
+// muteMode es el «MuteMode» del plugin: 5 = siempre en silencio (sin salida de audio); 4 = nunca (el sonido se para
+// igualmente cuando el vídeo se pausa).
+func muteMode(s pause.Settings) int {
+	if s.Sound {
+		return 4
+	}
+	return 5
 }
 
 // ── Scripts de Plasma ───────────────────────────────────────────────────────
@@ -417,8 +429,16 @@ func parsePause(text string) pause.Settings {
 		}
 	}
 	names := map[string]string{"pause_mode": "PauseMode", "battery_pauses": "BatteryPausesVideo", "battery_level": "PauseBatteryLevel"}
-	return pause.Load(func(k string) (string, bool) {
+	s := pause.Load(func(k string) (string, bool) {
 		v, ok := values[names[k]]
 		return strings.ToLower(v), ok
 	})
+	// Sonido: el plugin calla siempre con MuteMode 5 (su valor por defecto); con otro valor, suena.
+	if v, ok := values["MuteMode"]; ok {
+		s.Sound = strings.TrimSpace(v) != "5"
+	}
+	if v, err := strconv.ParseFloat(strings.TrimSpace(values["Volume"]), 64); err == nil && v >= 0 && v <= 1 {
+		s.Volume = int(math.Round(v * 100))
+	}
+	return s
 }

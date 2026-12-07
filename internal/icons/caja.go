@@ -193,6 +193,8 @@ func (c *cajaDesktop) scan() []*item {
 		it.mime = t.Mime
 		if c.s.Thumbnails && !it.dir && t.Image && it.size < 40<<20 {
 			it.thumb = (&url.URL{Scheme: "file", Path: it.path}).String()
+		} else if !it.dir && isAppImage(t.Mime, it.file) {
+			it.thumb = appImageThumb(it)
 		}
 	}
 	// Comprobado contra Caja 1.28: los especiales se ordenan por nombre junto con los archivos, con las carpetas primero.

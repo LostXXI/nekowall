@@ -34,3 +34,6 @@ hud-art-*.png
 # Volcados de fallos, solo en la raíz (sin la barra se llevaría internal/core)
 /core
 /core.[0-9]*
+
+# ── Versiones publicadas (packaging/release.sh) ─────────────
+/dist/

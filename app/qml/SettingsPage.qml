@@ -110,7 +110,7 @@ ScrollView {
             }
             Button { text: "Elegir imagen…"; icon.name: "insert-image"; onClicked: mascotDialog.open() }
         }
-        Hint { text: "Se muestra a la derecha del selector, fundida con el fondo. Se guarda una copia en ~/.local/share/nekowall/ (no forma parte del programa): úsala solo para uso personal si es arte de otra persona." }
+        Hint { text: "Se muestra a la derecha del selector, fundida con el fondo. Se guarda una copia en " + (Bridge.dbPath ? Bridge.dbPath.replace(/\/[^\/]*$/, "/") : "~/.local/share/nekowall/") + " (no forma parte del programa): úsala solo para uso personal si es arte de otra persona." }
         FileDialog {
             id: mascotDialog
             title: "Elegir ilustración para el selector"
@@ -118,7 +118,7 @@ ScrollView {
             onAccepted: Bridge.setMascotImage(selectedFile)
         }
 
-        SectionTitle { text: "Vídeo: pausa y ahorro"; visible: page.videoDesktop }
+        SectionTitle { text: "Vídeo: pausa, ahorro y sonido"; visible: page.videoDesktop }
         Hint {
             visible: !page.videoDesktop && Bridge.backend !== "" && Bridge.backend !== "niri"
             text: "Los fondos de vídeo todavía no están disponibles en este escritorio (" + Bridge.backend + "): por ahora NekoWall aplica imágenes."
@@ -126,14 +126,14 @@ ScrollView {
         Hint {
             visible: Bridge.backend === "niri"
             text: Bridge.videoSupported
-                  ? "En niri los vídeos de fondo los reproduce mpvpaper (uno por pantalla, sin sonido) y NekoWall los pausa según estas opciones (cada pantalla por separado). "
+                  ? "En niri los vídeos de fondo los reproduce mpvpaper (uno por pantalla) y NekoWall los pausa según estas opciones (cada pantalla por separado). "
                     + "Debajo queda un fotograma del vídeo, así los colores del sistema (Noctalia) siguen al fondo."
                   : "Para fondos de vídeo en niri instala mpvpaper:  sudo xbps-install -S mpvpaper"
         }
         Hint {
             visible: Bridge.backend === "wlroots"
             text: Bridge.videoSupported
-                  ? "Los vídeos de fondo los reproduce mpvpaper (uno por pantalla, sin sonido) y NekoWall los pausa según estas opciones. "
+                  ? "Los vídeos de fondo los reproduce mpvpaper (uno por pantalla) y NekoWall los pausa según estas opciones. "
                     + "Si usas los iconos del escritorio de pcmanfm-qt, NekoWall vuelve transparente su fondo y pone el vídeo debajo: se ven sus iconos y el vídeo a la vez."
                   : "Para fondos de vídeo instala mpvpaper (en Arch/Artix está en AUR: yay -S mpvpaper)."
         }
@@ -202,6 +202,53 @@ ScrollView {
             id: levelTimer
             interval: 600
             onTriggered: Bridge.setVideoSettings(pauseBox.currentIndex, batteryBox.checked, levelBox.value)
+        }
+        RowLayout {
+            visible: page.videoDesktop
+            enabled: Bridge.videoPluginInstalled
+            spacing: 12
+            Layout.topMargin: 4
+            Switch {
+                id: soundSwitch
+                text: "Reproducir el sonido de los vídeos"
+                checked: Bridge.videoSound
+                onToggled: {
+                    // Se muestra ya; si no se pudo guardar, vuelve a lo guardado (loadVideoSettings tras guardar).
+                    Bridge.videoSound = checked
+                    checked = Qt.binding(() => Bridge.videoSound)
+                    Bridge.setVideoSettings(pauseBox.currentIndex, batteryBox.checked, levelBox.value, Bridge.videoSound, Math.round(volumeSlider.value))
+                }
+            }
+            Label {
+                text: "Volumen"
+                opacity: soundSwitch.checked ? 0.8 : 0.4
+            }
+            Slider {
+                id: volumeSlider
+                from: 0; to: 100; stepSize: 5
+                value: Bridge.videoVolume
+                enabled: soundSwitch.checked
+                Layout.preferredWidth: win.em * 10
+                onMoved: volumeTimer.restart()
+                Accessible.name: "Volumen de los vídeos de fondo"
+            }
+            Label {
+                text: Math.round(volumeSlider.value) + " %"
+                opacity: soundSwitch.checked ? 0.8 : 0.4
+            }
+        }
+        Timer {                                  // el volumen se guarda al dejar de mover el control
+            id: volumeTimer
+            interval: 400
+            onTriggered: {
+                Bridge.videoVolume = Math.round(volumeSlider.value)
+                volumeSlider.value = Qt.binding(() => Bridge.videoVolume)
+                Bridge.setVideoSettings(pauseBox.currentIndex, batteryBox.checked, levelBox.value, soundSwitch.checked, Bridge.videoVolume)
+            }
+        }
+        Hint {
+            visible: page.videoDesktop
+            text: "Apagado por defecto. El sonido se para junto con el vídeo cuando se pausa. Los vídeos descargados sin audio siguen en silencio."
         }
         Hint { visible: Bridge.backend === "plasma"; text: "Medido en un portátil: con el vídeo en pausa, Plasma pasa de ~17 % a ~3,5 % de CPU." }
 
@@ -285,6 +332,45 @@ ScrollView {
                                      || codecBox.recommended
             visible: f !== undefined
             text: f ? f.name + ": " + f.detail + (f.hw ? "; tu gráfica lo decodifica." : ".") : ""
+        }
+
+        SectionTitle { text: "Cuenta de Steam" }
+        Hint {
+            text: "Para descargar fondos del Workshop de Wallpaper Engine con «Descargar con enlace». Hace falta una cuenta "
+                  + "de Steam que tenga Wallpaper Engine, pero no hay que abrirlo: NekoWall usa SteamCMD, el descargador "
+                  + "oficial de Valve, y solo se queda con el vídeo."
+        }
+        Texto {
+            text: Bridge.steam.loggedIn ? "✓ Sesión iniciada como <b>" + Bridge.steam.account + "</b>"
+                  : Bridge.steam.installed ? "Sin sesión iniciada" : "Sin sesión iniciada (SteamCMD aún no está descargado)"
+        }
+        RowLayout {
+            spacing: 8
+            Button {
+                text: Bridge.steam.loggedIn ? "Cambiar de cuenta" : "Iniciar sesión"
+                icon.name: "im-user"
+                onClicked: steamLoginDialog.begin()
+            }
+            Button {
+                visible: Bridge.steam.loggedIn
+                text: "Cerrar sesión"
+                icon.name: "system-log-out"
+                onClicked: Bridge.steamLogout()
+            }
+        }
+        Casilla {
+            text: "Permitir contenido para adultos (Questionable y Mature)"
+            checked: Bridge.steam.adult === true
+            onToggled: {
+                if (checked) {
+                    checked = Qt.binding(() => Bridge.steam.adult === true)   // se marca solo si se confirma la edad
+                    adultDialog.ask(null)
+                } else Bridge.setSteamAdult(false)
+            }
+        }
+        Hint {
+            text: "Desactivado al principio, como en Steam. Mientras esté desactivado, esos fondos no se descargan y su "
+                  + "vista previa no se muestra. Solo afecta al Workshop de Steam: Wallhaven sigue mostrando solo contenido apto para todos."
         }
 
         SectionTitle { text: "Iconos del escritorio"; visible: page.ownIcons }
@@ -406,7 +492,115 @@ ScrollView {
         }
 
         SectionTitle { text: "Biblioteca" }
-        Hint { text: "NekoWall indexa los archivos en su ubicación original: no los copia ni los modifica. Quitar un fondo de la biblioteca no borra el archivo." }
+        Hint { text: "NekoWall indexa los archivos en su ubicación original: no los copia ni los modifica. Quitar un fondo o una carpeta de la biblioteca no borra los archivos." }
+
+        Texto { text: "Carpetas de la biblioteca"; font.weight: Font.DemiBold; Layout.topMargin: 6 }
+        Hint {
+            text: "NekoWall revisa estas carpetas y añade solo lo que copies en ellas."
+            Component.onCompleted: Bridge.loadFolders()
+        }
+        Repeater {
+            model: Bridge.libraryFolders
+            delegate: Rectangle {
+                id: folderRow
+                required property var modelData
+                property bool asking: false        // «¿Quitar?» con sus botones, en la misma fila
+                Layout.fillWidth: true
+                implicitHeight: folderLine.implicitHeight + 16
+                radius: 8
+                color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, folderRow.asking ? 0.09 : 0.05)
+                border.color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, 0.12)
+                RowLayout {
+                    id: folderLine
+                    anchors { fill: parent; margins: 8 }
+                    spacing: 10
+                    ToolButton {                    // el icono de la carpeta: también la abre
+                        icon.name: folderRow.modelData.own ? "folder-pictures" : "folder"
+                        icon.width: 32
+                        icon.height: 32
+                        display: AbstractButton.IconOnly
+                        enabled: folderRow.modelData.exists
+                        focusPolicy: Qt.NoFocus
+                        onClicked: Bridge.openFolder(folderRow.modelData.path)
+                        Accessible.name: "Abrir " + folderRow.modelData.path
+                    }
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Texto {
+                            text: folderRow.asking
+                                  ? "¿Quitar esta carpeta de la biblioteca? Sus " + folderRow.modelData.count + " fondos dejan de aparecer; los archivos no se borran."
+                                  : folderRow.modelData.path
+                            elide: folderRow.asking ? Text.ElideNone : Text.ElideMiddle
+                            wrapMode: folderRow.asking ? Text.Wrap : Text.NoWrap
+                        }
+                        Hint {
+                            visible: !folderRow.asking
+                            text: (folderRow.modelData.count === 1 ? "1 fondo" : folderRow.modelData.count + " fondos")
+                                  + (folderRow.modelData.own ? " · la carpeta de NekoWall: lo que descargas va aquí" : "")
+                                  + (folderRow.modelData.exists ? "" : " · no está (¿disco sin montar?)")
+                        }
+                    }
+                    Button {
+                        visible: !folderRow.asking
+                        enabled: folderRow.modelData.exists
+                        text: "Abrir"
+                        icon.name: "document-open-folder"
+                        onClicked: Bridge.openFolder(folderRow.modelData.path)
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Abrir en " + (fileManagerBox.currentIndex > 0 ? fileManagerBox.currentText
+                                                     : (Bridge.autoFileManager || "el gestor de archivos"))
+                    }
+                    Button {
+                        visible: !folderRow.asking
+                        text: "Quitar…"
+                        icon.name: "list-remove"
+                        onClicked: folderRow.asking = true
+                    }
+                    Button {
+                        visible: folderRow.asking
+                        text: "Quitar"
+                        icon.name: "list-remove"
+                        onClicked: { folderRow.asking = false; Bridge.removeFolder(folderRow.modelData.path) }
+                    }
+                    Button {
+                        visible: folderRow.asking
+                        text: "Cancelar"
+                        onClicked: folderRow.asking = false
+                    }
+                }
+            }
+        }
+        Hint {
+            visible: Bridge.libraryFolders.length === 0
+            text: "Aún no hay carpetas."
+        }
+        Button {
+            text: "Añadir carpeta…"
+            icon.name: "folder-new"
+            onClicked: addFolderDialog.open()
+            FolderDialog {
+                id: addFolderDialog
+                title: "Añadir una carpeta de fondos"
+                onAccepted: Bridge.importPaths([selectedFolder])
+            }
+        }
+
+        Texto { text: "Gestor de archivos"; font.weight: Font.DemiBold; Layout.topMargin: 10 }
+        Hint { text: "Con él se abren las carpetas desde NekoWall: «Abrir», «Mostrar en la carpeta» y las carpetas de los iconos del escritorio." }
+        ComboBox {
+            id: fileManagerBox
+            Layout.preferredWidth: 360
+            textRole: "name"
+            valueRole: "id"
+            model: [{ id: "", name: "Automático (" + (Bridge.autoFileManager || "el del sistema") + ")" }].concat(Bridge.fileManagers)
+            currentIndex: Math.max(0, indexOfValue(Bridge.fileManager))
+            onActivated: Bridge.setFileManager(currentValue)
+            Accessible.name: "Gestor de archivos"
+            Component.onCompleted: Bridge.loadFileManagers()
+        }
+
+        Texto { text: "Archivo de la biblioteca"; opacity: 0.75; Layout.topMargin: 6 }
         PathLabel { text: Bridge.dbPath }
 
         SectionTitle { text: "Pendiente (aún no implementado)" }

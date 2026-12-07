@@ -13,6 +13,7 @@ import (
 
 	"github.com/LostXXI/nekowall/internal/jsonv"
 	"github.com/LostXXI/nekowall/internal/library"
+	"github.com/LostXXI/nekowall/internal/sys"
 )
 
 func TestOfficialFolderOnlyOnNekoVoidAndOnlyOnce(t *testing.T) {
@@ -199,5 +200,98 @@ func TestNamesAreSafe(t *testing.T) {
 	}
 	if extOf("https://x.com/a/b.MP4?x=1") != "mp4" || extOf("https://x.com/watch?v=1") != "" {
 		t.Fatal("extOf")
+	}
+}
+
+func TestPortableFollowsItsFolder(t *testing.T) {
+	base, _ := filepath.EvalSymlinks(t.TempDir())
+	t.Setenv("HOME", filepath.Join(base, "home"))
+	for _, v := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "NEKOWALL_DB"} {
+		t.Setenv(v, "")
+	}
+	usb1 := filepath.Join(base, "usb1", "NekoWall")
+	t.Setenv("NEKOWALL_PORTABLE", usb1)
+	os.MkdirAll(usb1, 0o755)
+	if want := filepath.Join(usb1, "datos/share/nekowall/library.db"); dbPath() != want {
+		t.Fatal("la biblioteca va dentro de la carpeta portable:", dbPath())
+	}
+	lib, err := library.Open(dbPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := defaultFolder(lib)
+	if own != filepath.Join(usb1, "nekowallpapers") {
+		t.Fatal("los fondos van dentro de la carpeta portable:", own)
+	}
+	os.WriteFile(filepath.Join(own, "a.png"), []byte("x"), 0o644)
+	lib.Import(own)
+	followPortable(lib)
+	l, _ := lib.List(library.Filter{})
+	os.MkdirAll(thumbsDir(), 0o755)
+	os.WriteFile(thumbPath(l[0].ID), []byte("jpg"), 0o644)
+	lib.Close()
+
+	// El USB se monta en otra ruta: los fondos y las miniaturas se encuentran ahí.
+	usb2 := filepath.Join(base, "usb2", "NekoWall")
+	os.MkdirAll(filepath.Dir(usb2), 0o755)
+	if err := os.Rename(usb1, usb2); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("NEKOWALL_PORTABLE", usb2)
+	lib, err = library.Open(dbPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lib.Close()
+	followPortable(lib)
+	l, _ = lib.List(library.Filter{})
+	if len(l) != 1 || l[0].Path != filepath.Join(usb2, "nekowallpapers/a.png") || l[0].Missing {
+		t.Fatalf("%+v", l)
+	}
+	if !sys.IsFile(thumbPath(l[0].ID)) {
+		t.Error("la miniatura debe seguir al fondo")
+	}
+	if f, _ := lib.Folders(); !slices.Equal(f, []string{filepath.Join(usb2, "nekowallpapers")}) {
+		t.Error(f)
+	}
+	if defaultFolder(lib) != filepath.Join(usb2, "nekowallpapers") {
+		t.Error("carpeta propia:", defaultFolder(lib))
+	}
+	if sys.IsDir(filepath.Join(base, "home")) {
+		t.Error("la versión portable no debe escribir en la carpeta personal")
+	}
+}
+
+func TestFitVideoKeepsFrameAndAudio(t *testing.T) {
+	if _, err := os.Stat("/usr/bin/ffmpeg"); err != nil {
+		t.Skip("sin ffmpeg")
+	}
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	dir := t.TempDir()
+	src := filepath.Join(dir, "v.mp4")
+	if _, stderr, err := sys.Exec("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=50:d=1", "-f", "lavfi",
+		"-i", "sine=d=1", "-c:v", "libx264", "-c:a", "aac", "-shortest", src); err != nil {
+		t.Fatal(stderr)
+	}
+	for _, black := range []bool{false, true} {
+		f := frame{sw: 1281, sh: 721, sx: 1.5, sy: 1.5, x: -100, y: 50, black: black} // impares: salen pares
+		c, err := fitVideo(src, f, 30, "h264", "", progress{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, _, _ := sys.Exec("ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,r_frame_rate", "-of", "csv=p=0", c.out)
+		if !strings.Contains(out, "video,1280,720,30/1") || !strings.Contains(out, "audio") {
+			t.Errorf("%v: %s", black, out)
+		}
+	}
+	if p, err := previewFrame(src); err != nil || !sys.NotEmpty(p) {
+		t.Error("vista previa:", p, err)
+	}
+	// Fuera de la pantalla: error, sin dejar archivos a medias.
+	if _, err := fitVideo(src, frame{sw: 1280, sh: 720, sx: 1, sy: 1, x: 5000}, 30, "h264", "", progress{}); err == nil {
+		t.Error("debía fallar")
+	}
+	if l, _ := filepath.Glob(filepath.Join(dir, ".*part*")); len(l) > 0 {
+		t.Error(l)
 	}
 }

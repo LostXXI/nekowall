@@ -33,7 +33,7 @@ import (
 // Watcher es el subcomando interno del vigilante.
 const Watcher = "_niri-video"
 
-func statePath() string { return filepath.Join(sys.ConfigHome(), "nekowall/niri.conf") }
+func statePath() string { return filepath.Join(sys.ConfigDir(), "niri.conf") }
 
 // Backend es el escritorio niri.
 type Backend struct{}

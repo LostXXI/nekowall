@@ -57,7 +57,7 @@ func NewPcmanfm(screen, profile string) *Model {
 	}
 	dir := filepath.Join(base, profile)
 	if profile == "" { // no usa pcmanfm-qt: uno propio con el mismo formato
-		dir = filepath.Join(sys.ConfigHome(), "nekowall/escritorio")
+		dir = filepath.Join(sys.ConfigDir(), "escritorio")
 	}
 	os.MkdirAll(dir, 0o755)
 	p := &pcmanfm{m: m, screen: screen, settingsFile: filepath.Join(dir, "settings.conf"),
@@ -303,6 +303,8 @@ func (p *pcmanfm) scan() []*item {
 		}
 		if p.thumbnails && !it.dir && t.Image && it.size < 40<<20 {
 			it.thumb = (&url.URL{Scheme: "file", Path: it.path}).String()
+		} else if !it.dir && isAppImage(t.Mime, it.file) {
+			it.thumb = appImageThumb(it)
 		}
 	}
 	p.sort(items)

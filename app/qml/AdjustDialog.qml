@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
-// Ventana «Ajustar»: encuadrar una imagen en la pantalla con vista previa.
+// Ventana «Ajustar»: encuadrar una imagen o un vídeo en la pantalla con vista previa (de un vídeo, un fotograma).
 // La vista previa (izquierda) queda fija; las opciones van a la derecha en un panel con su propia barra.
 // Arrastrar = mover · rueda = zoom (sobre el punto del ratón) · flechas = mover · +/− = zoom.
 // Todo se calcula en píxeles de la pantalla real: zoomX/zoomY = píxeles de pantalla por píxel de la
@@ -15,6 +15,10 @@ Popup {
 
     property string target: ""     // archivo de la biblioteca (puede ser una copia ya ajustada)
     property string source: ""     // original del que se parte siempre
+    property string preview: ""    // lo que se ve en la vista previa: la imagen, o un fotograma del vídeo
+    property bool video: false
+    readonly property string what: video ? "el vídeo" : "la imagen"     // para los textos
+    readonly property string whatCap: video ? "El vídeo" : "La imagen"
     property string name: ""
     property int iw: 1
     property int ih: 1
@@ -40,6 +44,8 @@ Popup {
     function openFor(info) {
         target = info.target
         source = info.source
+        preview = info.preview || info.source
+        video = !!info.video
         name = info.name
         iw = Math.max(1, info.width)
         ih = Math.max(1, info.height)
@@ -135,7 +141,7 @@ Popup {
                     Image {
                         id: bgImg
                         anchors.fill: parent
-                        source: dlg.source ? "file://" + dlg.source : ""
+                        source: dlg.preview ? "file://" + dlg.preview : ""
                         fillMode: Image.PreserveAspectCrop
                         sourceSize.width: 480
                         asynchronous: true
@@ -161,7 +167,7 @@ Popup {
                         y: dlg.oy * frame.k
                         width: dlg.shownW * frame.k
                         height: dlg.shownH * frame.k
-                        source: dlg.source ? "file://" + dlg.source : ""
+                        source: dlg.preview ? "file://" + dlg.preview : ""
                         sourceSize.width: Math.min(dlg.iw, 2560)
                         asynchronous: true
                         smooth: true
@@ -246,16 +252,17 @@ Popup {
                         }
                         Button {
                             Layout.fillWidth: true; text: "Entera"; onClicked: dlg.setContain()
-                            ToolTip.visible: hovered; ToolTip.text: "Se ve la imagen completa; el resto se rellena"
+                            ToolTip.visible: hovered; ToolTip.text: dlg.video ? "Se ve el vídeo completo; el resto se rellena" : "Se ve la imagen completa; el resto se rellena"
                         }
                         Button {
                             Layout.fillWidth: true; text: "Original"; onClicked: dlg.setOriginal()
-                            ToolTip.visible: hovered; ToolTip.text: "Tamaño real: un píxel de la imagen = un píxel de la pantalla"
+                            ToolTip.visible: hovered; ToolTip.text: "Tamaño real: un píxel de " + dlg.what + " = un píxel de la pantalla"
                         }
                         Button { Layout.fillWidth: true; text: "Centrar"; onClicked: dlg.center() }
                         Button {
                             Layout.fillWidth: true; text: "Estirar"; onClicked: dlg.setStretch()
-                            ToolTip.visible: hovered; ToolTip.text: "La imagen entera ocupa justo la pantalla (puede deformarse)"
+                            ToolTip.visible: hovered; ToolTip.text: dlg.video ? "El vídeo entero ocupa justo la pantalla (puede deformarse)"
+                                                                   : "La imagen entera ocupa justo la pantalla (puede deformarse)"
                         }
                     }
 
@@ -269,7 +276,7 @@ Popup {
                             if (checked && dlg.stretched) dlg.setZoomY(dlg.zoomX)
                         }
                         ToolTip.visible: hovered
-                        ToolTip.text: "Desmárcala para cambiar el ancho y el alto por separado (la imagen se estira)"
+                        ToolTip.text: "Desmárcala para cambiar el ancho y el alto por separado (" + dlg.what + " se estira)"
                     }
                     Texto { text: "Ancho · " + Math.round(dlg.zoomX * 100) + " %"; size: 0.9; opacity: 0.75 }
                     RowLayout {
@@ -302,8 +309,8 @@ Popup {
                         size: 0.9
                         opacity: 0.75
                         text: "En pantalla ocupa " + Math.round(dlg.shownW) + "×" + Math.round(dlg.shownH) + " píxeles"
-                              + (dlg.stretched ? "\nLa imagen está estirada (ancho y alto distintos)." : "")
-                              + (Math.max(dlg.zoomX, dlg.zoomY) > 1.01 ? "\nAgrandada: puede verse menos nítida." : "")
+                              + (dlg.stretched ? "\n" + dlg.whatCap + (dlg.video ? " está estirado" : " está estirada") + " (ancho y alto distintos)." : "")
+                              + (Math.max(dlg.zoomX, dlg.zoomY) > 1.01 ? (dlg.video ? "\nAgrandado: puede verse menos nítido." : "\nAgrandada: puede verse menos nítida.") : "")
                     }
 
                     Texto { text: "Posición"; font.weight: Font.DemiBold; Layout.topMargin: 6 }
@@ -333,11 +340,11 @@ Popup {
                         wrapMode: Text.Wrap
                         size: 0.9
                         opacity: 0.75
-                        text: "Lo que se ve donde la imagen no llega"
-                              + (dlg.covers ? " (ahora la imagen cubre toda la pantalla, así que no se nota)." : ":")
+                        text: "Lo que se ve donde " + dlg.what + " no llega"
+                              + (dlg.covers ? " (ahora " + dlg.what + " cubre toda la pantalla, así que no se nota)." : ":")
                     }
                     Opcion {
-                        text: "La misma imagen desenfocada"
+                        text: dlg.video ? "El mismo vídeo desenfocado" : "La misma imagen desenfocada"
                         checked: dlg.fill === "blur"
                         onClicked: dlg.fill = "blur"
                     }
@@ -353,9 +360,12 @@ Popup {
                         wrapMode: Text.Wrap
                         size: 0.9
                         opacity: 0.7
-                        text: "Imagen: " + dlg.iw + "×" + dlg.ih + " · Pantalla: " + dlg.sw + "×" + dlg.sh
-                              + "\n\nSe guarda una copia en JPG de máxima calidad junto al original, que no se modifica. "
-                              + "Si vuelves a ajustarla, se parte otra vez del original."
+                        text: (dlg.video ? "Vídeo: " : "Imagen: ") + dlg.iw + "×" + dlg.ih + " · Pantalla: " + dlg.sw + "×" + dlg.sh
+                              + (dlg.video
+                                 ? "\n\nSe crea una copia del vídeo con este encuadre (con su audio) junto al original, que no se modifica. "
+                                   + "Convertirlo tarda un poco: el avance se ve abajo. Si vuelves a ajustarlo, se parte otra vez del original."
+                                 : "\n\nSe guarda una copia en JPG de máxima calidad junto al original, que no se modifica. "
+                                   + "Si vuelves a ajustarla, se parte otra vez del original.")
                     }
                 }
             }

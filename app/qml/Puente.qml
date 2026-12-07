@@ -33,7 +33,12 @@ Conexion {
     property bool desktopIcons: false
     property var colors: ({})             // colores del sistema según el fondo: on, folders, tone, busy, needed, optional
     signal statusChanged()
-    function setVideoSettings(mode, battery, level) { call("setVideoSettings", mode, battery, level) }
+    property bool videoSound: false        // el sonido de los vídeos de fondo
+    property int videoVolume: 50
+    function setVideoSettings(mode, battery, level, sound, volume) {
+        call("setVideoSettings", mode, battery, level, sound === undefined ? videoSound : sound,
+             volume === undefined ? videoVolume : volume)
+    }
     function setDesktopIcons(on) { call("setDesktopIcons", on) }
     function loadDesktopIcons() { call("loadDesktopIcons") }
     function loadColors() { call("loadColors") }
@@ -67,6 +72,17 @@ Conexion {
     function regenerateThumbs() { call("regenerateThumbs") }
     function revealInFolder(path) { call("revealInFolder", path) }
     function openDefaultFolder() { call("openDefaultFolder") }
+    // Carpetas de la biblioteca ({path, count, exists, own}) y gestor de archivos con que se abren
+    property var libraryFolders: []
+    property var fileManagers: []          // {id, name, icon} de los instalados
+    property string fileManager: ""        // el elegido; "" = el predeterminado del sistema
+    property string autoFileManager: ""    // nombre del predeterminado del sistema
+    function loadFolders() { call("loadFolders") }
+    function removeFolder(path) { call("removeFolder", path) }
+    function openFolder(path) { call("openFolder", path) }
+    function openSteamPage(id) { call("openSteamPage", id) }   // la página del fondo en Steam (para suscribirse)
+    function loadFileManagers() { call("loadFileManagers") }
+    function setFileManager(id) { call("setFileManager", id) }
     function formatSize(bytes) {
         if (!(bytes > 0)) return ""
         const mb = bytes / 1048576
@@ -115,7 +131,23 @@ Conexion {
     function clipboardUrl() { return call("clipboardUrl") }
     function linkInfo(url) { call("linkInfo", url) }
     function linkPreview(url) { call("linkPreview", url) }
-    function linkDownload(url, format, convertTo, reencode, title, applyAfter) { call("linkDownload", url, format, convertTo, reencode, title, applyAfter) }
+    function linkDownload(url, format, convertTo, reencode, title, applyAfter, audio) {
+        call("linkDownload", url, format, convertTo, reencode, title, applyAfter, audio === true)
+    }
+    property bool linkAudio: false           // «Con audio» en «Descargar con enlace» (se recuerda)
+    function setLinkAudio(on) { call("setLinkAudio", on) }
+
+    // ── Steam (Workshop de Wallpaper Engine) ──
+    // installed: SteamCMD descargado; account: cuenta; loggedIn: sesión guardada; adult: contenido para adultos permitido
+    property var steam: ({ installed: false, account: "", loggedIn: false, adult: false, has32bit: true })
+    signal steamLoginStep(string step, string message)   // password | emailCode | appCode | working | done | failed
+    signal steamLoginNeeded()
+    function loadSteam() { call("loadSteam") }
+    function steamLogin(user, password) { call("steamLogin", user, password) }
+    function steamAnswer(code) { call("steamAnswer", code) }
+    function steamCancelLogin() { call("steamCancelLogin") }
+    function steamLogout() { call("steamLogout") }
+    function setSteamAdult(on) { call("setSteamAdult", on) }
 
     // ── Selector rápido ──
     property string mascotUrl: ""
