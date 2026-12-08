@@ -46,6 +46,7 @@ type bridge struct {
 	largePolicy string // vídeos grandes al importar: ask | 30 | 60 | keep
 	codecPolicy string // formato de las conversiones: auto o un códec (h264, hevc, vp9, mpeg2video)
 	tasks       taskQueue
+	preview     scenePreview // vista previa de «Ajustar escena»
 
 	login *steam.Login // inicio de sesión en Steam en curso
 
@@ -208,13 +209,16 @@ func (b *bridge) gotList(r result) {
 }
 
 // pathOf es la ruta de un fondo de la lista, o "".
-func (b *bridge) pathOf(id string) string {
+func (b *bridge) pathOf(id string) string { return b.entry(id).Get("path").StrOr("") }
+
+// entry es un fondo de la lista (vacío si no está).
+func (b *bridge) entry(id string) jsonv.V {
 	for _, w := range (jsonv.V{Any: b.wallpapers}).List() {
 		if w.Get("id").StrOr("") == id {
-			return w.Get("path").StrOr("")
+			return w
 		}
 	}
-	return ""
+	return jsonv.V{}
 }
 
 func (b *bridge) loadStatus() {
@@ -263,7 +267,7 @@ func (b *bridge) apply(id string) {
 	}
 	b.setBusy(true)
 	args, screen := b.applyArgs(id)
-	b.run(func(r result) {
+	done := func(r result) {
 		b.setBusy(false)
 		if r.err != nil {
 			b.Emit("applied", false, id, r.err.Error())
@@ -278,7 +282,18 @@ func (b *bridge) apply(id string) {
 		b.showTarget()
 		b.loadTrial() // el primer fondo de prueba deja el script que lo quita
 		b.Emit("applied", true, id, "")
-	}, args...)
+	}
+	// Una escena se dibuja con sus opciones la primera vez (tarda): con su barra de avance abajo.
+	if w := b.entry(id); w.Get("kind").StrOr("") == "scene" && !b.tasks.running {
+		b.Set(map[string]any{"taskActive": true, "taskProgress": 0,
+			"taskText": "Preparando la escena «" + w.Get("name").StrOr("") + "» con tus opciones"})
+		b.runTask(func(r result) {
+			b.Set(map[string]any{"taskActive": b.tasks.running, "taskText": ""})
+			done(r)
+		}, append(args, "--progress")...)
+		return
+	}
+	b.run(done, args...)
 }
 
 // applyFile aplica un archivo por su ruta (lo añade a la biblioteca si no estaba).

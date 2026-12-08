@@ -68,8 +68,8 @@ Window {
 
     readonly property bool reduced: Bridge.reducedMotion
     readonly property color accent: "#39C5BB"   // turquesa Miku
-    readonly property var videos: Bridge.wallpapers.filter(w => w.kind === "video")
-    readonly property var images: Bridge.wallpapers.filter(w => w.kind !== "video")
+    readonly property var videos: Bridge.wallpapers.filter(w => w.kind !== "static")   // vídeos y escenas
+    readonly property var images: Bridge.wallpapers.filter(w => w.kind === "static")
 
     // "video" | "image": qué carrusel responde al teclado y a Enter.
     property string active: "video"
@@ -147,7 +147,7 @@ Window {
     function applySelected() {
         if (!selected || Bridge.busy || closing) return
         if (selected.missing) { showMessage("El archivo ya no existe", true); return }
-        showMessage(selected.kind === "video" ? "Aplicando vídeo…" : "Aplicando imagen…", false)
+        showMessage(({ video: "Aplicando vídeo…", scene: "Aplicando escena…" })[selected.kind] || "Aplicando imagen…", false)
         Bridge.apply(selected.id)
     }
     function showMessage(text, isError) {
@@ -516,7 +516,7 @@ Window {
                           + (root.selected.size ? "  ·  " + Bridge.formatSize(root.selected.size) : "")
                           + (root.selected.favorite ? "  ·  ★ Favorito" : "")
                           + (root.selected.id === Bridge.currentId ? "  ·  ✓ Actual" : "")
-                          + (root.selected.kind === "video" && !Bridge.videoSupported ? "  ·  vídeo no disponible en este escritorio" : "")
+                          + (root.selected.kind !== "static" && !Bridge.videoSupported ? "  ·  vídeo no disponible en este escritorio" : "")
                 }
             }
         }

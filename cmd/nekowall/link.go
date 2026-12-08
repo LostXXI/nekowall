@@ -59,6 +59,7 @@ type format struct {
 	Reencode  bool    `json:"reencode"`   // misma altura, pero convertida (el original no le conviene a la gráfica)
 	Suits     bool    `json:"suits"`      // la gráfica lo reproduce bien (ver hw.Info.Suits)
 	Audio     bool    `json:"audio"`      // ya trae el audio dentro (no hace falta añadírselo)
+	Scene     bool    `json:"scene"`      // una escena de Wallpaper Engine: se guarda tal cual (con sus opciones)
 }
 
 // codecIDs pasa los nombres de codecs (abajo) a los de ffprobe.
@@ -390,8 +391,7 @@ type download struct {
 	reencode                           bool
 	audio                              bool     // con yt-dlp: añadirle el mejor audio (si el formato no lo trae)
 	codec                              string   // formato de la conversión: «auto» o un códec de ffprobe
-	rendered                           bool     // una escena ya grabada a la altura y el formato pedidos
-	missing                            []string // lo que una escena no pudo dibujar («partículas»…)
+	missing                            []string // lo que una escena no puede dibujar («partículas»…)
 }
 
 // run descarga a una carpeta temporal (para que la carpeta vigilada no vea archivos a medias), convierte si hace falta
@@ -423,14 +423,32 @@ func (d *download) run() (string, error) {
 		return "", err
 	}
 	stem := safeName(d.title)
-	if d.convertTo > 0 && !d.rendered {
+	if sys.IsDir(result) { // una escena: su carpeta, entera
+		destDir := freePath(d.outDir, func(n int) string {
+			if n == 1 {
+				return stem
+			}
+			return fmt.Sprintf("%s (%d)", stem, n)
+		})
+		if os.Rename(result, destDir) != nil {
+			if err := copyDir(result, destDir); err != nil {
+				os.RemoveAll(destDir)
+				return "", err
+			}
+		}
+		dest := filepath.Join(destDir, backend.SceneFile)
+		if id, ok := steam.IDFromURL(d.url); ok && d.format == "steam" {
+			steam.Remember(id, dest)
+		}
+		wholeBar.report(100)
+		return dest, nil
+	}
+	if d.convertTo > 0 {
 		c, err := convert(result, d.convertTo, 60, d.reencode, d.codec, progress{60, 40})
 		if err != nil {
 			return "", err
 		}
 		result = c.out
-		stem = fmt.Sprintf("%s (%dp)", stem, d.convertTo)
-	} else if d.rendered && d.convertTo > 0 {
 		stem = fmt.Sprintf("%s (%dp)", stem, d.convertTo)
 	}
 	ext := backend.Ext(result)

@@ -86,6 +86,7 @@ ApplicationWindow {
         }
         function onLargeVideosFound(videos, paths) { videoDialog.openFor(videos, paths) }
         function onAdjustReady(info) { adjustDialog.openFor(info) }
+        function onSceneReady(info) { sceneDialog.openFor(info) }
         function onOptimizeOffer(videos) { videoDialog.openFor(videos, null) }
         function onSteamLoginNeeded() { steamLoginDialog.begin() }
         function onRemoved(id, path) {
@@ -109,7 +110,7 @@ ApplicationWindow {
         title: "Añadir imágenes y vídeos"
         fileMode: FileDialog.OpenFiles
         nameFilters: ["Imágenes y vídeos (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.avif *.tiff *.mp4 *.mkv *.webm *.mov *.avi *.m4v)",
-                      "Todos los archivos (*)"]
+                      "Escenas de Wallpaper Engine (project.json)", "Todos los archivos (*)"]
         onAccepted: Bridge.importPaths(selectedFiles)
     }
     FolderDialog {
@@ -119,6 +120,7 @@ ApplicationWindow {
     }
 
     AdjustDialog { id: adjustDialog }
+    SceneDialog { id: sceneDialog }
     SteamLoginDialog { id: steamLoginDialog }
 
     // Versión portable en modo prueba: al cerrar con un fondo de prueba puesto, se pregunta si quitarlo ya.
@@ -383,7 +385,7 @@ ApplicationWindow {
             anchors.leftMargin: 16
             anchors.rightMargin: 12
             spacing: 8
-            Texto { text: "NekoWall"; size: 1.65; font.weight: Font.DemiBold; wrapMode: Text.NoWrap; Layout.fillWidth: false; visible: win.width > win.em * 25 || win.pageIndex !== 0 }
+            Texto { text: "NekoWall" + (Bridge.portable ? " (portable)" : ""); size: 1.65; font.weight: Font.DemiBold; wrapMode: Text.NoWrap; Layout.fillWidth: false; visible: win.width > win.em * 25 || win.pageIndex !== 0 }
             Label {
                 visible: !win.narrow
                 text: Bridge.loaded ? "(" + Bridge.wallpapers.length + " fondos)" : ""

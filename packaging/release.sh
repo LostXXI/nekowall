@@ -151,6 +151,10 @@ aunque el pendrive ya no esté. Otros programas de fondos (Waywallen, swww…) n
 Para que los fondos se queden: Ajustes → Versión portable → «Mantener el fondo al iniciar sesión». Entonces el
 arranque y el atajo Meta+Alt+W apuntan a esta carpeta: si la mueves, ábrelo una vez desde el sitio nuevo.
 
+¿No abre con doble clic? En una terminal, dentro de esta carpeta: ./nekowall-gui
+Tutorial paso a paso (formato del pendrive, «permiso denegado», expulsarlo…):
+https://github.com/LostXXI/nekowall/blob/main/docs/PORTABLE-USB.md
+
 $requisitos
 EOF
 chmod 755 "$TMP/$Q/install.sh" "$TMP/$Q/desinstalar.sh" "$TMP/$Q/nekowall" "$TMP/$Q/nekowall-gui"

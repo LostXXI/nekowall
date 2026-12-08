@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,7 +52,7 @@ type options []string
 // withValue son las opciones a las que sigue un valor.
 var withValue = []string{"--height", "--width", "--fps", "--scale", "--scale-x", "--scale-y", "--x", "--y", "--fill", "--monitor",
 	"--format", "--convert", "--codec", "--title", "--out", "--gui", "--pause-mode", "--battery", "--battery-level", "--folders", "--tone",
-	"--sort", "--type", "--resolution", "--page", "--genre"}
+	"--sort", "--type", "--resolution", "--page", "--genre", "--size", "--time", "--set", "--shm", "--quality", "--live"}
 
 func (o options) has(name string) bool { return slices.Contains(o, name) }
 
@@ -321,6 +322,8 @@ func run(args []string) error {
 		return steamCommand(opts)
 	case "_va-probe":
 		return vaProbe(opts)
+	case "_scene":
+		return liveScene(opts)
 	case "peek":
 		toggle := mate.TogglePeek
 		if x11.IsCurrentDesktop() {
@@ -343,8 +346,9 @@ func run(args []string) error {
 	}
 	defer lib.Close()
 	followPortable(lib)
-	a := &app{Service: &core.Service{Library: lib, Backend: detectBackend()}, json: opts.has("--json")}
-	return f(a, slices.DeleteFunc(opts, func(s string) bool { return s == "--json" }))
+	a := &app{Service: &core.Service{Library: lib, Backend: detectBackend()}, json: opts.has("--json"), progress: opts.has("--progress")}
+	a.SceneVideo, a.SceneLive = a.sceneVideo, a.sceneLive
+	return f(a, slices.DeleteFunc(opts, func(s string) bool { return s == "--json" || s == "--progress" }))
 }
 
 // say imprime el mensaje si no hubo error.
@@ -411,7 +415,8 @@ func shortcut(cmd string, o options, register func(cli, gui string) (string, err
 // app es lo que necesitan las órdenes que usan la biblioteca.
 type app struct {
 	*core.Service
-	json bool // salida para la interfaz gráfica
+	json     bool // salida para la interfaz gráfica
+	progress bool // --progress: el avance de las tareas largas («progress N»), para la interfaz gráfica
 }
 
 var commands = map[string]func(*app, options) error{
@@ -420,7 +425,7 @@ var commands = map[string]func(*app, options) error{
 	"sync": (*app).cmdSync, "folders": (*app).cmdFolders, "status": (*app).cmdStatus, "thumbs": (*app).cmdThumbs, "probe": (*app).cmdProbe,
 	"optimize": (*app).cmdOptimize, "link-info": (*app).cmdLinkInfo, "link-preview": (*app).cmdLinkPreview,
 	"link-download": (*app).cmdLinkDownload, "fit-source": (*app).cmdFitSource, "relocate": (*app).cmdRelocate,
-	"video-settings": (*app).cmdVideoSettings, "colors": (*app).cmdColors, "desktop-reset": (*app).cmdDesktopReset, "trial": (*app).cmdTrial,
+	"video-settings": (*app).cmdVideoSettings, "colors": (*app).cmdColors, "desktop-reset": (*app).cmdDesktopReset, "trial": (*app).cmdTrial, "scene": (*app).cmdScene,
 	colors.Updater: func(a *app, _ options) error { return colors.Update(a.Backend.Name(), a.mainWallpaper()) },
 }
 
@@ -459,11 +464,22 @@ func entryJSON(e library.Entry) map[string]any {
 	if st, err := os.Stat(e.Path); err == nil {
 		size, mtime = st.Size(), st.ModTime().Unix()
 	}
+	if e.Kind == backend.Scene { // lo que ocupa la escena es su carpeta
+		size = 0
+		filepath.WalkDir(filepath.Dir(e.Path), func(_ string, d fs.DirEntry, err error) error {
+			if err == nil && d.Type().IsRegular() {
+				if i, err := d.Info(); err == nil {
+					size += i.Size()
+				}
+			}
+			return nil
+		})
+	}
 	thumb := thumbPath(e.ID)
 	if !sys.Exists(thumb) {
 		thumb = ""
 	}
-	return map[string]any{"id": e.ID, "path": e.Path, "name": backend.Stem(e.Path), "kind": e.Kind, "favorite": e.Favorite,
+	return map[string]any{"id": e.ID, "path": e.Path, "name": backend.Name(e.Path), "kind": e.Kind, "favorite": e.Favorite,
 		"missing": e.Missing, "size": size, "mtime": mtime, "thumb": thumb}
 }
 
@@ -475,6 +491,8 @@ func (a *app) cmdList(o options) error {
 			f.Kind = backend.Video
 		case "--static":
 			f.Kind = backend.Static
+		case "--scene":
+			f.Kind = backend.Scene
 		case "--favorites":
 			f.FavoritesOnly = true
 		case "--search":
@@ -816,10 +834,20 @@ func (a *app) mainWallpaper() *backend.Wallpaper {
 	if len(s.Monitors) > 0 {
 		i := max(0, slices.IndexFunc(s.Monitors, func(m core.MonitorStatus) bool { return m.Primary }))
 		if w := s.Monitors[i].Current; w != nil {
-			return w
+			return a.seen(w, s.Monitors[i].Name)
 		}
 	}
-	return s.Current
+	return a.seen(s.Current, "")
+}
+
+// seen es lo que se ve de verdad: de una escena, su bucle grabado (los colores salen de ahí).
+func (a *app) seen(w *backend.Wallpaper, monitor string) *backend.Wallpaper {
+	if w != nil && w.Kind == backend.Scene {
+		if v, _ := a.Backend.Current(monitor); v != nil {
+			return v
+		}
+	}
+	return w
 }
 
 // cmdColors son los colores del sistema según el fondo.

@@ -35,7 +35,7 @@ Item {
     opacity: modelData.missing ? 0.35 : 1
 
     Accessible.role: Accessible.Button
-    Accessible.name: modelData.name + (modelData.kind === "video" ? ", vídeo" : ", imagen")
+    Accessible.name: modelData.name + (({ video: ", vídeo", scene: ", escena" })[modelData.kind] || ", imagen")
 
     Item {
         id: body
@@ -87,7 +87,7 @@ Item {
             anchors { left: parent.left; top: parent.top; margins: 12 }
             spacing: 6
             visible: card.selected
-            Badge { text: card.modelData.kind === "video" ? "▶ Vídeo" : "Imagen" }
+            Badge { text: ({ video: "▶ Vídeo", scene: "✦ Escena" })[card.modelData.kind] || "Imagen" }
             Badge { text: "★ Favorito"; visible: card.modelData.favorite }
             Badge { text: "✓ Actual"; visible: card.isCurrentWallpaper; lit: true; litColor: card.accent }
         }

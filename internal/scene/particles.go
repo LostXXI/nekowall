@@ -294,6 +294,7 @@ type particleSim struct {
 	fired    []bool
 	nextID   uint64
 	children []*childSim
+	mouse    *[3]float64 // el ratón en coordenadas del sistema (solo en vivo, con el ratón sobre el escritorio)
 }
 
 // childSim es un sistema hijo: uno (static) o uno por cada partícula del padre (event*).
@@ -355,11 +356,17 @@ func (p *particleSim) step(dt float64) {
 			k = math.Min(k, 1)
 		}
 		n += int(k)
+		var at [3]float64
+		if p.mouse != nil && d.mouseCP[0] { // el punto de control 0 sigue al ratón: el emisor va con él
+			for i := range 3 {
+				at[i] = p.mouse[i] + d.cpOffset[0][i]
+			}
+		}
 		for range n {
 			if len(p.parts) >= count {
 				break
 			}
-			p.spawn(e, [3]float64{})
+			p.spawn(e, at)
 		}
 	}
 	p.update(dt)
@@ -584,14 +591,21 @@ func (p *particleSim) update(dt float64) {
 				}
 			case "controlpointattract":
 				cp := int(op.num("controlpoint", 0))
-				if cp < 0 || cp > 7 || d.mouseCP[cp] {
+				if cp < 0 || cp > 7 || d.mouseCP[cp] && p.mouse == nil {
 					continue // sigue al ratón: en un vídeo no hay ratón
 				}
 				o := op.vec("origin", [3]float64{}, false)
+				var target [3]float64
+				for i := range 3 {
+					target[i] = d.cpOffset[cp][i] + o[i]
+					if d.mouseCP[cp] {
+						target[i] += p.mouse[i]
+					}
+				}
 				var dv [3]float64
 				dist := 0.0
 				for i := range 3 {
-					dv[i] = d.cpOffset[cp][i] + o[i] - pt.pos[i]
+					dv[i] = target[i] - pt.pos[i]
 					dist += dv[i] * dv[i]
 				}
 				dist = math.Sqrt(dist)
@@ -823,6 +837,15 @@ func (r *renderer) sim(o *object, t float64) *particleSim {
 			list = list[1:]
 		}
 		r.sims[o] = list
+	}
+	if r.mouseLive {
+		// el ratón, en las coordenadas del sistema de partículas
+		w := r.world(o, 0)
+		x, y := r.cursor[0]*r.s.Width-w[2], (1-r.cursor[1])*r.s.Height-w[5]
+		if det := w[0]*w[4] - w[1]*w[3]; math.Abs(det) > 1e-9 {
+			m := [3]float64{(w[4]*x - w[1]*y) / det, (w[0]*y - w[3]*x) / det, 0}
+			best.each(func(s *particleSim) { s.mouse = &m })
+		}
 	}
 	for best.time < target-dt/2 {
 		best.step(dt)

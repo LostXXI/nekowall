@@ -691,7 +691,8 @@ una de esas gráficas.
 - Cada archivo de código lleva su identificador `SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0` y la
   línea de autoría.
 
-Las bibliotecas y programas que usa NekoWall (Qt, mpv, ffmpeg, yt-dlp…) conservan sus propias licencias.
+Las bibliotecas y programas que usa NekoWall (Qt, mpv, ffmpeg, yt-dlp, FreeType, goja —MIT— para los scripts de las
+escenas…) conservan sus propias licencias.
 
 ---
 

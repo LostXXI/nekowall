@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Authors": [{ "Name": "Lost (LostXXI)" }],
+        "Description": "Escenas de Wallpaper Engine en vivo, dibujadas por NekoWall",
+        "Icon": "preferences-desktop-wallpaper",
+        "Id": "org.nekowall.escena",
+        "License": "PolyForm-Noncommercial-1.0.0",
+        "Name": "NekoWall · Escena",
+        "Version": "0.2.0",
+        "Website": "https://github.com/LostXXI/nekowall"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -1,0 +1,551 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"image"
+	"image/png"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/nekowall/internal/core"
+	"github.com/LostXXI/nekowall/internal/gpu"
+	"github.com/LostXXI/nekowall/internal/plasma"
+	"github.com/LostXXI/nekowall/internal/scene"
+	"github.com/LostXXI/nekowall/internal/steam"
+	"github.com/LostXXI/nekowall/internal/sys"
+)
+
+// `nekowall scene props|set|reset|frame`: las propiedades de una escena de Wallpaper Engine (las opciones que deja
+// cambiar su autor) y un fotograma para la vista previa. La escena se indica con su carpeta, su id de la biblioteca o
+// su número del Workshop.
+
+func (a *app) cmdScene(o options) error {
+	args := o.args()
+	if len(args) > 0 && args[0] == "settings" {
+		return a.sceneSettingsCmd(o)
+	}
+	if len(args) < 2 {
+		return errors.New("uso: nekowall scene props|set|reset|frame <escena> …")
+	}
+	dir, err := a.sceneDir(args[1])
+	if err != nil {
+		return err
+	}
+	key := sceneKey(dir)
+	switch args[0] {
+	case "props":
+		return a.sceneProps(dir, key)
+	case "set":
+		props, err := scene.ReadProperties(dir)
+		if err != nil {
+			return err
+		}
+		user := loadSceneValues(key)
+		if o.has("--replace") { // solo quedan las que se dan (las demás, como las dejó el autor)
+			user = scene.Values{}
+		}
+		for _, kv := range args[2:] {
+			name, value, ok := strings.Cut(kv, "=")
+			if !ok {
+				return fmt.Errorf("«%s»: escribe nombre=valor", kv)
+			}
+			p, found := findProperty(props, name)
+			if !found {
+				return fmt.Errorf("la escena no tiene la propiedad «%s»", name)
+			}
+			v, err := p.Parse(value)
+			if err != nil {
+				return err
+			}
+			user[name] = v
+		}
+		if err := saveSceneValues(key, user); err != nil {
+			return err
+		}
+		return a.sceneProps(dir, key)
+	case "reset":
+		user := loadSceneValues(key)
+		if len(args) == 2 {
+			clear(user)
+		}
+		for _, name := range args[2:] {
+			delete(user, name)
+		}
+		if err := saveSceneValues(key, user); err != nil {
+			return err
+		}
+		return a.sceneProps(dir, key)
+	case "frame":
+		return a.sceneFrame(dir, key, o)
+	}
+	return fmt.Errorf("«%s» no es una orden de scene (props, set, reset, frame)", args[0])
+}
+
+// sceneDir encuentra la carpeta de la escena: una carpeta (o su project.json), un fondo de la biblioteca o un número
+// del Workshop que ya esté en el equipo.
+func (a *app) sceneDir(arg string) (string, error) {
+	if st, err := os.Stat(arg); err == nil {
+		dir := arg
+		if !st.IsDir() {
+			dir = filepath.Dir(arg)
+		}
+		if abs, err := filepath.Abs(dir); err == nil {
+			dir = abs
+		}
+		if sys.IsFile(filepath.Join(dir, "project.json")) {
+			return dir, nil
+		}
+		return "", fmt.Errorf("%s no es la carpeta de una escena (falta project.json)", arg)
+	}
+	if e, err := a.Library.Get(arg); err == nil && e != nil && filepath.Base(e.Path) == "project.json" {
+		return filepath.Dir(e.Path), nil
+	}
+	if _, err := strconv.ParseUint(arg, 10, 64); err == nil {
+		if dir := steam.LocalDir(arg); dir != "" {
+			return dir, nil
+		}
+	}
+	return "", fmt.Errorf("no encuentro la escena «%s» (una carpeta, un fondo de la biblioteca o un número del Workshop)", arg)
+}
+
+// sceneKey identifica la escena para guardar sus valores: su número del Workshop (sigue igual aunque se mueva la
+// carpeta) o, si no tiene, su ruta.
+func sceneKey(dir string) string {
+	var p struct {
+		WorkshopID any `json:"workshopid"`
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "project.json")); err == nil {
+		json.Unmarshal([]byte(strings.TrimPrefix(string(b), "\ufeff")), &p)
+	}
+	switch id := p.WorkshopID.(type) {
+	case string:
+		if id != "" {
+			return id
+		}
+	case float64:
+		return strconv.FormatFloat(id, 'f', 0, 64)
+	}
+	return backend.IDForPath(dir)
+}
+
+func sceneValuesFile(key string) string {
+	return filepath.Join(sys.ConfigDir(), "escenas", key+".json")
+}
+
+// loadSceneValues son los valores que eligió el usuario (vacío si no cambió nada).
+func loadSceneValues(key string) scene.Values {
+	v := scene.Values{}
+	if b, err := os.ReadFile(sceneValuesFile(key)); err == nil {
+		json.Unmarshal(b, &v)
+	}
+	return v
+}
+
+func saveSceneValues(key string, v scene.Values) error {
+	f := sceneValuesFile(key)
+	if len(v) == 0 {
+		if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(v, "", "  ")
+	return os.WriteFile(f, append(b, '\n'), 0o644)
+}
+
+func findProperty(props []scene.Property, name string) (scene.Property, bool) {
+	for _, p := range props {
+		if p.Name == name && p.Editable() {
+			return p, true
+		}
+	}
+	return scene.Property{}, false
+}
+
+// sceneProps muestra las propiedades con sus valores (los del usuario o, si no los cambió, los del autor).
+func (a *app) sceneProps(dir, key string) error {
+	props, err := scene.ReadProperties(dir)
+	if err != nil {
+		return err
+	}
+	user := loadSceneValues(key)
+	vals := scene.Merge(props, user)
+	var missing []string
+	width, height := 1920.0, 1080.0
+	if we := steam.EngineAssets(); we != "" {
+		if s, err := scene.LoadWith(dir, we, user); err == nil {
+			missing, width, height = s.Missing, s.Width, s.Height
+			s.Close()
+		}
+	}
+	if a.json {
+		list := []any{}
+		for _, p := range props {
+			_, changed := user[p.Name]
+			list = append(list, map[string]any{"name": p.Name, "type": p.Type, "label": p.Label, "default": p.Value,
+				"value": vals[p.Name], "changed": changed, "editable": p.Editable(), "shown": p.Shown(vals), "condition": p.Condition,
+				"min": p.Min, "max": p.Max, "step": p.Step, "precision": p.Precision, "options": p.Options})
+		}
+		if missing == nil {
+			missing = []string{}
+		}
+		printJSON(map[string]any{"key": key, "dir": dir, "title": sceneTitle(dir), "properties": list, "missing": missing,
+			"engine": steam.EngineAssets() != "", "width": width, "height": height})
+		return nil
+	}
+	fmt.Println("Escena:", sceneTitle(dir))
+	if len(props) == 0 {
+		fmt.Println("No tiene opciones.")
+	}
+	for _, p := range props {
+		if !p.Shown(vals) {
+			continue
+		}
+		switch {
+		case p.Type == "group":
+			fmt.Printf("\n%s\n", p.Label)
+		case !p.Editable():
+			if p.Type != "text" {
+				fmt.Printf("  %s (%s: aún no se puede cambiar)\n", p.Label, p.Type)
+			}
+		default:
+			mark := ""
+			if _, ok := user[p.Name]; ok {
+				mark = "  (cambiado)"
+			}
+			fmt.Printf("  %-22s %-10s %s%s\n", p.Name, p.Type, describeValue(p, vals[p.Name]), mark)
+		}
+	}
+	if len(missing) > 0 {
+		fmt.Println("\nAún no se dibujan:", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// describeValue escribe el valor para la terminal, con lo que admite («1–10», las opciones).
+func describeValue(p scene.Property, v any) string {
+	switch p.Type {
+	case "slider":
+		return fmt.Sprintf("%v  (%v–%v)", v, p.Min, p.Max)
+	case "combo":
+		var opts []string
+		cur := fmt.Sprint(v)
+		for _, o := range p.Options {
+			if o.Value == cur {
+				opts = append(opts, "["+o.Label+"]")
+			} else {
+				opts = append(opts, o.Label)
+			}
+		}
+		return strings.Join(opts, " · ")
+	case "bool":
+		if v == true {
+			return "on"
+		}
+		return "off"
+	}
+	return fmt.Sprintf("%v", v)
+}
+
+func sceneTitle(dir string) string {
+	if p, err := steam.ReadProject(dir); err == nil && p.Title != "" {
+		return p.Title
+	}
+	return filepath.Base(dir)
+}
+
+// sceneFrame dibuja un fotograma en un PNG: --out archivo, --size 640x360, --time segundos y --set nombre=valor (para
+// la vista previa: valores que aún no se guardan).
+func (a *app) sceneFrame(dir, key string, o options) error {
+	out, ok := o.value("--out")
+	if !ok || out == "" {
+		return errors.New("falta --out archivo.png")
+	}
+	w, h := 640, 360
+	if s, ok := o.value("--size"); ok {
+		if _, err := fmt.Sscanf(s, "%dx%d", &w, &h); err != nil || w <= 0 || h <= 0 || w > 7680 || h > 4320 {
+			return fmt.Errorf("--size espera ANCHOxALTO, no «%s»", s)
+		}
+	}
+	at := 1.5
+	if t, err := o.number("--time"); err != nil {
+		return err
+	} else if t != nil {
+		at = *t
+	}
+	we := steam.EngineAssets()
+	if we == "" {
+		return errNeedEngine
+	}
+	user := loadSceneValues(key)
+	props, _ := scene.ReadProperties(dir)
+	for i, arg := range o {
+		if arg != "--set" || i+1 >= len(o) {
+			continue
+		}
+		name, value, _ := strings.Cut(o[i+1], "=")
+		if p, found := findProperty(props, name); found {
+			if v, err := p.Parse(value); err == nil {
+				user[name] = v
+			}
+		}
+	}
+	s, err := scene.LoadWith(dir, we, user)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	pix, err := s.Still(scene.Options{Width: w, Height: h}, at)
+	if err != nil {
+		return err
+	}
+	img := &image.NRGBA{Pix: pix, Stride: w * 4, Rect: image.Rect(0, 0, w, h)}
+	for i := 3; i < len(img.Pix); i += 4 {
+		img.Pix[i] = 255
+	}
+	tmp := out + ".tmp"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	if err := png.Encode(f, img); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, out)
+}
+
+// ── Ponerla en el escritorio ────────────────────────────────────────────────
+
+// sceneRenderVersion cambia cuando cambia cómo se graban las escenas: los bucles de antes se vuelven a grabar.
+const sceneRenderVersion = "4" // 2: modos de mezcla de color; 3: textos, scripts, shaders relajados, efectos animados y zoom; 4: modelos 3D y luces
+
+// Duración del bucle de las escenas y del fundido entre su final y su principio.
+const (
+	sceneSeconds = 30
+	sceneFade    = 2
+)
+
+// sceneVideo es el vídeo que se pone en el escritorio para la escena (su project.json): su bucle de 30 s dibujado con
+// las opciones elegidas, a la altura de la pantalla más alta. Se graba una vez por cada combinación de opciones; si ya
+// existe, se usa tal cual.
+func (a *app) sceneVideo(path string) (string, error) {
+	dir := filepath.Dir(path)
+	we := steam.EngineAssets()
+	if we == "" {
+		return "", errNeedEngine
+	}
+	sc, err := scene.LoadWith(dir, we, loadSceneValues(sceneKey(dir)))
+	if err != nil {
+		return "", fmt.Errorf("no se pudo leer la escena: %w", err)
+	}
+	defer sc.Close()
+	h := 0
+	for _, m := range a.Backend.Monitors() {
+		h = max(h, m.Height)
+	}
+	if h <= 0 {
+		h = 1080
+	}
+	h, fps := min(h, 2160), 30
+	if gpu.Old() {
+		h, fps = min(h, gpu.MaxHeight), min(fps, gpu.MaxFps)
+	}
+	h &^= 1
+	w := int(float64(h)*sc.Width/sc.Height) &^ 1
+	info := hardware()
+	target := info.Target("auto", "", 8, true)
+	codec := append(encoderArgs(target, !info.HWDecodes(target, 8)), "-pix_fmt", "yuv420p")
+
+	sum := fnv.New64a()
+	vals, _ := json.Marshal(sc.Values) // las claves salen ordenadas: el mismo resumen para las mismas opciones
+	fmt.Fprintf(sum, "%s|%s|%dx%d@%d|%s", sceneRenderVersion, vals, w, h, fps, strings.Join(codec, " "))
+	for _, f := range []string{backend.SceneFile, "scene.pkg", "scene.json"} {
+		if st, err := os.Stat(filepath.Join(dir, f)); err == nil {
+			fmt.Fprintf(sum, "|%s:%d:%d", f, st.Size(), st.ModTime().UnixNano())
+		}
+	}
+	out := core.SceneVideoPath(path, fmt.Sprintf("%016x", sum.Sum64()))
+	if sys.NotEmpty(out) {
+		return out, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		return "", err
+	}
+	tmp := filepath.Join(filepath.Dir(out), ".grabando-"+filepath.Base(out))
+	defer os.Remove(tmp)
+	if a.progress {
+		wholeBar.report(0)
+	} else if !a.json {
+		fmt.Fprintf(os.Stderr, "Dibujando «%s» con sus opciones (%d×%d, %d s en bucle; solo la primera vez)…\n", sceneTitle(dir), w, h, sceneSeconds)
+	}
+	last := -1
+	err = sc.Encode(context.Background(), scene.Options{Width: w, Height: h, FPS: fps, Seconds: sceneSeconds, Fade: sceneFade},
+		tmp, codec, func(f float64) {
+			if pct := int(f * 99); a.progress && pct != last {
+				last = pct
+				wholeBar.report(pct)
+			}
+		})
+	if err != nil {
+		return "", err
+	}
+	return out, os.Rename(tmp, out)
+}
+
+// ── En vivo ─────────────────────────────────────────────────────────────────
+
+// liveScene es `nekowall _scene <escena> --shm archivo --size ANCHOxALTO [--fps N]`: dibuja la escena en vivo en esa
+// memoria compartida (la lanza quien la muestra, p. ej. el complemento de fondo de Plasma) hasta que la cierren o el
+// lector desaparezca.
+func liveScene(o options) error {
+	args := o.args()
+	if len(args) < 1 {
+		return errors.New("uso: nekowall _scene <escena> --shm archivo --size ANCHOxALTO [--fps N]")
+	}
+	path := args[0]
+	dir := path
+	if filepath.Base(path) == backend.SceneFile {
+		dir = filepath.Dir(path)
+	}
+	out, ok := o.value("--shm")
+	if !ok || out == "" {
+		return errors.New("falta --shm")
+	}
+	w, h := 1920, 1080
+	if s, ok := o.value("--size"); ok {
+		if _, err := fmt.Sscanf(s, "%dx%d", &w, &h); err != nil || w <= 0 || h <= 0 || w > 7680 || h > 4320 {
+			return fmt.Errorf("--size espera ANCHOxALTO, no «%s»", s)
+		}
+	}
+	fps, err := o.integer("--fps", 30)
+	if err != nil {
+		return err
+	}
+	fps = max(1, min(fps, 144))
+	if q, err := o.number("--quality"); err == nil && q != nil && *q > 0 && *q < 1 { // dibujar más pequeño y ampliar
+		w, h = max(2, int(float64(w)**q)), max(2, int(float64(h)**q))
+	}
+	w, h = w&^1, h&^1
+	shm, err := scene.CreateShm(out, w, h)
+	if err != nil {
+		return err
+	}
+	defer shm.Close()
+	fail := func(err error) error { shm.SetStatus(2, fps, err.Error()); time.Sleep(30 * time.Second); return err }
+	we := steam.EngineAssets()
+	if we == "" {
+		return fail(errNeedEngine)
+	}
+	sc, err := scene.LoadWith(dir, we, loadSceneValues(sceneKey(dir)))
+	if err != nil {
+		return fail(fmt.Errorf("no se pudo leer la escena: %w", err))
+	}
+	defer sc.Close()
+	stop := make(chan struct{})
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	go func() { <-sig; close(stop) }()
+	return sc.RunLive(shm, fps, stop)
+}
+
+// ── Ajustes generales de las escenas ────────────────────────────────────────
+
+// sceneSettings son los ajustes de todas las escenas: en vivo (si el escritorio sabe) o su bucle grabado, ritmo y
+// calidad (dibujar más pequeño y ampliar: gasta menos).
+type sceneSettings struct {
+	Live    bool    `json:"live"`
+	FPS     int     `json:"fps"`
+	Quality float64 `json:"quality"`
+}
+
+func sceneSettingsFile() string { return filepath.Join(sys.ConfigDir(), "escenas", "ajustes.json") }
+
+func loadSceneSettings() sceneSettings {
+	s := sceneSettings{Live: true, FPS: 30, Quality: 1}
+	if b, err := os.ReadFile(sceneSettingsFile()); err == nil {
+		json.Unmarshal(b, &s)
+	}
+	s.FPS = max(5, min(s.FPS, 144))
+	if s.Quality < 0.25 || s.Quality > 1 {
+		s.Quality = 1
+	}
+	return s
+}
+
+// sceneLive dice si las escenas van en vivo (y deja el ritmo y la calidad para el escritorio). Con una gráfica
+// antigua, siempre el bucle grabado: dibujar en vivo la ahogaría.
+func (a *app) sceneLive() bool {
+	s := loadSceneSettings()
+	plasma.SceneSettings.FPS, plasma.SceneSettings.Quality = s.FPS, s.Quality
+	return s.Live && !gpu.Old()
+}
+
+// sceneSettingsCmd es `nekowall scene settings [--live on|off] [--fps N] [--quality 0.25-1]`.
+func (a *app) sceneSettingsCmd(o options) error {
+	s := loadSceneSettings()
+	changed := false
+	if v, ok := o.value("--live"); ok {
+		if v != "on" && v != "off" {
+			return errors.New("--live espera on u off")
+		}
+		s.Live, changed = v == "on", true
+	}
+	if _, ok := o.value("--fps"); ok {
+		n, err := o.integer("--fps", 30)
+		if err != nil || n < 5 || n > 144 {
+			return errors.New("--fps espera un número de 5 a 144")
+		}
+		s.FPS, changed = n, true
+	}
+	if q, err := o.number("--quality"); err != nil || q != nil && (*q < 0.25 || *q > 1) {
+		return errors.New("--quality espera un número de 0.25 a 1")
+	} else if q != nil {
+		s.Quality, changed = *q, true
+	}
+	if changed {
+		if err := os.MkdirAll(filepath.Dir(sceneSettingsFile()), 0o755); err != nil {
+			return err
+		}
+		b, _ := json.MarshalIndent(s, "", "  ")
+		if err := os.WriteFile(sceneSettingsFile(), append(b, '\n'), 0o644); err != nil {
+			return err
+		}
+	}
+	_, canLive := a.Backend.(backend.LiveScener)
+	live := canLive && a.Backend.(backend.LiveScener).LiveScenes()
+	if a.json {
+		printJSON(map[string]any{"live": s.Live, "fps": s.FPS, "quality": s.Quality, "desktopLive": live, "oldGpu": gpu.Old()})
+		return nil
+	}
+	mode := "bucle grabado de 30 s"
+	switch {
+	case s.Live && live && !gpu.Old():
+		mode = "en vivo"
+	case s.Live && gpu.Old():
+		mode += " (gráfica antigua)"
+	case s.Live:
+		mode += " (este escritorio aún no las muestra en vivo)"
+	}
+	fmt.Printf("Escenas: %s · %d fps · calidad %.0f %%\n", mode, s.FPS, s.Quality*100)
+	return nil
+}

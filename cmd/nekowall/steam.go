@@ -4,16 +4,15 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/gpu"
 	"github.com/LostXXI/nekowall/internal/scene"
 	"github.com/LostXXI/nekowall/internal/steam"
 )
@@ -187,15 +186,17 @@ func steamLinkInfo(id string) (map[string]any, error) {
 			if f.Height <= 0 || f.Width <= 0 {
 				f.Width, f.Height = 1920, 1080
 			}
-			f.Codec, f.Size = "Escena → vídeo", nil
+			f.Codec, f.Ext, f.Scene = "Escena", "", true
 			if local != "" {
 				if sc, err := scene.Load(local, steam.EngineAssets()); err == nil {
 					missing = sc.Missing
 					sc.Close()
 				}
 			}
+			formats = []format{f} // se guarda la escena: se dibuja al ponerla, al tamaño de la pantalla
+		} else {
+			formats = addConversions([]format{f})
 		}
-		formats = addConversions([]format{f})
 	}
 	if missing == nil {
 		missing = []string{}
@@ -235,8 +236,8 @@ func (d *download) withSteam(bar progress) (string, error) {
 	renderBar := wholeBar
 	if dir == "" {
 		dlBar := bar
-		if it.Type == "scene" { // la descarga es la parte corta: el resto es dibujar
-			dlBar, renderBar = progress{0, 30}, progress{30, 70}
+		if it.Type == "scene" { // después se comprueba qué piezas no se dibujan
+			dlBar, renderBar = progress{0, 90}, progress{90, 10}
 		}
 		dlBar.report(0)
 		if dir, err = steam.Download(id, it.Size, dlBar.report); err != nil {
@@ -252,7 +253,7 @@ func (d *download) withSteam(bar progress) (string, error) {
 		return "", errors.New("contenido para adultos (" + p.Rating + "): actívalo en Ajustes → Cuenta de Steam para usarlo")
 	}
 	if p.Type == "scene" {
-		return d.renderScene(dir, renderBar)
+		return d.keepScene(dir, local != "", renderBar)
 	}
 	if p.Type != "" && p.Type != "video" {
 		return "", fmt.Errorf("el fondo descargado es de tipo «%s», no un vídeo ni una escena", p.Type)
@@ -277,48 +278,51 @@ func (d *download) withSteam(bar progress) (string, error) {
 var errNeedEngine = errors.New("para convertir escenas hace falta Wallpaper Engine instalado con SteamCMD (sus shaders; " +
 	"unos 770 MB). NekoWall no lo abre: solo usa sus archivos")
 
-// Duración del bucle de las escenas y del fundido entre su final y su principio.
-const (
-	sceneSeconds = 30
-	sceneFade    = 2
-)
-
-// renderScene dibuja la escena de dir y la graba en un vídeo en bucle, a la altura elegida (convertTo) o a la de la
-// escena (máximo 2160), con el formato que mejor reproduce la gráfica.
-func (d *download) renderScene(dir string, bar progress) (string, error) {
-	sc, err := scene.Load(dir, steam.EngineAssets())
-	if err != nil {
-		return "", fmt.Errorf("no se pudo leer la escena: %w", err)
-	}
-	defer sc.Close()
-	h := d.convertTo
-	if h <= 0 {
-		h = min(int(sc.Height), 2160)
-	}
-	fps := 30
-	if gpu.Old() {
-		h, fps = min(h, gpu.MaxHeight), min(fps, gpu.MaxFps)
-	}
-	w := int(float64(h)*sc.Width/sc.Height) &^ 1
-	info := hardware()
-	target := info.Target(d.codec, "", 8, true)
-	codec := append(encoderArgs(target, !info.HWDecodes(target, 8)), "-pix_fmt", "yuv420p")
-	dest := filepath.Join(d.tmpDir, "escena.mp4")
-	last := -1
+// keepScene deja la escena (su carpeta entera) en tmpDir para guardarla en nekowallpapers: se dibuja al ponerla, con las
+// opciones que elija el usuario. Una suscripción se copia (no se toca); lo que bajó SteamCMD para esto, se mueve.
+func (d *download) keepScene(dir string, subscribed bool, bar progress) (string, error) {
+	dest := filepath.Join(d.tmpDir, "escena")
 	bar.report(0)
-	err = sc.Encode(context.Background(), scene.Options{Width: w, Height: h &^ 1, FPS: fps, Seconds: sceneSeconds, Fade: sceneFade},
-		dest, codec, func(f float64) {
-			if pct := int(f * 99); pct != last {
-				last = pct
-				bar.report(pct)
+	if subscribed || os.Rename(dir, dest) != nil {
+		if err := copyDir(dir, dest); err != nil {
+			return "", err
+		}
+	} else { // movida tal cual: Steam deja los archivos como ejecutables
+		filepath.WalkDir(dest, func(p string, e fs.DirEntry, err error) error {
+			if err == nil && e.Type().IsRegular() {
+				os.Chmod(p, 0o644)
 			}
+			return nil
 		})
-	if err != nil {
-		return "", err
 	}
-	d.missing = append([]string{}, sc.Missing...)
-	d.rendered = true // ya tiene la altura y el formato pedidos: no hay que convertirlo
+	if sc, err := scene.Load(dest, steam.EngineAssets()); err == nil {
+		d.missing = append([]string{}, sc.Missing...)
+		sc.Close()
+	}
+	bar.report(100)
 	return dest, nil
+}
+
+// copyDir copia una carpeta con sus subcarpetas (sin enlaces simbólicos; los archivos, sin permiso de ejecución: Steam
+// los deja así).
+func copyDir(from, to string) error {
+	return filepath.WalkDir(from, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(from, p)
+		dst := filepath.Join(to, rel)
+		switch {
+		case e.IsDir():
+			return os.MkdirAll(dst, 0o755)
+		case e.Type().IsRegular():
+			if err := copyFile(p, dst); err != nil {
+				return err
+			}
+			return os.Chmod(dst, 0o644)
+		}
+		return nil
+	})
 }
 
 // copyFile copia un archivo (sin tocar el original).

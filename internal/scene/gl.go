@@ -30,6 +30,7 @@ const (
 	glRepeat             = 0x2901
 	glClampToEdge        = 0x812F
 	glRGBA               = 0x1908
+	glBGRA               = 0x80E1
 	glRGBA8              = 0x8058
 	glRed                = 0x1903
 	glRG                 = 0x8227
@@ -57,6 +58,17 @@ const (
 	glPackAlignment      = 0x0D05
 	glRenderer           = 0x1F01
 	glVersion            = 0x1F02
+	glArrayBuffer        = 0x8892
+	glElementArrayBuffer = 0x8893
+	glStaticDraw         = 0x88E4
+	glUnsignedInt        = 0x1405
+	glDepthTest          = 0x0B71
+	glDepthBufferBit     = 0x0100
+	glLess               = 0x0201
+	glLequal             = 0x0203
+	glRenderbuffer       = 0x8D41
+	glDepthComponent24   = 0x81A6
+	glDepthAttachment    = 0x8D00
 )
 
 // gl son las funciones de OpenGL (se cargan una vez).
@@ -108,6 +120,18 @@ var gl struct {
 	Disable                  func(cap uint32)
 	BlendFuncSeparate        func(srcRGB, dstRGB, srcA, dstA uint32)
 	Finish                   func()
+	GenBuffers               func(n int32, ids *uint32)
+	DeleteBuffers            func(n int32, ids *uint32)
+	BindBuffer               func(target, id uint32)
+	BufferData               func(target uint32, size int, data unsafe.Pointer, usage uint32)
+	DrawElements             func(mode uint32, count int32, typ uint32, offset uintptr)
+	DepthFunc                func(f uint32)
+	DepthMask                func(on uint8)
+	GenRenderbuffers         func(n int32, ids *uint32)
+	DeleteRenderbuffers      func(n int32, ids *uint32)
+	BindRenderbuffer         func(target, id uint32)
+	RenderbufferStorage      func(target, format uint32, w, h int32)
+	FramebufferRenderbuffer  func(target, attach, rbTarget, rb uint32)
 }
 
 var egl struct {
@@ -178,6 +202,11 @@ var loadOnce = sync.OnceValue(func() error {
 		"glDrawArrays": &gl.DrawArrays, "glReadPixels": &gl.ReadPixels, "glActiveTexture": &gl.ActiveTexture,
 		"glClear": &gl.Clear, "glClearColor": &gl.ClearColor, "glEnable": &gl.Enable, "glDisable": &gl.Disable,
 		"glBlendFuncSeparate": &gl.BlendFuncSeparate, "glFinish": &gl.Finish,
+		"glGenBuffers": &gl.GenBuffers, "glDeleteBuffers": &gl.DeleteBuffers, "glBindBuffer": &gl.BindBuffer,
+		"glBufferData": &gl.BufferData, "glDrawElements": &gl.DrawElements, "glDepthFunc": &gl.DepthFunc,
+		"glDepthMask": &gl.DepthMask, "glGenRenderbuffers": &gl.GenRenderbuffers,
+		"glDeleteRenderbuffers": &gl.DeleteRenderbuffers, "glBindRenderbuffer": &gl.BindRenderbuffer,
+		"glRenderbufferStorage": &gl.RenderbufferStorage, "glFramebufferRenderbuffer": &gl.FramebufferRenderbuffer,
 	}
 	for name, fn := range fns {
 		if err := reg(libGL, fn, name); err != nil {
@@ -318,8 +347,25 @@ func (t *glTex) free() {
 
 // target es un búfer donde dibujar (framebuffer con su textura).
 type target struct {
-	fbo uint32
-	tex *glTex
+	fbo   uint32
+	tex   *glTex
+	depth uint32 // búfer de profundidad (solo si se dibujan modelos 3D)
+}
+
+// withDepth le añade un búfer de profundidad (para los modelos 3D) si aún no lo tiene.
+func (t *target) withDepth() error {
+	if t.depth != 0 {
+		return nil
+	}
+	gl.GenRenderbuffers(1, &t.depth)
+	gl.BindRenderbuffer(glRenderbuffer, t.depth)
+	gl.RenderbufferStorage(glRenderbuffer, glDepthComponent24, int32(t.tex.width), int32(t.tex.height))
+	gl.BindFramebuffer(glFramebuffer, t.fbo)
+	gl.FramebufferRenderbuffer(glFramebuffer, glDepthAttachment, glRenderbuffer, t.depth)
+	if s := gl.CheckFramebufferStatus(glFramebuffer); s != glFramebufferDone {
+		return fmt.Errorf("no se pudo añadir profundidad al búfer (%#x)", s)
+	}
+	return nil
 }
 
 func newTarget(w, h int) (*target, error) {
@@ -348,12 +394,19 @@ func (t *target) free() {
 		gl.DeleteFramebuffers(1, &t.fbo)
 		t.fbo = 0
 	}
+	if t.depth != 0 {
+		gl.DeleteRenderbuffers(1, &t.depth)
+		t.depth = 0
+	}
 	t.tex.free()
 }
 
 // read lee los píxeles RGBA del búfer (fila 0 = arriba de la imagen, ver scene.go).
-func (t *target) read(pix []byte) {
+func (t *target) read(pix []byte) { t.readAs(pix, glRGBA) }
+
+// readAs lee los píxeles en ese orden (glRGBA o glBGRA: el de las texturas de Qt, que así no tiene que convertirlos).
+func (t *target) readAs(pix []byte, format uint32) {
 	t.bind()
-	gl.ReadPixels(0, 0, int32(t.tex.width), int32(t.tex.height), glRGBA, glUnsignedByte, unsafe.Pointer(&pix[0]))
+	gl.ReadPixels(0, 0, int32(t.tex.width), int32(t.tex.height), format, glUnsignedByte, unsafe.Pointer(&pix[0]))
 	runtime.KeepAlive(pix)
 }

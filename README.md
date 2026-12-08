@@ -104,6 +104,9 @@ la próxima sesión (o al cerrar NekoWall eligiendo *Quitar el fondo*), el escri
 pendrive ya no esté. Si usas otro programa de fondos (Waywallen, swww…), no se desactiva. Para que los fondos se queden,
 activa *Ajustes → Versión portable → Mantener el fondo al iniciar sesión*. Más detalles en [DETALLES](docs/DETALLES.md#versión-portable).
 
+📖 **Tutorial paso a paso:** [NekoWall en un pendrive](docs/PORTABLE-USB.md) (formato del pendrive, abrirlo, el modo
+prueba, expulsarlo y qué hacer si no abre).
+
 ## Atajos de teclado
 
 *Meta = tecla Windows.*

@@ -4,9 +4,11 @@
 package scene
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"strconv"
 	"strings"
 	"unsafe"
@@ -83,7 +85,8 @@ func link(vert, frag string) (uint32, error) {
 	gl.AttachShader(p, fs)
 	gl.BindAttribLocation(p, 0, cstr("a_Position"))
 	gl.BindAttribLocation(p, 1, cstr("a_TexCoord"))
-	gl.BindAttribLocation(p, 2, cstr("a_Color")) // partículas
+	gl.BindAttribLocation(p, 2, cstr("a_Color"))  // partículas
+	gl.BindAttribLocation(p, 3, cstr("a_Normal")) // modelos 3D
 	gl.LinkProgram(p)
 	var ok int32
 	gl.GetProgramiv(p, glLinkStatus, &ok)
@@ -154,30 +157,48 @@ func (t *texture) uv(at float64) (tx, ty float32, r [4]float32) {
 // ── Dibujado ────────────────────────────────────────────────────────────────
 
 type renderer struct {
-	s        *Scene
-	w, h     int
-	k        float64 // píxeles de salida por unidad de la escena
-	frame    *target // la escena
-	snapshot *target // copia de la escena para las capas de composición
-	pool     map[string]*target
-	textures map[string]*texture
-	sources  map[string]*source
-	programs map[string]*program
-	broken   map[string]bool
-	basic    *program
-	white    *texture
-	time     float64
-	fps      float64
+	animated  map[unsafe.Pointer]prop // valores de efectos animados con fotogramas clave, ya leídos
+	meshes    map[*meshDef]*gpuMesh   // mallas de los modelos 3D ya subidas a la gráfica
+	modelProg *program
+	s         *Scene
+	w, h      int
+	k         float64 // píxeles de salida por unidad de la escena
+	frame     *target // la escena
+	snapshot  *target // copia de la escena para las capas de composición
+	pool      map[string]*target
+	textures  map[string]*texture
+	sources   map[string]*source
+	programs  map[string]*program
+	broken    map[string]bool
+	basic     *program
+	white     *texture
+	time      float64
+	fps       float64
 	// partículas
 	sims         map[*object][]*particleSim
 	particleProg *program
 	verts        []float32
+	// modos de mezcla de color (uno por modo; nil = no se pudo)
+	blends map[int]*program
+	// textos
+	fontSet *fontSet
+	glyphs  map[glyphKey]*glyph
+	texts   map[*object]*textCache
+	// scripts
+	scripts   *scripting
+	noScripts bool
+	cursor    [2]float64 // el ratón (0-1, desde arriba a la izquierda)
+	mouseLive bool       // hay ratón de verdad (en vivo): las partículas que lo siguen van con él
+	cursorWas [2]float64 // donde estaba en el fotograma anterior (para los efectos que siguen su movimiento)
+	eased     [2]float64 // el ratón suavizado con el retardo del paralaje (0-1)
+	easedAt   float64    // segundo de la escena en que se suavizó por última vez
 }
 
 func newRenderer(s *Scene, w, h int, fps float64) (*renderer, error) {
-	r := &renderer{s: s, w: w, h: h, fps: fps, k: math.Max(float64(w)/s.Width, float64(h)/s.Height),
+	r := &renderer{s: s, w: w, h: h, fps: fps, k: math.Max(float64(w)/s.Width, float64(h)/s.Height) * cmp.Or(s.zoom, 1),
 		pool: map[string]*target{}, textures: map[string]*texture{}, sources: map[string]*source{},
-		programs: map[string]*program{}, broken: map[string]bool{}, sims: map[*object][]*particleSim{}}
+		animated: map[unsafe.Pointer]prop{}, meshes: map[*meshDef]*gpuMesh{}, programs: map[string]*program{}, broken: map[string]bool{}, sims: map[*object][]*particleSim{}, blends: map[int]*program{},
+		cursor: [2]float64{0.5, 0.5}, cursorWas: [2]float64{0.5, 0.5}, eased: [2]float64{0.5, 0.5}}
 	id, err := link(basicVert, basicFrag)
 	if err != nil {
 		return nil, fmt.Errorf("shader básico: %w", err)
@@ -209,6 +230,13 @@ func (r *renderer) free() {
 	}
 	if r.particleProg != nil {
 		gl.DeleteProgram(r.particleProg.id)
+	}
+	r.freeModels()
+	for _, c := range r.texts {
+		c.tex.gl.free()
+	}
+	if r.fontSet != nil {
+		r.fontSet.free()
 	}
 	r.white.gl.free()
 	r.frame.free()
@@ -276,6 +304,17 @@ func (r *renderer) texture(name, effect string) *texture {
 // render dibuja la escena en el segundo t.
 func (r *renderer) render(t float64) {
 	r.time = t
+	// el paralaje sigue al ratón con el retardo que eligió el autor
+	if dt := t - r.easedAt; dt > 0 {
+		k := 1 - math.Exp(-min(dt, 0.25)/max(r.s.parallax.delay, 0.01))
+		r.eased[0] += (r.cursor[0] - r.eased[0]) * k
+		r.eased[1] += (r.cursor[1] - r.eased[1]) * k
+	}
+	r.easedAt = t
+	defer func() { r.cursorWas = r.cursor }()
+	if sc := r.scriptsOf(); sc != nil {
+		sc.frame(t)
+	}
 	r.frame.bind()
 	c := r.s.clear
 	gl.ClearColor(float32(c[0]), float32(c[1]), float32(c[2]), 1)
@@ -285,8 +324,11 @@ func (r *renderer) render(t float64) {
 			continue
 		}
 		draw := r.drawObject
-		if o.kind == "particle" {
+		switch o.kind {
+		case "particle":
 			draw = r.drawParticles
+		case "model":
+			draw = r.drawModel
 		}
 		if err := draw(o); err != nil {
 			r.s.missing("capas que no se pudieron dibujar")
@@ -317,11 +359,26 @@ func (m affine) apply(x, y float64) (float64, float64) {
 	return m[0]*x + m[1]*y + m[2], m[3]*x + m[4]*y + m[5]
 }
 
+// parallaxed desplaza la posición de una capa con el paralaje de cámara: al contrario que el ratón, más cuanto más
+// «cerca» está la capa.
+func (r *renderer) parallaxed(o *object, x, y float64) (float64, float64) {
+	if pa := r.s.parallax; pa.on && o.parent == 0 && (o.depth[0] != 0 || o.depth[1] != 0) {
+		k := pa.amount * pa.mouse * 0.1
+		x -= (r.eased[0] - 0.5) * 2 * o.depth[0] * k * r.s.Width
+		y += (r.eased[1] - 0.5) * 2 * o.depth[1] * k * r.s.Height
+	}
+	return x, y
+}
+
 // world es la posición de la capa en la escena (con las de sus padres).
 func (r *renderer) world(o *object, depth int) affine {
 	p, s, a := o.origin.at(r.time), o.scale.at(r.time), o.angles.at(r.time)
-	sin, cos := math.Sincos(a[2])
-	m := affine{cos * s[0], -sin * s[1], p[0], sin * s[0], cos * s[1], p[1]}
+	px, py := r.parallaxed(o, p[0], p[1])
+	// giro en 3D (x, luego y, luego z) visto de frente: lo que se ve de una capa inclinada sin perspectiva
+	sx, cx := math.Sincos(a[0])
+	sy, cy := math.Sincos(a[1])
+	sz, cz := math.Sincos(a[2])
+	m := affine{cz * cy * s[0], (cz*sy*sx - sz*cx) * s[1], px, sz * cy * s[0], (sz*sy*sx + cz*cx) * s[1], py}
 	if parent, ok := r.s.byID[o.parent]; ok && o.parent != 0 && parent != o && depth < 16 {
 		m = r.world(parent, depth+1).mul(m)
 	}
@@ -387,6 +444,9 @@ func (r *renderer) useBasic(mvp [16]float32, tx, ty float32, rot [4]float32, col
 }
 
 func (r *renderer) drawObject(o *object) error {
+	if o.kind == "text" {
+		r.fitText(o)
+	}
 	world := r.world(o, 0)
 	full := r.projection().mul(world).mul(o.quad())
 	// tamaño en píxeles de la capa ya colocada (sin girar)
@@ -434,6 +494,10 @@ func (r *renderer) drawObject(o *object) error {
 		x2, y2 := corner(-1, 1)
 		r.useBasic(identity, x0, y0, [4]float32{x1 - x0, y1 - y0, x2 - x0, y2 - y0}, [4]float32{1, 1, 1, 1}, r.snapshot.tex, false)
 		drawQuad()
+	case o.kind == "text":
+		tex := r.textTexture(o, w, h)
+		r.useBasic(identity, 0, 0, [4]float32{1, 0, 0, 1}, [4]float32{1, 1, 1, 1}, tex.gl, false)
+		drawQuad()
 	default:
 		tex := r.texture(o.textureName, "")
 		if tex == nil {
@@ -476,9 +540,77 @@ func (r *renderer) drawObject(o *object) error {
 	if o.kind == "solid" {
 		color = [4]float32{1, 1, 1, float32(al)}
 	}
+	if o.blend != 0 {
+		if p := r.blendProgram(o.blend); p != nil {
+			// como genericimage2 con BLENDMODE: se mezcla con la escena de debajo (una copia) y se escribe sin más
+			gl.Disable(glBlend)
+			r.takeSnapshot()
+			r.frame.bind()
+			mvp := mat4(full)
+			gl.UseProgram(p.id)
+			gl.UniformMatrix4fv(p.location("u_MVP"), 1, 0, &mvp[0])
+			gl.Uniform4f(p.location("u_Color"), color[0], color[1], color[2], color[3])
+			gl.ActiveTexture(glTexture0)
+			gl.BindTexture(glTexture2D, prev.tex.id)
+			gl.Uniform1i(p.location("u_Tex"), 0)
+			gl.ActiveTexture(glTexture0 + 1)
+			gl.BindTexture(glTexture2D, r.snapshot.tex.id)
+			gl.Uniform1i(p.location("u_Screen"), 1)
+			drawQuad()
+			gl.ActiveTexture(glTexture0)
+			return nil
+		}
+	}
 	r.useBasic(mat4(full), 0, 0, [4]float32{1, 0, 0, 1}, color, prev.tex, false)
 	drawQuad()
 	gl.Disable(glBlend)
+	return nil
+}
+
+// blendVert/blendFrag mezclan una capa con la escena de debajo con un modo de color (multiplicar, trama…). Las fórmulas
+// son las de la instalación de Wallpaper Engine del usuario (shaders/common_blending.h), como en sus escenas.
+const blendVert = `attribute vec3 a_Position;
+attribute vec2 a_TexCoord;
+uniform mat4 u_MVP;
+varying vec2 v_UV;
+varying vec2 v_Screen;
+void main() {
+	gl_Position = u_MVP * vec4(a_Position, 1.0);
+	v_UV = a_TexCoord;
+	v_Screen = gl_Position.xy / gl_Position.w * 0.5 + 0.5;
+}
+`
+
+const blendFrag = `
+uniform sampler2D u_Tex;
+uniform sampler2D u_Screen;
+uniform vec4 u_Color;
+varying vec2 v_UV;
+varying vec2 v_Screen;
+void main() {
+	vec4 c = texture2D(u_Tex, v_UV) * u_Color;
+	vec4 s = texture2D(u_Screen, v_Screen);
+	gl_FragColor = vec4(ApplyBlending(BLENDMODE, s.rgb, c.rgb, c.a), s.a);
+}
+`
+
+// blendProgram es el programa de ese modo de mezcla (nil si no se pudo armar: la capa se pone normal y se avisa).
+func (r *renderer) blendProgram(mode int) *program {
+	if p, ok := r.blends[mode]; ok {
+		return p
+	}
+	r.blends[mode] = nil
+	src, err := r.source("common_blending.h", "")
+	if err == nil {
+		var id uint32
+		defs := fmt.Sprintf("#define BLENDMODE %d\n", mode)
+		if id, err = link(header+blendVert, header+defs+overloads+src.text+blendFrag); err == nil {
+			r.blends[mode] = &program{id: id, loc: map[string]int32{}}
+			return r.blends[mode]
+		}
+	}
+	r.s.missing("modos de mezcla de color")
+	r.s.problems = append(r.s.problems, fmt.Sprintf("modo de mezcla %d: %v", mode, err))
 	return nil
 }
 
@@ -675,7 +807,26 @@ func (r *renderer) program(shader, effect string, vs, fs *source, combos map[str
 		}
 		return p, nil
 	}
-	id, err := link(vs.build(combos), fs.build(combos))
+	vsrc, fsrc := vs.build(combos), fs.build(combos)
+	id, err := link(vsrc, fsrc)
+	if err != nil {
+		// Lo que HLSL perdona y GLSL no: se reescribe y se prueba otra vez (con GLSL 4.00 si la gráfica lo tiene).
+		vary := varyingTypes(vsrc)
+		var relaxed error
+		for _, v400 := range []bool{true, false} {
+			rid, rerr := link(relaxShader(vsrc, false, nil, v400), relaxShader(fsrc, true, vary, v400))
+			if rerr == nil {
+				id, err = rid, nil
+				break
+			}
+			if relaxed == nil {
+				relaxed = rerr
+			}
+		}
+		if err != nil {
+			err = fmt.Errorf("%w\ncon los arreglos de HLSL: %v", err, relaxed)
+		}
+	}
 	if err != nil {
 		r.programs[key.String()] = nil
 		return nil, fmt.Errorf("%s: %w", shader, err)
@@ -705,8 +856,12 @@ func (r *renderer) setUniforms(p *program, vals passValues, mat *material, res [
 			v = []float64{1 / r.fps}
 		case name == "g_Screen":
 			v = []float64{float64(r.w), float64(r.h), float64(r.w) / float64(r.h)}
-		case name == "g_PointerPosition", name == "g_PointerPositionLast", name == "g_ParallaxPosition":
-			v = []float64{0.5, 0.5}
+		case name == "g_PointerPosition":
+			v = r.cursor[:]
+		case name == "g_PointerPositionLast":
+			v = r.cursorWas[:]
+		case name == "g_ParallaxPosition":
+			v = r.eased[:]
 		case name == "g_TextureReductionScale":
 			v = []float64{1}
 		case name == "g_TexelSize":
@@ -726,9 +881,9 @@ func (r *renderer) setUniforms(p *program, vals passValues, mat *material, res [
 			continue
 		case u.Material != "":
 			if c, ok := vals.Constants[u.Material]; ok {
-				v = floats(c)
+				v = r.constant(c)
 			} else if c, ok := mat.Constants[u.Material]; ok {
-				v = floats(c)
+				v = r.constant(c)
 			} else {
 				v = floats(u.Default)
 			}
@@ -740,6 +895,20 @@ func (r *renderer) setUniforms(p *program, vals passValues, mat *material, res [
 		}
 		setUniform(l, u.Type, v)
 	}
+}
+
+// constant da el valor de un ajuste de efecto en este momento (puede estar animado con fotogramas clave).
+func (r *renderer) constant(c any) []float64 {
+	if m, ok := c.(map[string]any); ok && m["animation"] != nil {
+		key := reflect.ValueOf(m).UnsafePointer()
+		p, ok := r.animated[key]
+		if !ok {
+			p = propOf(m, floats(m)...)
+			r.animated[key] = p
+		}
+		return p.at(r.time)
+	}
+	return floats(c)
 }
 
 func setUniform(l int32, typ string, v []float64) {

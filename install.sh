@@ -516,6 +516,28 @@ hacer install -m755 "$DIR/desinstalar.sh" "$BIN/nekowall-desinstalar"     # para
 # Dónde está el código: el desinstalador borra también lo compilado (build/, con el Go descargado).
 if [ "$SIMULAR" = 0 ] && [ "$PRECOMPILADO" = 0 ]; then mkdir -p "$(dirname "$REGISTRO")" && echo "$DIR" > "$(dirname "$REGISTRO")/codigo"; fi
 
+# Escenas de Wallpaper Engine en vivo en KDE: el fondo «NekoWall · Escena», con un módulo C++ que se compila aquí para
+# tu versión de Qt (el de un paquete ya compilado sirve si tu Qt es igual o más nuevo).
+if [ "$ESCRITORIO" = kde ]; then
+    PAQ_ESC=""
+    if [ -d "$DIR/plasma/org.nekowall.escena" ]; then
+        PAQ_ESC="$DIR/plasma/org.nekowall.escena"
+    elif [ "$PRECOMPILADO" = 0 ]; then
+        paso "Compilando el fondo de escenas en vivo para KDE…"
+        if hacer "$DIR/packaging/plasma-escena/compilar.sh" "$DIR/build/org.nekowall.escena" >/dev/null; then
+            PAQ_ESC="$DIR/build/org.nekowall.escena"
+        else
+            aviso "no se pudo compilar el fondo de escenas en vivo: las escenas se verán como bucle grabado."
+        fi
+    fi
+    if [ -n "$PAQ_ESC" ]; then
+        DEST_ESC="$HOME/.local/share/plasma/wallpapers/org.nekowall.escena"
+        hacer rm -rf "$DEST_ESC"
+        hacer mkdir -p "$(dirname "$DEST_ESC")"
+        hacer cp -r "$PAQ_ESC" "$DEST_ESC"
+    fi
+fi
+
 # El icono: si hay uno llamado «nekowall» en los temas (el que se haya puesto el usuario), ese; si no, el genérico de fondos.
 ICONO=preferences-desktop-wallpaper
 for d in "${XDG_DATA_HOME:-$HOME/.local/share}/icons" "$HOME/.icons" /usr/local/share/icons /usr/share/icons; do

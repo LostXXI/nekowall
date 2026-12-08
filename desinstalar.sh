@@ -398,6 +398,16 @@ hacer rm -f "$(dirname "$REGISTRO")/iconos-mate"
 if [ -f "$(dirname "$REGISTRO")/matugen" ]; then      # el matugen que descargó install.sh (Debian)
     hacer rm -f "$(cat "$(dirname "$REGISTRO")/matugen")" "$(dirname "$REGISTRO")/matugen"
 fi
+# El fondo de escenas en vivo de KDE (lo instala install.sh). Si es el fondo puesto, Plasma se quedaría sin fondo: el
+# paso 1 ya lo cambió por el original (desktop-reset); si no pudo, se pregunta.
+ESC_DIR="$HOME/.local/share/plasma/wallpapers/org.nekowall.escena"
+if [ -d "$ESC_DIR" ]; then
+    if ! grep -qs "^wallpaperplugin=org.nekowall.escena\$" "$CONF/plasma-org.kde.plasma.desktop-appletsrc" \
+       || preguntar_no "Tu fondo de KDE sigue siendo una escena de NekoWall: si lo quitas, el escritorio se queda sin fondo hasta que elijas otro. ¿Quitarlo igualmente?"; then
+        hacer rm -rf "$ESC_DIR"
+        borrar_grupos "$CONF/plasma-org.kde.plasma.desktop-appletsrc" "[Wallpaper][org.nekowall.escena]"
+    fi
+fi
 if [ -f "$(dirname "$REGISTRO")/plugin-video" ]; then  # el plugin de vídeo de KDE que instaló install.sh
     PLUGIN_DIR=$(cat "$(dirname "$REGISTRO")/plugin-video")
     # Si el fondo de KDE lo sigue usando (no se pudo cambiar), al quitarlo el escritorio se quedaría sin fondo.

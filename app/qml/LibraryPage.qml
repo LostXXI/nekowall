@@ -34,9 +34,10 @@ Item {
 
     readonly property var all: Bridge.wallpapers
     readonly property var counts: {
-        let c = { all: all.length, video: 0, static: 0, fav: 0, missing: 0 }
+        let c = { all: all.length, video: 0, static: 0, scene: 0, fav: 0, missing: 0 }
         for (const w of all) {
-            if (w.kind === "video") c.video++; else c.static++
+            if (w.kind === "static") c.static++; else c.video++       // las escenas también se mueven
+            if (w.kind === "scene") c.scene++
             if (w.favorite) c.fav++
             if (w.missing) c.missing++
         }
@@ -45,7 +46,8 @@ Item {
     readonly property var shown: {
         const q = search.text.trim().toLowerCase()
         let list = all.filter(w =>
-            (filter === "all" || (filter === "video" && w.kind === "video")
+            (filter === "all" || (filter === "video" && w.kind !== "static")
+             || (filter === "scene" && w.kind === "scene")
              || (filter === "static" && w.kind === "static")
              || (filter === "fav" && w.favorite) || (filter === "missing" && w.missing))
             && (q === "" || w.name.toLowerCase().includes(q)))
@@ -173,6 +175,11 @@ Item {
             FilterChip { text: "Todos"; count: page.counts.all; checked: page.filter === "all"; onClicked: page.filter = "all" }
             FilterChip { text: "Animados"; count: page.counts.video; checked: page.filter === "video"; onClicked: page.filter = "video" }
             FilterChip { text: "Estáticos"; count: page.counts.static; checked: page.filter === "static"; onClicked: page.filter = "static" }
+            FilterChip {
+                text: "Escenas"; count: page.counts.scene
+                visible: page.counts.scene > 0
+                checked: page.filter === "scene"; onClicked: page.filter = "scene"
+            }
             FilterChip { text: "Favoritos"; count: page.counts.fav; checked: page.filter === "fav"; onClicked: page.filter = "fav" }
             FilterChip {
                 text: "Sin archivo"; count: page.counts.missing
@@ -330,6 +337,13 @@ Item {
             height: visible ? implicitHeight : 0
             enabled: !Bridge.taskActive
             onTriggered: Bridge.openAdjust(menu.target.path, menu.target.name)
+        }
+        MenuItem {
+            text: "Ajustar escena…"
+            icon.name: "configure"
+            visible: menu.target && menu.target.kind === "scene" && !menu.target.missing
+            height: visible ? implicitHeight : 0
+            onTriggered: Bridge.openScene(menu.target.id, menu.target.path, menu.target.name)
         }
         MenuItem {
             text: "Abrir carpeta contenedora"

@@ -369,6 +369,44 @@ ScrollView {
             text: f ? f.name + ": " + f.detail + (f.hw ? "; tu gráfica lo decodifica." : ".") : ""
         }
 
+        SectionTitle { text: "Escenas de Wallpaper Engine" }
+        Hint {
+            text: Bridge.sceneSettings.desktopLive
+                  ? "En vivo, la escena se dibuja en cada momento: el reloj da la hora real y lo que reacciona al ratón o a la "
+                    + "música se mueve. Se para con las mismas reglas que los vídeos."
+                  : "En este escritorio las escenas se ven, por ahora, como un bucle grabado de 30 s con sus opciones."
+        }
+        Casilla {
+            text: "Escenas en vivo"
+            enabled: Bridge.sceneSettings.desktopLive === true && !Bridge.sceneSettings.oldGpu
+            checked: Bridge.sceneSettings.live === true && enabled
+            onToggled: Bridge.setSceneSettings(checked, Bridge.sceneSettings.fps, Bridge.sceneSettings.quality)
+        }
+        Hint {
+            visible: Bridge.sceneSettings.oldGpu === true
+            text: "Tu gráfica es antigua: las escenas se ven como bucle grabado (en vivo la ahogarían)."
+        }
+        RowLayout {
+            spacing: 8
+            enabled: Bridge.sceneSettings.live === true && Bridge.sceneSettings.desktopLive === true
+            Texto { text: "Fotogramas por segundo"; Layout.fillWidth: false }
+            ComboBox {
+                model: ["15", "30", "60"]
+                currentIndex: Math.max(0, model.indexOf(String(Bridge.sceneSettings.fps || 30)))
+                onActivated: (i) => Bridge.setSceneSettings(Bridge.sceneSettings.live, Number(model[i]), Bridge.sceneSettings.quality)
+            }
+            Texto { text: "Calidad"; Layout.fillWidth: false; Layout.leftMargin: 12 }
+            ComboBox {
+                readonly property var values: [0.5, 0.75, 1]
+                model: ["50 %", "75 %", "100 %"]
+                currentIndex: Math.max(0, values.indexOf(Bridge.sceneSettings.quality || 1))
+                onActivated: (i) => Bridge.setSceneSettings(Bridge.sceneSettings.live, Bridge.sceneSettings.fps, values[i])
+            }
+        }
+        Hint {
+            text: "Menos fotogramas o menos calidad gastan menos batería y gráfica. Los cambios se ven al volver a poner la escena."
+        }
+
         SectionTitle { text: "Cuenta de Steam" }
         Hint {
             text: "Para descargar fondos del Workshop de Wallpaper Engine con «Descargar con enlace». Hace falta una cuenta "

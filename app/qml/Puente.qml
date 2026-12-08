@@ -138,6 +138,16 @@ Conexion {
     function optimizeVideos(videos, choice, codec) { call("optimizeVideos", videos, choice, codec) }
     function openAdjust(path, name) { call("openAdjust", path, name) }
     function adjustImage(target, name, sx, sy, x, y, fill, applyNow) { call("adjustImage", target, name, sx, sy, x, y, fill, applyNow) }
+    // «Ajustar escena»: las opciones de una escena de Wallpaper Engine, con vista previa.
+    signal sceneReady(var info)                       // properties, missing, engine, width, height, id, path, name
+    signal scenePreviewReady(string path, string file)
+    signal scenePreviewFailed(string message)
+    function openScene(id, path, name) { call("openScene", id, path, name) }
+    function scenePreview(path, values, w, h) { call("scenePreview", path, values, w, h) }
+    function saveScene(id, path, changed, applyNow) { call("saveScene", id, path, changed, applyNow) }
+    property var sceneSettings: ({ live: true, fps: 30, quality: 1, desktopLive: false, oldGpu: false })
+    function loadSceneSettings() { call("loadSceneSettings") }
+    function setSceneSettings(live, fps, quality) { call("setSceneSettings", live, fps, quality) }
     function clipboardUrl() { return call("clipboardUrl") }
     function linkInfo(url) { call("linkInfo", url) }
     function linkPreview(url) { call("linkPreview", url) }

@@ -81,10 +81,10 @@ Item {
                 anchors { left: parent.left; top: parent.top; margins: 8 }
                 spacing: 6
                 Rectangle {
-                    visible: tile.modelData.kind === "video"
+                    visible: tile.modelData.kind === "video" || tile.modelData.kind === "scene"
                     radius: 4; height: vlabel.implicitHeight + 6; width: vlabel.implicitWidth + 12
                     color: Qt.rgba(0, 0, 0, 0.7)
-                    Texto { id: vlabel; anchors.centerIn: parent; text: "▶ Vídeo"; color: "white"; size: 0.9 }
+                    Texto { id: vlabel; anchors.centerIn: parent; text: tile.modelData.kind === "scene" ? "✦ Escena" : "▶ Vídeo"; color: "white"; size: 0.9 }
                 }
                 Rectangle {
                     visible: tile.isCurrentWallpaper
@@ -114,7 +114,7 @@ Item {
             HoverHandler { id: nameHover }
         }
         Texto {
-            text: (tile.modelData.kind === "video" ? "Vídeo" : "Imagen")
+            text: ({ video: "Vídeo", scene: "Escena de Wallpaper Engine" }[tile.modelData.kind] || "Imagen")
                   + (tile.modelData.size ? " · " + Bridge.formatSize(tile.modelData.size) : "")
             opacity: 0.7
             size: 0.9
@@ -135,6 +135,17 @@ Item {
                 onClicked: tile.applyRequested()
             }
             Item { Layout.fillWidth: true }
+            ToolButton {
+                // Escenas: sus opciones (colores, capas…) con vista previa.
+                visible: tile.modelData.kind === "scene" && !tile.modelData.missing
+                text: "Opciones"
+                Layout.preferredHeight: Math.max(34, implicitHeight)
+                focusPolicy: Qt.NoFocus
+                ToolTip.visible: hovered
+                ToolTip.text: "Las opciones que deja cambiar el autor de la escena, con vista previa"
+                Accessible.name: "Ajustar escena"
+                onClicked: Bridge.openScene(tile.modelData.id, tile.modelData.path, tile.modelData.name)
+            }
             ToolButton {
                 // Abre la ventana «Ajustar» (vista previa, mover, escala, relleno).
                 visible: (tile.modelData.kind === "static" || tile.modelData.kind === "video") && !tile.modelData.missing

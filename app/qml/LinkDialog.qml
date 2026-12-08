@@ -325,14 +325,15 @@ Popup {
                         ToolTip.text: "Abre su página en Steam (en el cliente, si lo tienes): pulsa «Suscribirse» allí y queda en tu perfil. "
                                       + "NekoWall no toca tu cuenta. Si tienes Wallpaper Engine, Steam lo descarga y NekoWall usa esa copia."
                     }
-                    // ── Escenas: se dibujan y se graban en un vídeo en bucle ──
+                    // ── Escenas: se guardan como escenas, con sus opciones ──
                     Texto {
                         Layout.fillWidth: true
                         visible: !!(dlg.steam && dlg.steam.type === "scene" && dlg.steam.compatible)
                         size: 0.9
                         wrapMode: Text.Wrap
                         text: !dlg.steam ? ""
-                              : "NekoWall dibuja la escena y la graba en un vídeo en bucle de 30 segundos (tarda un poco). "
+                              : "Se guarda como escena, con sus opciones (colores, capas…): las cambias con clic derecho → "
+                                + "«Ajustar escena…». Al ponerla, NekoWall la dibuja con tus opciones (la primera vez tarda un poco). "
                                 + (dlg.steam.local
                                    ? (dlg.steam.missing && dlg.steam.missing.length
                                       ? "No se verán: " + dlg.steam.missing.join(", ") + "."
@@ -418,6 +419,7 @@ Popup {
                                         font.weight: Font.DemiBold
                                         text: card.modelData.codec === "imagen"
                                               ? "Imagen " + card.modelData.width + "×" + card.modelData.height
+                                              : card.modelData.scene ? "Escena de Wallpaper Engine (con sus opciones)"
                                               : card.modelData.height + "p"
                                                 + (card.modelData.fps ? " · " + card.modelData.fps + " fps" : "")
                                                 + " · " + card.modelData.codec + (card.modelData.reencode ? " (convertido)" : "")
@@ -464,10 +466,12 @@ Popup {
                         opacity: 0.7
                         text: dlg.steam && dlg.steam.local
                               ? "Ya está en tu equipo (es una de tus suscripciones): se usa esa copia, sin descargar nada. "
-                                + "El vídeo pasa a la carpeta nekowallpapers y aparece solo en tu biblioteca."
+                                + (dlg.steam.type === "scene" ? "Se copia a la carpeta nekowallpapers y aparece sola en tu biblioteca."
+                                                              : "El vídeo pasa a la carpeta nekowallpapers y aparece solo en tu biblioteca.")
                               : dlg.steam
-                              ? "Se descarga con SteamCMD (Wallpaper Engine no se abre) y queda solo el vídeo, en la carpeta "
-                                + "nekowallpapers; aparece sola en tu biblioteca y funciona sin conexión."
+                              ? "Se descarga con SteamCMD (Wallpaper Engine no se abre) y queda "
+                                + (dlg.steam.type === "scene" ? "la escena" : "solo el vídeo") + " en la carpeta "
+                                + "nekowallpapers; aparece en tu biblioteca y funciona sin conexión."
                               : (dlg.info && dlg.info.audio === true && Bridge.linkAudio
                                  ? "Se descarga con audio a la carpeta nekowallpapers, "
                                  : "Se descarga sin audio (pesa menos) a la carpeta nekowallpapers, ")

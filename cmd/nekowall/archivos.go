@@ -16,6 +16,7 @@ import (
 	"github.com/LostXXI/nekowall/internal/backend"
 	"github.com/LostXXI/nekowall/internal/hw"
 	"github.com/LostXXI/nekowall/internal/library"
+	"github.com/LostXXI/nekowall/internal/steam"
 	"github.com/LostXXI/nekowall/internal/sys"
 )
 
@@ -25,6 +26,13 @@ import (
 // corto, del primer fotograma.
 func makeThumb(w backend.Wallpaper) error {
 	out := thumbPath(w.ID)
+	if w.Kind == backend.Scene { // de su vista previa (imagen o GIF)
+		p, err := steam.ReadProject(filepath.Dir(w.Path))
+		if err != nil || p.Preview == "" {
+			return errors.New("la escena no trae vista previa")
+		}
+		w = backend.Wallpaper{ID: w.ID, Path: p.Preview, Kind: backend.Static}
+	}
 	tmp := strings.TrimSuffix(out, ".jpg") + ".tmp.jpg"
 	run := func(seek ...string) error {
 		args := append([]string{"-v", "error", "-y", "-nostdin"}, seek...)
