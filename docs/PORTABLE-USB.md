@@ -96,6 +96,11 @@ La portable empieza en **modo prueba**, pensado para usarla en un PC que no es t
   **aunque ya no esté el pendrive**.
 - No se añade nada al arranque del PC ni se registran atajos de teclado.
 - Si el PC usa otro programa de fondos (Waywallen, swww…), NekoWall no lo desactiva: su fondo vuelve al terminar.
+- En KDE Plasma, las escenas de Wallpaper Engine se ven en vivo (con el ratón, el sonido y la cámara que sigue al
+  ratón) con el fondo «NekoWall · Escena», que la portable trae en su carpeta `plasma/`. Como Plasma solo carga los
+  fondos de sus carpetas, la primera vez que pones una escena se copia a `~/.local/share/plasma/wallpapers` (unos
+  130 KB); al terminar la prueba, y con `./desinstalar.sh`, se quita. Si NekoWall ya está instalado en ese PC, se usa
+  el suyo y no se copia nada.
 
 ¿Es tu PC y quieres que el fondo se quede? En NekoWall: **Ajustes → Versión portable → Mantener el fondo al iniciar
 sesión**. Desde entonces se comporta como la instalada. Para eso el pendrive tiene que estar conectado al iniciar

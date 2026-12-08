@@ -12,6 +12,7 @@ package scene
 // su propiedad y devuelve el nuevo. Aquí cada módulo se envuelve en una función con su propio ámbito.
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -22,6 +23,8 @@ import (
 	"time"
 
 	"github.com/dop251/goja"
+
+	"github.com/LostXXI/nekowall/internal/audio"
 )
 
 // scriptDef es un script de una propiedad de una capa, tal como viene en la escena.
@@ -33,6 +36,7 @@ type scriptDef struct {
 	// valores de efectos (constantshadervalues)
 	consts map[string]any
 	key    string
+	effect *effectUse // si va en un efecto (su visibilidad o uno de sus valores): es su thisObject
 }
 
 func (s *Scene) addScript(obj *object, prop string, raw json.RawMessage) {
@@ -50,20 +54,34 @@ func (s *Scene) addScript(obj *object, prop string, raw json.RawMessage) {
 }
 
 type scripting struct {
-	r       *renderer
-	vm      *goja.Runtime
-	runs    []*scriptRun
-	layers  map[*object]*goja.Object
-	modules map[string]goja.Value
-	vec2    goja.Value
-	vec3    goja.Value
-	engine  *goja.Object
-	input   *goja.Object
-	last    float64
-	timers  []*timer
-	nextID  int64
-	logged  int
-	current *scriptRun // el script que se está ejecutando (para sus rutas)
+	r        *renderer
+	vm       *goja.Runtime
+	runs     []*scriptRun
+	layers   map[*object]*goja.Object
+	modules  map[string]goja.Value
+	vec2     goja.Value
+	vec3     goja.Value
+	engine   *goja.Object
+	input    *goja.Object
+	last     float64
+	timers   []*timer
+	nextID   int64
+	logged   int
+	current  *scriptRun // el script que se está ejecutando (para sus rutas)
+	audio    []audioBuffers
+	pointer  pointerState
+	media    mediaSeen
+	animRefs map[*goja.Object]*animLayer // las capas de animación que tienen los scripts
+	// localStorage
+	storage    map[string]goja.Value
+	storeDirty bool
+	storedAt   time.Time
+}
+
+// audioBuffers son los Float32Array que dio engine.registerAudioBuffers: se escriben en su memoria en cada fotograma.
+type audioBuffers struct {
+	band                 int // índice en audio.Resolutions
+	left, right, average []byte
 }
 
 type scriptRun struct {
@@ -123,13 +141,7 @@ func newScripting(r *renderer) (*scripting, error) {
 			sc.problem(d, err)
 		}
 	}
-	for _, run := range sc.runs {
-		if !run.failed && run.exports != nil {
-			if err := sc.noMedia(run); err != nil {
-				sc.problem(run.def, err)
-			}
-		}
-	}
+	sc.mediaEvents()
 	return sc, nil
 }
 
@@ -175,14 +187,27 @@ func (sc *scripting) globals() {
 		"isScreensaver": false, "isRunningInEditor": false, "isPortrait": s.Height > s.Width, "isLandscape": s.Width >= s.Height} {
 		e.Set(name, sc.fn(func(goja.FunctionCall) goja.Value { return vm.ToValue(v) }))
 	}
+	for i, n := range audio.Resolutions {
+		e.Set(fmt.Sprintf("AUDIO_RESOLUTION_%d", n), audio.Resolutions[i])
+	}
 	e.Set("registerAudioBuffers", sc.fn(func(c goja.FunctionCall) goja.Value {
-		n := int(c.Argument(0).ToInteger())
-		n = max(1, min(n, 256))
-		zeros := func() goja.Value { return vm.ToValue(make([]float64, n)) }
+		// left, right y average: Float32Array de 16, 32 o 64 bandas (de graves a agudos), al día en cada fotograma
+		b := audioBuffers{band: audio.Band(int(c.Argument(0).ToInteger()))}
+		n := audio.Resolutions[b.band]
+		ctor := vm.Get("Float32Array")
+		array := func(mem *[]byte) goja.Value {
+			*mem = make([]byte, 4*n)
+			v, err := vm.New(ctor, vm.ToValue(vm.NewArrayBuffer(*mem)))
+			if err != nil {
+				panic(err)
+			}
+			return v
+		}
 		o := vm.NewObject()
-		o.Set("left", zeros())
-		o.Set("right", zeros())
-		o.Set("average", zeros())
+		o.Set("left", array(&b.left))
+		o.Set("right", array(&b.right))
+		o.Set("average", array(&b.average))
+		sc.audio = append(sc.audio, b)
 		return o
 	}))
 	e.Set("setTimeout", sc.fn(func(c goja.FunctionCall) goja.Value { return sc.addTimer(c, false) }))
@@ -211,7 +236,9 @@ func (sc *scripting) globals() {
 	g.Set("input", sc.input)
 	g.Set("shared", vm.NewObject())
 
-	store := map[string]goja.Value{}
+	// localStorage: lo que guardan los scripts (dónde se arrastró algo, qué botón se pulsó…). Con s.Storage se
+	// recuerda entre sesiones (ver storage.go).
+	store := sc.loadStorage()
 	ls := vm.NewObject()
 	ls.Set("get", sc.fn(func(c goja.FunctionCall) goja.Value {
 		if v, ok := store[c.Argument(0).String()]; ok {
@@ -221,10 +248,16 @@ func (sc *scripting) globals() {
 	}))
 	ls.Set("set", sc.fn(func(c goja.FunctionCall) goja.Value {
 		store[c.Argument(0).String()] = c.Argument(1)
+		sc.storeDirty = true
 		return goja.Undefined()
 	}))
-	ls.Set("delete", sc.fn(func(c goja.FunctionCall) goja.Value { delete(store, c.Argument(0).String()); return goja.Undefined() }))
-	ls.Set("clear", sc.fn(func(goja.FunctionCall) goja.Value { clear(store); return goja.Undefined() }))
+	ls.Set("delete", sc.fn(func(c goja.FunctionCall) goja.Value {
+		delete(store, c.Argument(0).String())
+		sc.storeDirty = true
+		return goja.Undefined()
+	}))
+	ls.Set("clear", sc.fn(func(goja.FunctionCall) goja.Value { clear(store); sc.storeDirty = true; return goja.Undefined() }))
+	sc.storage = store
 	ls.Set("LOCATION_GLOBAL", 0)
 	ls.Set("LOCATION_SCREEN", 1)
 	g.Set("localStorage", ls)
@@ -267,9 +300,12 @@ func (sc *scripting) globals() {
 	}))
 	scene.Set("getLayerCount", sc.fn(func(goja.FunctionCall) goja.Value { return vm.ToValue(len(s.objects)) }))
 	scene.Set("enumerateLayers", sc.fn(func(goja.FunctionCall) goja.Value {
-		out := make([]any, len(s.objects))
-		for i, o := range s.objects {
-			out[i] = sc.layer(o)
+		// todas, también las que no se dibujan (los reproductores buscan así sus canciones)
+		out := make([]any, 0, len(s.objects)+len(s.others))
+		for _, list := range [][]*object{s.objects, s.others} {
+			for _, o := range list {
+				out = append(out, sc.layer(o))
+			}
 		}
 		return vm.ToValue(out)
 	}))
@@ -516,8 +552,25 @@ func (sc *scripting) layer(o *object) goja.Value {
 		s.Set("visible", true)
 		return s
 	}
-	for _, n := range []string{"getTextureAnimation", "getAnimation", "getEffect", "getAnimationLayer", "getParticleSystem", "getMaterial"} {
+	for _, n := range []string{"getTextureAnimation", "getEffect", "getAnimationLayer", "getParticleSystem", "getMaterial"} {
 		l.Set(n, sc.fn(func(goja.FunctionCall) goja.Value { return stub() }))
+	}
+	l.Set("getAnimation", sc.fn(func(c goja.FunctionCall) goja.Value {
+		if a := sc.animation(o, c.Argument(0)); a != nil {
+			return a
+		}
+		return stub()
+	}))
+	if sl := o.sound; sl != nil { // capa de sonido: play, pause, stop, isPlaying y volume
+		r := sc.r
+		do := func(f func()) goja.Value {
+			return sc.fn(func(goja.FunctionCall) goja.Value { f(); return goja.Undefined() })
+		}
+		l.Set("play", do(func() { r.playSound(sl, r.time) }))
+		l.Set("pause", do(func() { r.pauseSound(sl) }))
+		l.Set("stop", do(func() { r.stopSound(sl) }))
+		l.Set("isPlaying", sc.fn(func(goja.FunctionCall) goja.Value { return vm.ToValue(sl.playing && !sl.paused) }))
+		acc("volume", func() goja.Value { return vm.ToValue(sl.volume) }, func(v goja.Value) { r.soundVolume(sl, v.ToFloat()) })
 	}
 	l.Set("getEffectCount", sc.fn(func(goja.FunctionCall) goja.Value { return vm.ToValue(len(o.effects)) }))
 	l.Set("getTransformMatrix", sc.fn(func(goja.FunctionCall) goja.Value {
@@ -533,8 +586,13 @@ func (sc *scripting) layer(o *object) goja.Value {
 		}
 		return r
 	}))
-	for _, n := range []string{"alignment", "parallaxDepth", "solid", "perspective"} {
+	// solid: si recibe los clics (los reproductores los quitan a lo que ocultan)
+	acc("solid", func() goja.Value { return vm.ToValue(!o.noClicks) }, func(v goja.Value) { o.noClicks = !v.ToBoolean() })
+	for _, n := range []string{"alignment", "parallaxDepth", "perspective"} {
 		l.Set(n, goja.Undefined()) // se pueden escribir; no cambian nada (aún)
+	}
+	if o.puppet != nil {
+		sc.puppetAPI(l, o)
 	}
 	return l
 }
@@ -566,6 +624,11 @@ func (sc *scripting) store(d *scriptDef, v goja.Value) {
 		sc.set(d.obj, d.prop, v)
 		return
 	}
+	sc.setConst(d.consts, d.key, v)
+}
+
+// setConst guarda en un valor de efecto lo que le dio un script (un número, un booleano o un Vec).
+func (sc *scripting) setConst(consts map[string]any, key string, v goja.Value) {
 	if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
 		return
 	}
@@ -579,14 +642,14 @@ func (sc *scripting) store(d *scriptDef, v goja.Value) {
 			parts = append(parts, strconv.FormatFloat(c.ToFloat(), 'g', -1, 64))
 		}
 		if len(parts) > 0 {
-			d.consts[d.key] = strings.Join(parts, " ")
+			consts[key] = strings.Join(parts, " ")
 		}
 		return
 	}
 	if f := v.ToFloat(); !math.IsNaN(f) {
-		d.consts[d.key] = f
+		consts[key] = f
 	} else if v.ExportType() != nil && v.ExportType().Kind().String() == "bool" {
-		d.consts[d.key] = map[bool]float64{true: 1, false: 0}[v.ToBoolean()]
+		consts[key] = map[bool]float64{true: 1, false: 0}[v.ToBoolean()]
 	}
 }
 
@@ -778,6 +841,7 @@ func (sc *scripting) start(run *scriptRun) error {
 	body, names := module(d.src)
 	names = append(names, "update", "init", "scriptProperties", "mediaStatusChanged", "mediaPropertiesChanged",
 		"mediaThumbnailChanged", "mediaPlaybackChanged", "mediaTimelineChanged")
+	names = append(names, cursorEvents...)
 	wrapper := "(function(thisLayer, thisObject, __mod){\n" + body + exportsObject(names) + "})"
 	return sc.guard(func() error {
 		fnv, err := sc.vm.RunScript(d.obj.name+"."+d.prop+".js", wrapper)
@@ -785,8 +849,11 @@ func (sc *scripting) start(run *scriptRun) error {
 			return err
 		}
 		fn, _ := goja.AssertFunction(fnv)
-		layer := sc.layer(d.obj)
-		exp, err := fn(goja.Undefined(), layer, layer, sc.vm.ToValue(sc.mod))
+		layer, this := sc.layer(d.obj), sc.layer(d.obj)
+		if d.effect != nil {
+			this = sc.effectObject(d)
+		}
+		exp, err := fn(goja.Undefined(), layer, this, sc.vm.ToValue(sc.mod))
 		if err != nil {
 			return err
 		}
@@ -814,42 +881,6 @@ func (sc *scripting) start(run *scriptRun) error {
 	})
 }
 
-// noMedia avisa a los scripts de que no suena nada (como Wallpaper Engine sin música): muchos guardan ahí los colores
-// o los textos que luego usan.
-func (sc *scripting) noMedia(run *scriptRun) error {
-	sc.current = run
-	defer func() { sc.current = nil }()
-	vm := sc.vm
-	ev := func(kv map[string]any) goja.Value {
-		o := vm.NewObject()
-		for k, v := range kv {
-			o.Set(k, v)
-		}
-		return o
-	}
-	gray := func(v float64) goja.Value { return sc.newVec(sc.vec3, v, v, v) }
-	calls := []struct {
-		name string
-		arg  goja.Value
-	}{
-		{"mediaStatusChanged", ev(map[string]any{"enabled": false})},
-		{"mediaPropertiesChanged", ev(map[string]any{"title": "", "artist": "", "subTitle": "", "albumTitle": "",
-			"albumArtist": "", "genres": "", "contentType": "music"})},
-		{"mediaThumbnailChanged", ev(map[string]any{"hasThumbnail": false, "primaryColor": gray(0.15),
-			"secondaryColor": gray(0.3), "tertiaryColor": gray(0.5), "textColor": gray(1), "highContrastColor": gray(1)})},
-		{"mediaPlaybackChanged", ev(map[string]any{"state": 0})},
-		{"mediaTimelineChanged", ev(map[string]any{"position": 0, "duration": 0})},
-	}
-	for _, c := range calls {
-		if f, ok := goja.AssertFunction(run.exports.Get(c.name)); ok {
-			if err := sc.guard(func() error { _, err := f(goja.Undefined(), c.arg); return err }); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
 // frame ejecuta los scripts para el segundo t (antes de dibujarlo).
 func (sc *scripting) frame(t float64) {
 	dt := t - sc.last
@@ -863,9 +894,13 @@ func (sc *scripting) frame(t float64) {
 	e.Set("runtime", t)
 	e.Set("frametime", dt)
 	e.Set("timeOfDay", day/86400)
-	mx, my := sc.r.cursor[0]*sc.r.s.Width, (1-sc.r.cursor[1])*sc.r.s.Height
+	mx, my := sc.r.cursorWorld()
 	sc.input.Set("cursorWorldPosition", sc.newVec(sc.vec3, mx, my, 0))
 	sc.input.Set("cursorScreenPosition", sc.newVec(sc.vec2, sc.r.cursor[0]*float64(sc.r.w), sc.r.cursor[1]*float64(sc.r.h)))
+	sc.fillAudio()
+	sc.pointerEvents()
+	sc.mediaEvents()
+	sc.saveStorage(false)
 
 	// temporizadores
 	for i := 0; i < len(sc.timers); i++ {
@@ -911,4 +946,143 @@ func (sc *scripting) frame(t float64) {
 			run.errors = 0
 		}
 	}
+}
+
+// fillAudio escribe el sonido de este fotograma en los Float32Array de los scripts (en silencio, ceros).
+func (sc *scripting) fillAudio() {
+	if len(sc.audio) == 0 {
+		return
+	}
+	lv := sc.r.levels()
+	for _, b := range sc.audio {
+		var l, r []float32
+		if lv != nil {
+			l, r = lv.Left[b.band], lv.Right[b.band]
+		}
+		for i := range len(b.left) / 4 {
+			var vl, vr float32
+			if l != nil {
+				vl, vr = l[i], r[i]
+			}
+			binary.NativeEndian.PutUint32(b.left[4*i:], math.Float32bits(vl))
+			binary.NativeEndian.PutUint32(b.right[4*i:], math.Float32bits(vr))
+			binary.NativeEndian.PutUint32(b.average[4*i:], math.Float32bits((vl+vr)/2))
+		}
+	}
+}
+
+// animation da a un script el control de una animación con fotogramas clave de la capa (getAnimation): la que se
+// llama así, o, sin nombre, la de la propiedad a la que va el script (o la primera que haya). nil si no tiene.
+func (sc *scripting) animation(o *object, name goja.Value) goja.Value {
+	props := o.animatedProps()
+	var a *animation
+	if name != nil && !goja.IsUndefined(name) && !goja.IsNull(name) {
+		for _, k := range []string{"origin", "scale", "angles", "alpha", "color", "brightness"} {
+			if p := props[k]; p.anim != nil && p.anim.name == name.String() {
+				a = p.anim
+				break
+			}
+		}
+	} else {
+		if run := sc.current; run != nil && run.def.obj == o {
+			if p := props[run.def.prop]; p != nil {
+				a = p.anim
+			}
+		}
+		for _, k := range []string{"origin", "scale", "angles", "alpha", "color", "brightness"} {
+			if a == nil {
+				a = props[k].anim
+			}
+		}
+	}
+	if a == nil {
+		return nil
+	}
+	if p := props[a.parent]; p != nil && p.anim != nil { // va con otra: la manda esa
+		a = p.anim
+	}
+	// lo que un script le dio a la propiedad deja de mandar cuando la animación se mueve
+	return sc.animControl(a, func() {
+		for _, p := range props {
+			if p.anim != nil && p.anim.clock == a.clock {
+				p.over = nil
+			}
+		}
+	})
+}
+
+// animControl es el IAnimation de SceneScript de una animación con fotogramas clave. release se llama cuando la
+// animación vuelve a mandar (se pone en marcha o cambia de fotograma).
+func (sc *scripting) animControl(a *animation, release func()) goja.Value {
+	vm := sc.vm
+	do := func(f func()) goja.Value {
+		return sc.fn(func(goja.FunctionCall) goja.Value { f(); return goja.Undefined() })
+	}
+	obj := vm.NewObject()
+	obj.Set("play", do(func() { a.play(sc.r.time); release() }))
+	obj.Set("stop", do(func() { a.stop(); release() }))
+	obj.Set("pause", do(func() { a.pause(sc.r.time) }))
+	obj.Set("isPlaying", sc.fn(func(goja.FunctionCall) goja.Value {
+		return vm.ToValue(a.clock.playing && !a.finished(sc.r.time))
+	}))
+	obj.Set("getFrame", sc.fn(func(goja.FunctionCall) goja.Value { return vm.ToValue(a.frame(sc.r.time)) }))
+	obj.Set("setFrame", sc.fn(func(c goja.FunctionCall) goja.Value {
+		if f := c.Argument(0).ToFloat(); !math.IsNaN(f) {
+			a.setFrame(sc.r.time, f)
+			release()
+		}
+		return goja.Undefined()
+	}))
+	obj.Set("frameCount", a.length)
+	obj.Set("fps", a.fps)
+	obj.Set("name", a.name)
+	obj.Set("rate", 1)
+	return obj
+}
+
+// effectObject es el thisObject de los scripts que van en un efecto: su visibilidad, sus valores (los de la pasada
+// del script, por su nombre) y getAnimation (la animación del valor del script).
+func (sc *scripting) effectObject(d *scriptDef) goja.Value {
+	vm, e := sc.vm, d.effect
+	obj := vm.NewObject()
+	acc := func(name string, get func() goja.Value, set func(goja.Value)) {
+		setter := sc.fn(func(c goja.FunctionCall) goja.Value { set(c.Argument(0)); return goja.Undefined() })
+		obj.DefineAccessorProperty(name, sc.fn(func(goja.FunctionCall) goja.Value { return get() }), setter, goja.FLAG_FALSE, goja.FLAG_TRUE)
+	}
+	acc("visible", func() goja.Value { return vm.ToValue(e.on()) }, func(v goja.Value) {
+		if v == nil || goja.IsUndefined(v) {
+			return
+		}
+		if e.shown == nil {
+			e.shown = map[string]any{}
+		}
+		e.shown["visible"] = map[bool]float64{true: 1, false: 0}[v.ToBoolean()]
+	})
+	obj.Set("name", e.name)
+	if d.key != "visible" {
+		for k := range d.consts {
+			if k == "visible" || k == "name" {
+				continue
+			}
+			acc(k, func() goja.Value {
+				v := sc.r.constant(d.consts[k])
+				switch len(v) {
+				case 0:
+					return goja.Undefined()
+				case 1:
+					return vm.ToValue(v[0])
+				case 2:
+					return sc.newVec(sc.vec2, v[0], v[1])
+				}
+				return sc.newVec(sc.vec3, v[0], v[1], v[2])
+			}, func(v goja.Value) { sc.setConst(d.consts, k, v) })
+		}
+	}
+	obj.Set("getAnimation", sc.fn(func(goja.FunctionCall) goja.Value {
+		if p := sc.r.constantProp(d.consts[d.key]); p != nil && p.anim != nil {
+			return sc.animControl(p.anim, func() {})
+		}
+		return goja.Undefined()
+	}))
+	return obj
 }

@@ -145,9 +145,15 @@ Conexion {
     function openScene(id, path, name) { call("openScene", id, path, name) }
     function scenePreview(path, values, w, h) { call("scenePreview", path, values, w, h) }
     function saveScene(id, path, changed, applyNow) { call("saveScene", id, path, changed, applyNow) }
-    property var sceneSettings: ({ live: true, fps: 30, quality: 1, desktopLive: false, oldGpu: false })
+    property var sceneSettings: ({ live: true, fps: 30, quality: 1, sound: true, media: true, desktopLive: false, oldGpu: false,
+                                   camera: false, cameraZoom: 110 })
     function loadSceneSettings() { call("loadSceneSettings") }
-    function setSceneSettings(live, fps, quality) { call("setSceneSettings", live, fps, quality) }
+    // media, camera y cameraZoom: si no se dan, se quedan como están
+    function setSceneSettings(live, fps, quality, sound, media, camera, cameraZoom) {
+        call("setSceneSettings", live, fps, quality, sound, media === undefined ? sceneSettings.media !== false : media,
+             camera === undefined ? sceneSettings.camera === true : camera,
+             cameraZoom === undefined ? (sceneSettings.cameraZoom || 110) : cameraZoom)
+    }
     function clipboardUrl() { return call("clipboardUrl") }
     function linkInfo(url) { call("linkInfo", url) }
     function linkPreview(url) { call("linkPreview", url) }

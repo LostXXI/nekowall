@@ -632,7 +632,7 @@ elif [ "$ESCRITORIO" = x11 ]; then
 elif [ "$ESCRITORIO" = wlroots ]; then
     # Arranque al iniciar sesión (autostart XDG y, en Wayfire, sway y labwc, su archivo) y atajo Meta+Alt+W.
     hacer "$BIN/nekowall" wlr-shortcut --gui "$BIN/nekowall-gui"
-    ATAJOS="En Wayfire, sway y labwc, Meta+Alt+W abre el selector. En Hyprland y river añade el atajo a mano (docs/DETALLES.md)."
+    ATAJOS="En Wayfire, sway, labwc e Hyprland, Meta+Alt+W abre el selector. En river añade el atajo a mano (docs/DETALLES.md)."
 elif [ "$ESCRITORIO" = niri ]; then
     # ~/.config/niri/nekowall.kdl: atajo Meta+Alt+W y restaurar el fondo de vídeo al iniciar sesión.
     hacer "$BIN/nekowall" niri-shortcut --gui "$BIN/nekowall-gui"

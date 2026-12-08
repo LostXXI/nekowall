@@ -44,7 +44,24 @@ func (b *bridge) connectScenes() {
 		if a.Bool(0) {
 			live = "on"
 		}
-		b.sceneSettings("--live", live, "--fps", strconv.Itoa(max(5, a.Int(1))), "--quality", strconv.FormatFloat(a.Num(2), 'f', 2, 64))
+		sound := "on"
+		if !a.Bool(3) {
+			sound = "off"
+		}
+		music := "on"
+		if !a.Bool(4) {
+			music = "off"
+		}
+		camera := "off"
+		if a.Bool(5) {
+			camera = "on"
+		}
+		zoom := a.Int(6)
+		if zoom < 105 || zoom > 130 {
+			zoom = 110
+		}
+		b.sceneSettings("--live", live, "--fps", strconv.Itoa(max(5, a.Int(1))), "--quality", strconv.FormatFloat(a.Num(2), 'f', 2, 64),
+			"--sound", sound, "--media", music, "--camera", camera, "--camera-zoom", strconv.Itoa(zoom))
 	})
 	b.sceneSettings()
 }

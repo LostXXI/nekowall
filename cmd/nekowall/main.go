@@ -52,7 +52,7 @@ type options []string
 // withValue son las opciones a las que sigue un valor.
 var withValue = []string{"--height", "--width", "--fps", "--scale", "--scale-x", "--scale-y", "--x", "--y", "--fill", "--monitor",
 	"--format", "--convert", "--codec", "--title", "--out", "--gui", "--pause-mode", "--battery", "--battery-level", "--folders", "--tone",
-	"--sort", "--type", "--resolution", "--page", "--genre", "--size", "--time", "--set", "--shm", "--quality", "--live"}
+	"--sort", "--type", "--resolution", "--page", "--genre", "--size", "--time", "--set", "--shm", "--quality", "--live", "--sound"}
 
 func (o options) has(name string) bool { return slices.Contains(o, name) }
 
@@ -923,24 +923,28 @@ func (a *app) cmdRelocate(o options) error {
 	return nil
 }
 
-func (a *app) cmdVideoSettings(o options) error {
-	// Cada escritorio guarda la pausa en su sitio; las opciones son las mismas.
-	var load func() pause.Settings
-	var save func(pause.Settings) error
-	var available bool
-	switch b := a.Backend.(type) {
+// videoSettings da cómo se leen y se guardan los ajustes de los vídeos (pausa, sonido y volumen) en ese escritorio:
+// cada uno los guarda en su sitio; las opciones son las mismas. ok es false si ese escritorio no los tiene.
+func videoSettings(b backend.Backend) (load func() pause.Settings, save func(pause.Settings) error, available, ok bool) {
+	switch b := b.(type) {
 	case *plasma.Backend:
-		load, save, available = b.PauseSettings, b.SetPauseSettings, b.VideoPluginInstalled()
+		return b.PauseSettings, b.SetPauseSettings, b.VideoPluginInstalled(), true
 	case *mate.Backend:
-		load, save, available = mate.LoadSettings, mate.SaveSettings, b.VideoAvailable()
+		return mate.LoadSettings, mate.SaveSettings, b.VideoAvailable(), true
 	case x11.Backend:
-		load, save, available = x11.LoadSettings, x11.SaveSettings, b.VideoAvailable()
+		return x11.LoadSettings, x11.SaveSettings, b.VideoAvailable(), true
 	case niri.Backend:
-		load, save, available = niri.LoadSettings, niri.SaveSettings, niri.VideoAvailable()
+		return niri.LoadSettings, niri.SaveSettings, niri.VideoAvailable(), true
 	case wlr.Backend:
-		load, save, available = wlr.LoadSettings, wlr.SaveSettings, wlr.VideoAvailable()
-	default:
-		return fmt.Errorf("las opciones de pausa del vídeo no existen en este escritorio (%s)", b.Name())
+		return wlr.LoadSettings, wlr.SaveSettings, wlr.VideoAvailable(), true
+	}
+	return nil, nil, false, false
+}
+
+func (a *app) cmdVideoSettings(o options) error {
+	load, save, available, ok := videoSettings(a.Backend)
+	if !ok {
+		return fmt.Errorf("las opciones de pausa del vídeo no existen en este escritorio (%s)", a.Backend.Name())
 	}
 	s := load()
 	set := false

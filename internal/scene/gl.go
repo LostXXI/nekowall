@@ -32,6 +32,8 @@ const (
 	glRGBA               = 0x1908
 	glBGRA               = 0x80E1
 	glRGBA8              = 0x8058
+	glRGBA16F            = 0x881A
+	glHalfFloat          = 0x140B
 	glRed                = 0x1903
 	glRG                 = 0x8227
 	glR8                 = 0x8229
@@ -61,6 +63,7 @@ const (
 	glArrayBuffer        = 0x8892
 	glElementArrayBuffer = 0x8893
 	glStaticDraw         = 0x88E4
+	glStreamDraw         = 0x88E0
 	glUnsignedInt        = 0x1405
 	glDepthTest          = 0x0B71
 	glDepthBufferBit     = 0x0100
@@ -78,6 +81,7 @@ var gl struct {
 	DeleteTextures           func(n int32, ids *uint32)
 	BindTexture              func(target, id uint32)
 	TexImage2D               func(target uint32, level, internal, w, h, border int32, format, typ uint32, data unsafe.Pointer)
+	TexSubImage2D            func(target uint32, level, x, y, w, h int32, format, typ uint32, data unsafe.Pointer)
 	TexParameteri            func(target, pname uint32, param int32)
 	GenerateMipmap           func(target uint32)
 	PixelStorei              func(pname uint32, param int32)
@@ -107,6 +111,7 @@ var gl struct {
 	Uniform3f                func(l int32, a, b, c float32)
 	Uniform4f                func(l int32, a, b, c, d float32)
 	Uniform1i                func(l int32, v int32)
+	Uniform1fv               func(l int32, n int32, v *float32)
 	UniformMatrix4fv         func(l int32, n int32, transpose uint8, v *float32)
 	VertexAttribPointer      func(i uint32, size int32, typ uint32, norm uint8, stride int32, ptr unsafe.Pointer)
 	EnableVertexAttribArray  func(i uint32)
@@ -186,7 +191,7 @@ var loadOnce = sync.OnceValue(func() error {
 	}
 	fns := map[string]any{
 		"glGetString": &gl.GetString, "glGenTextures": &gl.GenTextures, "glDeleteTextures": &gl.DeleteTextures,
-		"glBindTexture": &gl.BindTexture, "glTexImage2D": &gl.TexImage2D, "glTexParameteri": &gl.TexParameteri,
+		"glBindTexture": &gl.BindTexture, "glTexImage2D": &gl.TexImage2D, "glTexSubImage2D": &gl.TexSubImage2D, "glTexParameteri": &gl.TexParameteri,
 		"glGenerateMipmap": &gl.GenerateMipmap, "glPixelStorei": &gl.PixelStorei, "glGenFramebuffers": &gl.GenFramebuffers,
 		"glDeleteFramebuffers": &gl.DeleteFramebuffers, "glBindFramebuffer": &gl.BindFramebuffer,
 		"glFramebufferTexture2D": &gl.FramebufferTexture2D, "glCheckFramebufferStatus": &gl.CheckFramebufferStatus,
@@ -196,7 +201,7 @@ var loadOnce = sync.OnceValue(func() error {
 		"glAttachShader": &gl.AttachShader, "glBindAttribLocation": &gl.BindAttribLocation, "glLinkProgram": &gl.LinkProgram,
 		"glGetProgramiv": &gl.GetProgramiv, "glGetProgramInfoLog": &gl.GetProgramInfoLog, "glUseProgram": &gl.UseProgram,
 		"glGetUniformLocation": &gl.GetUniformLocation, "glUniform1f": &gl.Uniform1f, "glUniform2f": &gl.Uniform2f,
-		"glUniform3f": &gl.Uniform3f, "glUniform4f": &gl.Uniform4f, "glUniform1i": &gl.Uniform1i,
+		"glUniform3f": &gl.Uniform3f, "glUniform4f": &gl.Uniform4f, "glUniform1i": &gl.Uniform1i, "glUniform1fv": &gl.Uniform1fv,
 		"glUniformMatrix4fv": &gl.UniformMatrix4fv, "glVertexAttribPointer": &gl.VertexAttribPointer,
 		"glEnableVertexAttribArray": &gl.EnableVertexAttribArray, "glDisableVertexAttribArray": &gl.DisableVertexAttribArray,
 		"glDrawArrays": &gl.DrawArrays, "glReadPixels": &gl.ReadPixels, "glActiveTexture": &gl.ActiveTexture,
@@ -368,9 +373,22 @@ func (t *target) withDepth() error {
 	return nil
 }
 
-func newTarget(w, h int) (*target, error) {
+func newTarget(w, h int) (*target, error) { return newTargetOf(w, h, false) }
+
+// newTargetOf crea un búfer; hdr: de coma flotante (16 bits por canal), donde lo que brilla más que el blanco no se
+// recorta (las escenas con «hdr» y su resplandor).
+func newTargetOf(w, h int, hdr bool) (*target, error) {
 	w, h = max(w, 1), max(h, 1)
-	t := &target{tex: upload(nil, w, h, 4, true, true, false)}
+	t := &target{}
+	if hdr {
+		t.tex = &glTex{width: w, height: h}
+		gl.GenTextures(1, &t.tex.id)
+		gl.BindTexture(glTexture2D, t.tex.id)
+		gl.TexImage2D(glTexture2D, 0, glRGBA16F, int32(w), int32(h), 0, glRGBA, glHalfFloat, nil)
+		t.tex.params(true, true, false)
+	} else {
+		t.tex = upload(nil, w, h, 4, true, true, false)
+	}
 	gl.GenFramebuffers(1, &t.fbo)
 	gl.BindFramebuffer(glFramebuffer, t.fbo)
 	gl.FramebufferTexture2D(glFramebuffer, glColorAttachment0, glTexture2D, t.tex.id, 0)

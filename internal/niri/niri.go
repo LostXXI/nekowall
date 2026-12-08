@@ -122,7 +122,7 @@ func startVideo(m backend.Monitor, video string, st sys.State) error {
 	if !VideoAvailable() {
 		return backend.ErrUnavailable("falta mpvpaper para los fondos de vídeo en niri (sudo xbps-install -S mpvpaper)")
 	}
-	return paper.StartVideo("bottom", m, video, st)
+	return paper.StartVideo("bottom", m, video, st, true)
 }
 
 // Restore vuelve a poner los vídeos guardados (al iniciar sesión) y dice cuántos. Las imágenes las recuerdan

@@ -54,8 +54,9 @@ func StopVideo(monitor string, st sys.State) {
 }
 
 // StartVideo pone un vídeo (o una escena en vivo, ver internal/livefeed) en una pantalla, en esa capa («bottom»,
-// «background»).
-func StartVideo(layer string, m backend.Monitor, video string, st sys.State) error {
+// «background»). mouse: la escena recibe el ratón (con una capa transparente encima del fondo, que se queda los clics
+// sobre el escritorio: no donde el compositor usa esos clics, como el menú de labwc).
+func StartVideo(layer string, m backend.Monitor, video string, st sys.State, mouse bool) error {
 	monitor := m.Name
 	StopVideo(monitor, st)
 	sock := pause.PaperSocket(monitor)
@@ -63,7 +64,11 @@ func StartVideo(layer string, m backend.Monitor, video string, st sys.State) err
 	settings := pause.Load(func(k string) (string, bool) { v, ok := st[k]; return v, ok })
 	file, opts := video, pause.PaperOptions(sock, settings)
 	if livefeed.Is(video) {
-		fifo, err := livefeed.Start(video, m)
+		mouseLayer := ""
+		if mouse {
+			mouseLayer = layer
+		}
+		fifo, err := livefeed.Start(video, m, mouseLayer)
 		if err != nil {
 			return err
 		}

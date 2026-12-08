@@ -178,8 +178,10 @@ fondos en dos carruseles: vídeos en horizontal e imágenes en vertical.
   «Descargar con enlace». Solo se usa el Workshop de Wallpaper Engine: el de otros juegos no. Hace falta una cuenta de Steam con Wallpaper Engine, pero **no hay que abrirlo** ni instalar Steam: NekoWall
   usa SteamCMD, el descargador oficial de Valve, y se queda solo con el vídeo, que funciona sin conexión. El contenido
   para adultos está bloqueado hasta que lo actives en *Ajustes → Cuenta de Steam*. Las **escenas** (imágenes con
-  efectos animados) NekoWall las dibuja él mismo y las graba en un vídeo en bucle; necesitan Wallpaper Engine instalado
-  con SteamCMD (usa sus shaders, sin abrirlo). Las partículas sí se ven; los textos, los relojes y los scripts todavía no.
+  efectos animados, partículas, textos y relojes, scripts, modelos 3D y marionetas) NekoWall las dibuja él mismo, en
+  vivo: reaccionan al ratón (el paralaje de su autor y, si quieres, una **cámara que sigue al ratón**: *Ajustes →
+  Escenas* o las opciones de cada escena), a la música y a lo que suena en los reproductores. Con una gráfica antigua
+  se ven como un vídeo en bucle. Necesitan Wallpaper Engine instalado con SteamCMD (usa sus shaders, sin abrirlo).
 - **Varias pantallas**: cada una puede tener su propio fondo (imagen o vídeo). El fondo se aplica en la
   pantalla donde está el ratón, o eliges otra (o todas) con el botón del selector o de la biblioteca.
 - **Colores según el fondo** (opcional, desactivado al principio): *Ajustes → Colores del sistema*. Al cambiar de fondo,

@@ -57,7 +57,7 @@ NekoWall:
 - [x] B1. Proceso `nekowall _scene` que dibuja la escena cada fotograma (el mismo motor, sin grabar) con límite de fps.
 - [x] B2. X11: la escena va por una tubería (FIFO, vídeo y4m) al mismo mpv+xwinwrap de los vídeos
   (`internal/livefeed`, `nekowall _scene --fifo`); ratón leído de X11.
-- [x] B3. Wayland (niri, Wayfire, sway, labwc…): igual, con mpvpaper. Sin ratón (Wayland no deja leerlo).
+- [x] B3. Wayland (niri, Wayfire, sway, labwc, Hyprland…): igual, con mpvpaper. Ratón: E1.
 - [x] B4. Pausas, varias pantallas y «mostrar escritorio»: las de los vídeos (mpv deja de leer y la escena se
   detiene). fps y calidad: los de Ajustes (`escenas/ajustes.json`).
 - [ ] B5. Respaldo: gráfica sin OpenGL 3 o «con batería, vídeo» → el bucle grabado.
@@ -72,12 +72,99 @@ NekoWall:
 
 ### Fase D — Interacción y piezas que faltan
 
-- [ ] D1. Ratón: paralaje y efectos que siguen al cursor.
-- [ ] D2. Música (PipeWire): efectos y partículas que reaccionan al sonido.
+- [x] D1. Ratón: paralaje y efectos que siguen al cursor (los clics, en E3).
+- [ ] D2. Música: efectos y partículas que reaccionan al sonido (→ E2).
 - [x] D3. Textos y relojes; SceneScript básico (los usos más comunes).
 - [ ] D4. Imagen propia del usuario (`scenetexture`).
 - [x] D5a. Modelos 3D quietos (`.mdl` sin esqueleto) y luces de punto.
-- [ ] D5b. Marionetas (`.mdl` con esqueleto y animaciones), si da tiempo: no están documentadas.
+- [x] D5b. Marionetas (`.mdl` con esqueleto y animaciones): hechas en E5.
+
+### Fase E — Ratón, sonido y lo que falta (pedido de Lost, 2026-12-08)
+
+Recuento de las 80 escenas descargadas (qué usa cada una, mirando su `scene.json`, sus scripts y sus partículas):
+
+| Qué | Escenas | Hoy |
+| --- | ---: | --- |
+| Ratón: paralaje de cámara | 16 | ✔ en todos los escritorios (en X11 y Plasma, también sobre las ventanas) |
+| Cámara que sigue al ratón (de NekoWall) | todas | ✔ (Ajustes y opciones de cada escena) |
+| Ratón: partículas que siguen al cursor | 23 | ✔ |
+| Ratón: efectos «xray», «cursorripple», «depthparallax» | 7 | ✔ |
+| Ratón: scripts con `input.cursorWorldPosition` | 3 | ✔ |
+| Ratón: **clics** (scripts con `cursorClick/Down/Up/Move/Enter/Leave`) | 9 | ✘ botones, menús, arrastrar |
+| Sonido: efectos «shake» y «pulse» con «respuesta al audio» | 10 | ✘ quietos |
+| Sonido: partículas que salen al ritmo | 3 | ✘ no salen |
+| Sonido: scripts con `engine.registerAudioBuffers` | 16 | ✘ todo a cero |
+| Marionetas (`.mdl` con esqueleto: pelo, respiración) | 12 | ✔ (E5) |
+| Partículas que deforman el fondo (refracción) | 6 | ✘ |
+| Partículas en fila entre puntos / estelas de cuerda | 3 / 2 | a medias |
+| Rayos de luz / vídeos dentro de la escena | 2 / 2 | ✘ |
+
+- [x] E1. Ratón en Wayland (`internal/wl`: superficie transparente encima del fondo; sway, niri, Wayfire,
+  Hyprland; en labwc no, para no tapar su menú del clic derecho) e Hyprland en Arch (arranque y Meta+Alt+W en
+  `hyprland.lua` o `hyprland.conf`).
+- [x] E2. **Sonido**: lo que suena en la salida por defecto, capturado con `pw-record` (PipeWire) o `parec`
+  (PulseAudio), solo mientras se dibuja una escena que lo usa; FFT propia en Go; 16, 32 y 64 bandas de graves a
+  agudos, escaladas a lo fuerte que sonó hace poco (lo fuerte ≈ 1, en silencio 0), como dice la documentación de WE.
+  - Shaders: `g_AudioSpectrum16/32/64Left/Right` (efectos «shake» y «pulse» y los shaders propios de la escena).
+  - Scripts: `engine.registerAudioBuffers(n)` → `left`, `right`, `average` (Float32Array) al día en cada fotograma.
+  - Partículas: `audioprocessingmode` en emisores, inicializadores y operadores (como los shaders: media de las
+    bandas elegidas, `audioprocessingbounds` y `audioprocessingexponent`).
+  - Ajuste «Reaccionar al sonido» (encendido). En pausa no se captura nada; no se graba ni se guarda nada.
+- [x] E3. **Clics**: el botón izquierdo desde cada escritorio (Plasma: el módulo; Wayland: la superficie del ratón;
+  X11: `QueryPointer`, solo sobre el escritorio). `input.cursorLeftDown` y los eventos `cursorEnter/Leave/Move/Down/
+  Up/Click` en capas de imagen y de texto (por su rectángulo, como WE), con `worldPosition` y `localPosition`.
+  Solo compiten las capas que esperan eventos: en «Jane Doe V2» un marco sin script queda encima del botón de
+  ajustes y en WE el botón funciona. `localStorage` guardado por escena (los scripts recuerdan dónde se arrastró algo
+  o qué botón se pulsó). Probado en Hyprland (Anime Console: cerrar calendario y ventana día/noche) y en XFCE (un clic
+  sobre una terminal encima del botón no lo pulsa; sobre el escritorio, sí). Plasma: falta reinstalar el módulo.
+- [x] E4. Lo pequeño que falta: refracción de partículas, partículas en fila y estelas de cuerda, rayos de luz,
+  vídeos dentro de la escena, pasadas «copy» de los efectos.
+- [x] E6. **Sonidos de la escena** (23 de 80 traen música o ambiente propio: lluvia, lofi, reproductores hechos con
+  scripts): capas «sound» en bucle, al azar o una vez, con su volumen; siguen el ajuste de sonido de los vídeos
+  (apagado de serie) y se pausan con la escena. Scripts: `play`, `pause`, `stop`, `isPlaying`, `volume`.
+- [x] E7. **Paralaje a la escala de WE y lo que faltaba del sonido** (Lost: «faltan las que reaccionan con sonido y
+  las que se mueven con el mouse dando un efecto 3D»):
+  - El paralaje movía las capas 5 veces menos que Wallpaper Engine: ahora profundidad × cantidad × influencia ×
+    (ratón − ½) × tamaño de la escena. Comprobado con las escenas más altas que la pantalla (con el ratón arriba o
+    abajo se llega justo al borde de la imagen, dentro del 0,4 %) y con los márgenes que dejan los autores.
+  - Resplandor (`general.bloom`, 9 escenas): normal con downsample_quarter_bloom + desenfoques a ⅛ + suma; HDR
+    (2 escenas) en coma flotante con hdr_downsample (BLOOM, UPSAMPLE) en luz lineal y las ampliaciones sumadas al
+    primer nivel (encadenadas, como scatterⁿ, Neon skull salía blanca).
+  - Scripts en los ajustes del resplandor, en los cambios de la capa de partículas (`instanceoverride`: el ritmo que
+    sigue a la música) y en la visibilidad de los efectos.
+- [x] E8. **Integración multimedia** (10 escenas): `internal/media` lee los reproductores por MPRIS con un cliente de
+  D-Bus propio (autenticación EXTERNAL, tipos básicos, arreglos, diccionarios y variantes; probado con un
+  dbus-daemon propio y con el bus real). Elige el que empezó a sonar el último; la posición se pregunta cada segundo
+  (MPRIS no la avisa) y `Seeked` marca los saltos. Portada de `mpris:artUrl` (file://, https://, data:) a 512 px como
+  mucho, con cinco colores (los más presentes que se distinguen, texto y contraste según WCAG).
+  - Scripts: `mediaStatusChanged`, `mediaPropertiesChanged`, `mediaThumbnailChanged`, `mediaPlaybackChanged` y
+    `mediaTimelineChanged` cuando cambian (al empezar, todos: sin reproductores, «no suena nada»).
+  - Texturas `$mediaThumbnail` y `$mediaPreviousThumbnail` (`usertextures` de materiales, pasadas e instancias),
+    con la imagen del autor mientras no hay portada.
+  - Lo que hizo falta por el camino, general: `getAnimation` de verdad (`play`, `stop`, `pause`, `isPlaying`,
+    `getFrame`, `setFrame`; `startpaused`, animaciones con nombre y las que van juntas con `parent`/`children`),
+    animaciones `relative` (se suman al valor), `thisObject` de los scripts de efectos (el efecto: `visible`, sus
+    valores y su animación; antes era la capa y esconder un efecto escondía la capa), capas sólidas con imagen
+    (`instance.textures`) y `#elif X == 32;` en shaders.
+  - Ajuste nuevo: *Mostrar lo que suena en los reproductores* (`--media on|off`, encendido de serie).
+- [x] E5. Marionetas (D5b): esqueleto y animaciones del `.mdl` (sin documentar), capas de animación (mezcla, suma,
+  velocidad) y scripts de huesos.
+  - El `.mdl`, medido en las 40 marionetas de 12 escenas (MDLV0013 a 0023; el formato está explicado al principio
+    de `internal/scene/puppet.go`): malla con 4 huesos y 4 pesos por vértice, esqueleto (MDLS, matrices respecto
+    al padre; desde la 2, un JSON de físicas por hueso), puntos de enganche (MDAT) y animaciones (MDLA: por hueso
+    y fotograma, posición, giro y escala; modos `loop`, `mirror` y `single`).
+  - Deformación en la CPU (pose × inversa del reposo, con los pesos) y la malla se dibuja al poner la capa en la
+    escena: los efectos van antes, sobre la imagen sin deformar (las máscaras de los ojos de Jane Doe caen donde
+    están los ojos en la imagen, no donde los pone la malla). Tres marionetas son «atlas» (15, 9 y 23 piezas
+    desplazadas) y la malla se sale del rectángulo de la capa.
+  - Capas de animación de la escena (`rate`, `blend`, `visible` ligada a opciones, `additive`) y de los scripts
+    (`getAnimationLayer`, `createAnimationLayer`, `playSingleAnimation`, `destroyAnimationLayer`).
+  - Scripts de huesos (`getBoneTransform`/`setBoneTransform` en coordenadas de la escena, los locales, ángulos y
+    origen; valen para un fotograma) y físicas: muelle con `m`, `ts`/`tf` y `rs`/`rf`; los fijados por un script
+    guardan su velocidad y rebotan al soltarlos (`applyBonePhysicsImpulse`, `resetBonePhysicsSimulation`).
+  - Capas enganchadas (`attachment`) a un punto de enganche o a un hueso.
+  - Falta: deformaciones por vértice (blend shapes, MDLV ≥ 21; hoy no las usa ningún script) y la gravedad de
+    las físicas (sin escala conocida; los autores colocan los huesos ya en reposo).
 
 ## Decisiones tomadas
 
@@ -174,3 +261,87 @@ NekoWall:
     debajo y colores del sistema: un fotograma dibujado (`pause.StillFrame` sabe de escenas).
   - Probado en VMs: MATE, XFCE, LXQt, i3, Openbox, IceWM, JWM, bspwm (dos pantallas, ratón), labwc, sway, niri
     (Noctalia) y Wayfire; vuelve sola al iniciar sesión (MATE, labwc). En pausa, 0 % de CPU.
+- 2026-12-08: Hyprland (Arch) y sonido (E1 y E2):
+  - Hyprland 0.57 ya usa `hyprland.lua` (Lua): NekoWall añade ahí el arranque (`hl.on("hyprland.start", …)`) y el
+    atajo; con `hyprland.conf` (versiones anteriores), `exec-once` y `bind`. Probado en una VM nueva de Arch con
+    Hyprland (`~/VMs/arch-hyprland`, puerto 2229): `install.sh` por pacman+yay, la escena de Miku con ratón y de vuelta
+    sola al reiniciar.
+  - `internal/audio`: captura con `pw-record` o `parec` (sin dependencias nuevas) y FFT propia; la escena lo pide solo
+    si algo lo usa y se cierra a los 3 s sin pedirlo (en pausa). Shaders (`g_AudioSpectrum16/32/64Left/Right`),
+    scripts (`registerAudioBuffers`: Float32Array al día) y partículas (`audioprocessingmode` en emisores,
+    inicializadores y operadores). Ajuste «Reaccionar al sonido» (`--sound on|off`).
+  - De paso: las capas que crea un script con un modelo «autosize» toman el tamaño de su imagen (los visualizadores de
+    barras no se veían) y el shader propio del material de una capa se aplica como primera pasada (barras de color).
+  - Probado en la VM con un ritmo en una salida virtual: Off-White (barras), Dark Miku (pulso); en pausa no queda
+    nada escuchando; una escena sin sonido no captura. 80 escenas: 56 completas.
+- 2026-12-08: clics (E3):
+  - El botón izquierdo llega desde Plasma (bit 4 y contador de pulsaciones en la memoria compartida), Wayland (la
+    superficie del ratón del propio NekoWall) y X11 (`QueryPointer`; solo cuenta sobre el escritorio: la raíz o una
+    ventana `_NET_WM_WINDOW_TYPE_DESKTOP`, como la de Caja o xfdesktop).
+  - `internal/scene/pointer.go`: eventos con captura mientras se mantiene pulsado (como WE); `storage.go`:
+    `localStorage` por escena, guardado como mucho una vez por segundo.
+  - Jane Doe V2: el botón de ajustes abre y cierra su menú. Anime Console 2.0 en Hyprland y XFCE: los botones cierran
+    sus ventanas; con una terminal encima, el clic no pasa.
+  - Lo que falta para que algunos reproductores de música respondan: las capas de sonido (E6).
+- 2026-12-08: sonidos de la escena (E6):
+  - `internal/audio/player.go`: un mpv por sonido que suena (`--no-video`, sin la configuración del usuario, nombre
+    «NekoWall» en el mezclador), manejado por su socket: pausa, volumen, bucle. Con el sonido apagado no arranca nada,
+    pero los scripts ven los sonidos como si sonaran (un reproductor no salta de canción en canción). Sin fotogramas
+    durante medio segundo, todo en pausa. Ojo: mpv 0.42 no acepta `--pause=false`.
+  - `internal/scene/sound.go`: modos «loop» (en orden), «random» (uno al azar cada mintime–maxtime s) y «single»,
+    «startsilent», volumen; scripts: `play`, `pause`, `stop`, `isPlaying`, `volume`. `enumerateLayers` devuelve también
+    las capas que no se dibujan (así los reproductores encuentran sus canciones) y `solid` se puede cambiar.
+  - Probado en Hyprland con una salida virtual (QEMU con `-audiodev none`): la música de 3395860220 suena al 24 %
+    (60 % de la capa × 40 % elegido), se pausa con el fondo y se cierra al apagar el sonido.
+- 2026-12-08: lo pequeño que faltaba (E4). 80 escenas: 66 completas (antes 56); las demás, marionetas.
+  - Refracción de partículas (6 escenas): como el combo REFRACT de WE, la partícula lee una copia de la escena
+    desplazada por su textura de normales (x en el alfa, y en el verde, máscara en el rojo; RG88: x verde, y rojo),
+    `refract_amount` (0,05 si no lo dice), su opacidad y la máscara, y la tiñe con su color.
+  - `mapsequencebetweencontrolpoints` (en fila entre dos puntos, «repeat» o «mirror», con `bounds`),
+    `mapsequencearoundcontrolpoint` (velocidad en estrella) y `ropetrail` (cada partícula con su recorrido). Los
+    puntos de control con flags & 2 están en coordenadas de la escena, y la capa los mueve con «controlpointN».
+  - Efectos con pasadas `"command": "copy"` (desenfoque de movimiento): en el scene.json solo cuentan las pasadas
+    con material.
+  - Vídeos dentro de la escena (2, el fondo entero): ffmpeg en bucle al tamaño de dibujo; en vivo no se le espera.
+  - Rayos de luz: capas `"shape": "quad"` sin tamaño → el de la escena, con el efecto en `DIRECTDRAW`.
+- 2026-12-08: paralaje y lo que faltaba del sonido (E7). 80 escenas: 68 completas (antes 66); las demás, marionetas.
+  - En el PC de Lost el programa instalado era de antes de E1 (sin captura de sonido): por eso nada reaccionaba.
+  - Paralaje ×5 (la fórmula de arriba). Resplandor normal y HDR con los shaders de WE. Scripts en `general`
+    (bloom), `instanceoverride` y `effects[].visible`.
+  - Las escenas Mature vuelven a las pruebas (pedido de Lost); se comprueban con números.
+- 2026-12-08: integración multimedia (E8). Las 10 escenas probadas con una canción falsa (título, portada a cuadros
+  y colores): títulos, ventanas «/media», marquesinas, portadas con su fundido y fondos que toman el color de la
+  portada. 80 escenas: 68 completas; las 12 restantes, solo marionetas.
+- 2026-12-08: marionetas (E5). 80 escenas: 80 completas (antes 68). Tres cosas generales por el camino:
+  - Los rayos de luz de capas de forma (`DIRECTDRAW`) se suman a la escena: el shader los deja con la opacidad
+    ya puesta en el color (modo 31, «añadir», sobre nada); mezclados como capa normal oscurecían (Jane Doe).
+  - Los puntos de enganche (MDAT) y `attachment` en capas y partículas (los rayos de los ojos de Jane Doe).
+  - Los enteros que vienen de JavaScript llegan como `int64`: las matrices de los scripts se leen con `ToFloat`.
+- 2026-12-08: el paralaje sigue al ratón también encima de las ventanas en Plasma (Lost: «que funcione siempre en
+  los fondos con esa opción»). Antes solo sobre el escritorio (el complemento solo ve el ratón en su ventana).
+  - KWin: script JS cargado en marcha por D-Bus (`/Scripting` `loadScript` + `start`; `unloadScript` con la
+    última escena) que manda `workspace.cursorPos` a `org.nekowall.Escena /Cursor Move("x,y")` (texto: `callDBus`
+    falla con algunos números), agrupado cada 33 ms con `QTimer`. Probado en KWin 6.8.
+  - Memoria compartida: bit 3 del estado del lector = en esta pantalla pero encima de una ventana (vale para el
+    paralaje y los efectos; los clics, solo con el bit 1). Compatible con el lector y el dibujante antiguos.
+  - `cameraparallax` dentro de `{"value": …}` también cuenta (`truthy` lee mapas). Docs de WE: las capas con
+    padre no tienen profundidad propia (ya era así). 80/80 completas; las imágenes, iguales.
+- 2026-12-08: **la cámara sigue al ratón** (Lost: «que el mouse se mueve y es como si una cámara siguiera el
+  mouse»; lo de K/DA 2275152935 era su GIF de vista previa, la escena no lo hace). Opción de NekoWall para todas
+  las escenas (Lost eligió: solo escenas; ajuste general + por escena; fuerza media 110 %).
+  - `internal/scene/camera.go`: ampliación z y punto de mira en −1..1 suavizados (constante 0,35 s); `view()` da
+    la escala y el centro, y lo usan `projection`, `cursorWorld` y el tamaño de las capas (nítidas al ampliar).
+    El centro se mueve como mucho w/2k·(1 − 1/z): con el ratón en el borde se ve justo el borde de la vista sin
+    cámara. `Scene.SetCamera` es atómico: se cambia mientras se dibuja.
+  - `cmd/nekowall/camara.go`: `scene settings --camera on|off --camera-zoom 105-130`; en cada escena
+    `nekowall_camara` (0 como en Ajustes, 1 sí, 2 no) y `nekowall_camara_fuerza`, en un grupo «NekoWall» al final
+    de sus opciones (la ventana de opciones las muestra sin cambios en QML). En vivo se relee cada segundo si
+    cambian los archivos. No entran en el resumen del bucle grabado (solo cuentan las del autor).
+  - Probado: cinco posiciones del ratón en K/DA y Miku cybercore; vista previa; en vivo con un lector falso de la
+    memoria compartida (ratón sobre una ventana, y quitada a mitad: vuelve sola). 80/80, iguales sin cámara.
+- 2026-12-08: **la portable y la precompilada llevan el fondo de escenas de KDE** (no lo llevaban: la portable las
+  veía como bucle grabado y la precompilada no tenía qué instalar). `release.sh` lo compila (con Qt DBus) y lo
+  mete en `plasma/org.nekowall.escena`; la portable lo copia a la carpeta de fondos de Plasma al poner una escena
+  (`internal/plasma/escena.go`, con la marca `.nekowall-portable`; si hay uno de install.sh no se toca; si es de otra
+  portable y distinto, se cambia). El script del modo prueba y `desinstalar.sh` de la portable lo quitan (y el
+  script de KWin). Los fondos de Plasma del usuario se buscan en `$XDG_DATA_HOME` (donde los busca Plasma).

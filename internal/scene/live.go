@@ -40,6 +40,7 @@ func (s *Scene) NewLive(w, h, fps int) (*Live, error) {
 		ctx.close()
 		return nil, err
 	}
+	r.live = true
 	return &Live{s: s, ctx: ctx, r: r, W: o.Width, H: o.Height}, nil
 }
 
@@ -50,12 +51,27 @@ func (l *Live) Draw(t float64, pix []byte) {
 	l.r.frame.readAs(pix, glBGRA)
 }
 
-// Mouse pone el ratón (0–1, 0 arriba a la izquierda) para los efectos, los scripts y el paralaje.
-func (l *Live) Mouse(x, y float64) {
-	if x >= 0 && x <= 1 && y >= 0 && y <= 1 {
-		l.r.cursor = [2]float64{x, y}
+// Pointer es el ratón visto desde una pantalla.
+type Pointer struct {
+	X, Y float64 // 0–1, 0 arriba a la izquierda
+	In   bool    // está sobre esta pantalla (la posición vale)
+	Free bool    // y sobre el escritorio, no sobre una ventana: solo así cuentan los clics y los eventos de las capas
+	Down bool    // botón izquierdo pulsado
+	// Presses cuenta las pulsaciones del botón izquierdo (0 si quien lo lee no las cuenta): así un clic más rápido
+	// que un fotograma no se pierde.
+	Presses uint32
+}
+
+// SetPointer pone el ratón para los efectos, los scripts y el paralaje. Fuera de la pantalla, la posición se queda
+// donde estaba.
+func (l *Live) SetPointer(p Pointer) {
+	if p.In && p.X >= 0 && p.X <= 1 && p.Y >= 0 && p.Y <= 1 {
+		l.r.cursor = [2]float64{p.X, p.Y}
 		l.r.mouseLive = true
+	} else {
+		p.In, p.Free = false, false
 	}
+	l.r.ptr = p
 }
 
 // Close libera la gráfica.
@@ -75,7 +91,10 @@ func (l *Live) Close() {
 //	16  número de fotogramas publicados (u64)   — lo último que se escribe
 //	24  pid del que dibuja (u32)
 //	28  ratón x (f32, 0–1)    32  ratón y (f32, 0–1, 0 arriba)   — lo escribe el lector
-//	36  estado del lector (u32): bit 0 = en pausa, bit 1 = el ratón está encima
+//	36  estado del lector (u32): bit 0 = en pausa, bit 1 = el ratón está sobre el escritorio, bit 2 = botón
+//	    izquierdo pulsado, bit 3 = el ratón está en esta pantalla pero encima de una ventana (la posición vale
+//	    para el paralaje y los efectos que lo siguen, no para los clics)
+//	56  pulsaciones del botón izquierdo (u32)
 //	40  latido del lector (u64): si deja de cambiar, el lector ya no está
 //	48  estado del que dibuja (u32): 0 arrancando, 1 dibujando, 2 error
 //	52  fps (u32)
@@ -93,6 +112,7 @@ const (
 	offBeat    = 40
 	offStatus  = 48
 	offFPS     = 52
+	offPresses = 56
 	offMessage = 64
 )
 
@@ -142,11 +162,15 @@ func (s *Shm) Publish() {
 	atomic.AddUint64(s.u64(offSeq), 1)
 }
 
-// Mouse es la posición del ratón (0–1) y si está encima.
-func (s *Shm) Mouse() (x, y float64, over bool) {
+// Pointer es el ratón que escribe el fondo de Plasma: posición (0–1), si está sobre el escritorio (bit 2 de las
+// marcas), el botón izquierdo (bit 4) y las pulsaciones (offPresses; los módulos antiguos no lo escriben: 0).
+func (s *Shm) Pointer() Pointer {
 	fx := math.Float32frombits(atomic.LoadUint32(s.u32(offMouseX)))
 	fy := math.Float32frombits(atomic.LoadUint32(s.u32(offMouseY)))
-	return float64(fx), float64(fy), atomic.LoadUint32(s.u32(offFlags))&2 != 0
+	flags := atomic.LoadUint32(s.u32(offFlags))
+	free := flags&2 != 0
+	return Pointer{X: float64(fx), Y: float64(fy), In: free || flags&8 != 0, Free: free, Down: flags&4 != 0,
+		Presses: atomic.LoadUint32(s.u32(offPresses))}
 }
 
 // Paused dice si el lector pidió pausa (ventana maximizada, pantalla apagada…).
@@ -206,9 +230,7 @@ func (s *Scene) RunLive(shm *Shm, fps int, stop <-chan struct{}) error {
 		}
 		sceneTime += min(now.Sub(last).Seconds(), 0.25) // tras un atasco, no salta de golpe
 		last = now
-		if x, y, over := shm.Mouse(); over { // fuera del escritorio, se queda donde estaba
-			l.Mouse(x, y)
-		}
+		l.SetPointer(shm.Pointer())
 		l.Draw(sceneTime, shm.Back())
 		shm.Publish()
 		if d := frame - time.Since(now); d > 0 {

@@ -19,6 +19,8 @@ type assets struct {
 	dir string         // carpeta de la escena
 	pkg *wepkg.Package // nil si la escena viene en archivos sueltos
 	we  string         // …/wallpaper_engine/assets
+	// mediaArt: algún JSON de la escena usa la portada de lo que suena ($mediaThumbnail)
+	mediaArt bool
 }
 
 func openAssets(dir, we string) (*assets, error) {

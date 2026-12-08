@@ -41,8 +41,9 @@ func file(monitor, ext string) string {
 func Fifo(monitor string) string { return file(monitor, ".y4m") }
 
 // Start lanza el dibujo en vivo de la escena para esa pantalla (cerrando el anterior) y da la tubería que se le pasa
-// a mpv en vez del vídeo.
-func Start(scene string, m backend.Monitor) (string, error) {
+// a mpv en vez del vídeo. mouseLayer: en Wayland, la capa («background», «bottom») donde poner la capa transparente
+// que recibe el ratón (ver internal/wl); "" = sin ratón (o X11, donde se lee directamente).
+func Start(scene string, m backend.Monitor, mouseLayer string) (string, error) {
 	Stop(m.Name)
 	fifo := Fifo(m.Name)
 	if err := os.MkdirAll(filepath.Dir(fifo), 0o700); err != nil {
@@ -59,8 +60,12 @@ func Start(scene string, m backend.Monitor) (string, error) {
 	if w <= 0 || h <= 0 {
 		w, h = 1920, 1080
 	}
-	pid, err := sys.Detach(exec.Command(exe, "_scene", scene, "--fifo", fifo, "--size", fmt.Sprintf("%dx%d", w, h),
-		"--at", fmt.Sprintf("%d,%d", m.X, m.Y)))
+	args := []string{"_scene", scene, "--fifo", fifo, "--size", fmt.Sprintf("%dx%d", w, h), "--at", fmt.Sprintf("%d,%d", m.X, m.Y),
+		"--output", m.Name}
+	if mouseLayer != "" {
+		args = append(args, "--layer", mouseLayer)
+	}
+	pid, err := sys.Detach(exec.Command(exe, args...))
 	if err != nil {
 		os.Remove(fifo)
 		return "", err

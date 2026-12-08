@@ -279,12 +279,16 @@ func floats(v any) []float64 {
 var (
 	declRe   = regexp.MustCompile(`(?m)^([ \t]*(?:varying|uniform|attribute)[ \t]+[^;/\n]*?\w)[ \t]*(//.*)?$`)
 	narrowRe = regexp.MustCompile(`\b(float|vec2|vec3)[ \t]+\w+[ \t]*=[ \t]*texSample2D(?:Lod)?[ \t]*\(`)
+	// «#elif AUDIOSAMPLES == 32;»: un «;» al final de una condición del preprocesador
+	directiveRe = regexp.MustCompile(`(?m)^([ \t]*#[ \t]*(?:if|elif)\b[^;\n]*?)[ \t]*;+[ \t]*(//.*)?$`)
 )
 
-// fixHLSL arregla dos descuidos que el compilador de Wallpaper Engine (HLSL) perdona y GLSL no: declaraciones sin «;» al
-// final y guardar una muestra de textura (vec4) en un float, vec2 o vec3 (HLSL se queda con las primeras componentes).
+// fixHLSL arregla descuidos que el compilador de Wallpaper Engine (HLSL) perdona y GLSL no: declaraciones sin «;» al
+// final, un «;» de más tras una condición del preprocesador y guardar una muestra de textura (vec4) en un float, vec2
+// o vec3 (HLSL se queda con las primeras componentes).
 func fixHLSL(text string) string {
 	text = declRe.ReplaceAllString(text, "$1; $2")
+	text = directiveRe.ReplaceAllString(text, "$1 $2")
 	var b strings.Builder
 	for {
 		loc := narrowRe.FindStringSubmatchIndex(text)

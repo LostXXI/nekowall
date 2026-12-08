@@ -14,7 +14,8 @@ USO:
   nekowall desktop-reset               Quita el fondo que puso NekoWall: vuelve al que tenía el escritorio antes (o
                                        al predeterminado) y para los vídeos. Lo usa el desinstalador, con
                                        --uninstall (también lo quita de la barra de tareas)
-  nekowall scene props <escena>        Opciones de una escena de Wallpaper Engine (las que deja cambiar su autor)
+  nekowall scene props <escena>        Opciones de una escena de Wallpaper Engine (las que deja cambiar su autor y,
+                                       al final, las de NekoWall: la cámara que sigue al ratón)
   nekowall scene set <escena> [--replace] nombre=valor…
                                        Cambia opciones (colores «#ff8800» o «1 0.5 0», on/off, números, opciones);
                                        con --replace, las demás vuelven a las del autor
@@ -23,6 +24,11 @@ USO:
   nekowall scene frame <escena> --out x.png [--size 640x360] [--time 1.5] [--set nombre=valor]
                                        Dibuja un fotograma (vista previa; --set prueba valores sin guardarlos)
                                        <escena>: su carpeta, su id de la biblioteca o su número del Workshop
+  nekowall scene settings [--live on|off] [--fps N] [--quality 0.25-1] [--sound on|off] [--media on|off]
+                         [--camera on|off] [--camera-zoom 105-130] [--json]
+                                       Ajustes de todas las escenas: en vivo, ritmo, calidad, sonido, reproductores y
+                                       la cámara que sigue al ratón (con la escena ampliada ese %). Cada escena puede
+                                       tener la suya: scene set <escena> nekowall_camara=sí|no nekowall_camara_fuerza=N
   nekowall trial [status|keep on|keep off|end]
                                        Versión portable: modo prueba (los fondos son solo para esta sesión y el
                                        escritorio vuelve a como estaba). keep on: que se queden al iniciar sesión;

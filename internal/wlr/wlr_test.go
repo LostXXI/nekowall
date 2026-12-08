@@ -13,6 +13,7 @@ import (
 
 	"github.com/LostXXI/nekowall/internal/backend"
 	"github.com/LostXXI/nekowall/internal/pause"
+	"github.com/LostXXI/nekowall/internal/sys"
 )
 
 func TestParsesWlrRandr(t *testing.T) {
@@ -117,5 +118,43 @@ func TestPausesPerOutput(t *testing.T) {
 	w := parseToplevels(`{"toplevels":[{"title":"t","app-id":"foot","maximized":true,"activated":false,"minimized":false,"fullscreen":false}]}`)
 	if len(w) != 1 || !w[0].big {
 		t.Fatalf("%+v", w)
+	}
+}
+
+func TestHyprlandLuaBlockAndCleanup(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	file := filepath.Join(dir, "hypr", "hyprland.lua")
+	os.MkdirAll(filepath.Dir(file), 0o755)
+	user := "hl.bind(\"SUPER + Q\", hl.dsp.exec_cmd(\"kitty\"))\n"
+	os.WriteFile(file, []byte(user), 0o644)
+	var hypr *rcfile.Manager
+	for i := range managers {
+		if managers[i].Process == "hyprland" {
+			hypr = &managers[i]
+		}
+	}
+	if hypr == nil {
+		t.Fatal("falta Hyprland en la lista")
+	}
+	if err := hypr.Ensure(`'/ruta con "comillas"/nekowall' _wlr-restore`, "/x/nekowall-gui --hud"); err != nil {
+		t.Fatal(err)
+	}
+	got := sys.ReadText(file)
+	for _, want := range []string{user,
+		`hl.on("hyprland.start", function () hl.exec_cmd("'/ruta con \"comillas\"/nekowall' _wlr-restore") end)`,
+		`hl.bind("SUPER + ALT + W", hl.dsp.exec_cmd("/x/nekowall-gui --hud"))`} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("falta %q en:\n%s", want, got)
+		}
+	}
+	if sys.IsFile(filepath.Join(dir, "hypr", "hyprland.conf")) {
+		t.Fatal("no debe crear hyprland.conf si hay hyprland.lua")
+	}
+	if err := Unregister(); err != nil {
+		t.Fatal(err)
+	}
+	if got := sys.ReadText(file); strings.TrimSpace(got) != strings.TrimSpace(user) {
+		t.Fatalf("al quitarlo debe quedar como estaba:\n%s", got)
 	}
 }
