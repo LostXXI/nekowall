@@ -27,6 +27,7 @@ import (
 
 	"github.com/LostXXI/nekowall/internal/backend"
 	"github.com/LostXXI/nekowall/internal/jsonv"
+	"github.com/LostXXI/nekowall/internal/livefeed"
 	"github.com/LostXXI/nekowall/internal/paper"
 	"github.com/LostXXI/nekowall/internal/pause"
 	"github.com/LostXXI/nekowall/internal/rcfile"
@@ -65,6 +66,9 @@ func IsCurrentDesktop() bool {
 }
 
 func (Backend) Name() string { return "wlroots" }
+
+// LiveScenes: las escenas se ven en vivo con mpvpaper, como los vídeos (ver internal/livefeed).
+func (Backend) LiveScenes() bool { return VideoAvailable() }
 
 func (Backend) Capabilities() backend.Capabilities {
 	// Con pcmanfm-qt hay un solo fondo para todas las pantallas.
@@ -130,7 +134,7 @@ func setImage(path string, targets []string, all bool, st sys.State) error {
 	return nil
 }
 
-func startVideo(monitor, video string, st sys.State) error {
+func startVideo(m backend.Monitor, video string, st sys.State) error {
 	if !VideoAvailable() {
 		return backend.ErrUnavailable("falta mpvpaper para los fondos de vídeo (en Arch/Artix está en AUR: yay -S mpvpaper)")
 	}
@@ -144,7 +148,7 @@ func startVideo(monitor, video string, st sys.State) error {
 			return err
 		}
 	}
-	return paper.StartVideo("background", monitor, video, st)
+	return paper.StartVideo("background", m, video, st)
 }
 
 // stillUnder pone un fotograma del vídeo como imagen debajo de él. Con pcmanfm-qt no: iría en SU fondo y taparía
@@ -163,12 +167,13 @@ func stillUnder(video string, targets []string, all bool, st sys.State) {
 func (b Backend) Restore() (int, error) {
 	st, n := sys.ReadState(statePath()), 0
 	var videos []string
-	for _, s := range paper.SavedOn(st, b.Monitors()) {
+	mons := b.Monitors()
+	for _, s := range paper.SavedOn(st, mons) {
 		one := []string{s.Monitor}
 		var err error
-		if backend.KindOf(s.Path) == backend.Video {
+		if livefeed.Moving(s.Path) {
 			stillUnder(s.Path, one, false, st)
-			if err = startVideo(s.Monitor, s.Path, st); err == nil {
+			if err = startVideo(paper.MonitorNamed(mons, s.Monitor), s.Path, st); err == nil {
 				videos = append(videos, s.Monitor)
 			}
 		} else {
@@ -217,7 +222,7 @@ func (b Backend) Apply(w *backend.Wallpaper, monitor string) error {
 	} else {
 		stillUnder(w.Path, targets, all, st)
 		for _, t := range targets {
-			if err := startVideo(t, w.Path, st); err != nil {
+			if err := startVideo(paper.MonitorNamed(mons, t), w.Path, st); err != nil {
 				return err
 			}
 		}
@@ -229,7 +234,7 @@ func (b Backend) Apply(w *backend.Wallpaper, monitor string) error {
 	if err := st.Write(statePath()); err != nil {
 		return err
 	}
-	if w.Kind == backend.Video {
+	if w.Kind == backend.Video || w.Kind == backend.Scene {
 		spawnWatcher()
 	}
 	if exe, err := os.Executable(); err == nil && !sys.Trial() { // modo prueba de la portable: solo esta sesión

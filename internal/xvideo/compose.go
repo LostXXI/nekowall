@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/nekowall/internal/livefeed"
 	"github.com/LostXXI/nekowall/internal/pause"
 	"github.com/LostXXI/nekowall/internal/sys"
 )
@@ -26,7 +27,7 @@ func Stills(a Assignments, mons []backend.Monitor) []Still {
 	var out []Still
 	for _, m := range mons {
 		p := a[m.Name]
-		if backend.KindOf(p) == backend.Video {
+		if livefeed.Moving(p) {
 			p = pause.StillFrame(p)
 		}
 		if p != "" {

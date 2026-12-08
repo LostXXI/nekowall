@@ -46,7 +46,7 @@ func setup(t *testing.T, names ...string) (*Service, *fake, string) {
 		t.Fatal(err)
 	}
 	f := &fake{}
-	return &Service{lib, f}, f, dir
+	return &Service{Library: lib, Backend: f}, f, dir
 }
 
 func (f *fake) want(t *testing.T, name string) {
@@ -152,5 +152,51 @@ func TestOriginalWallpaper(t *testing.T) {
 	os.Remove(outside) // si ya no existe, el predeterminado
 	if got, _ := s.ResetDesktop(); got != "" || *r.reset != "" {
 		t.Fatal(got)
+	}
+}
+
+// Una escena se pone con su bucle grabado, pero lo puesto (estado, «anterior», Status) es la escena.
+func TestScenesApplyTheirLoop(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	s, f, dir := setup(t, "a.png")
+	sc := filepath.Join(dir, "Mi escena")
+	os.MkdirAll(sc, 0o755)
+	os.WriteFile(filepath.Join(sc, "project.json"), []byte(`{"type":"Scene","file":"scene.json","preview":"preview.jpg"}`), 0o644)
+	os.WriteFile(filepath.Join(sc, "scene.pkg"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(sc, "preview.jpg"), []byte("x"), 0o644)
+	if r, err := s.Library.Import(dir); err != nil || r.Added != 1 {
+		t.Fatalf("importó %+v (%v): la escena es un solo fondo y su vista previa no se lista", r, err)
+	}
+	all, _ := s.Library.List(library.Filter{})
+	if len(all) != 2 || all[0].Kind != backend.Scene || filepath.Base(all[0].Path) != "project.json" {
+		t.Fatalf("biblioteca %+v", all)
+	}
+	version := "v1"
+	s.SceneVideo = func(path string) (string, error) {
+		out := SceneVideoPath(path, version)
+		os.MkdirAll(filepath.Dir(out), 0o755)
+		return out, os.WriteFile(out, []byte("mp4"), 0o644)
+	}
+	project := filepath.Join(sc, "project.json")
+	if _, err := s.ApplyTarget(project, ""); err != nil {
+		t.Fatal(err)
+	}
+	if f.current.Kind != backend.Video || filepath.Dir(f.current.Path) != SceneVideos() {
+		t.Fatalf("el escritorio recibió %+v", f.current)
+	}
+	if st, _ := s.Status(); st.Current == nil || st.Current.Path != project || st.Current.Kind != backend.Scene {
+		t.Fatalf("Status dice %+v", st.Current)
+	}
+	s.ApplyTarget(filepath.Join(dir, "a.png"), "")
+	version = "v2" // cambió una opción: otro bucle, y el viejo (ya no se ve) se borra
+	if w, err := s.RestorePrevious(""); err != nil || w.Path != project {
+		t.Fatalf("anterior %+v (%v)", w, err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(SceneVideos(), "*.mp4")); len(left) != 1 || filepath.Base(left[0]) != filepath.Base(SceneVideoPath(project, "v2")) {
+		t.Fatalf("bucles guardados: %v", left)
+	}
+	s.SceneVideo = nil
+	if _, err := s.ApplyTarget(project, ""); err == nil {
+		t.Fatal("sin quien la grabe, una escena no se puede poner")
 	}
 }

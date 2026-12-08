@@ -44,6 +44,9 @@ func (b *Backend) Name() string { return "mate" }
 
 func (b *Backend) VideoAvailable() bool { return b.video }
 
+// LiveScenes: las escenas se ven en vivo con el mismo mpv que los vídeos (ver internal/livefeed).
+func (b *Backend) LiveScenes() bool { return b.video }
+
 func (b *Backend) Capabilities() backend.Capabilities {
 	return backend.Capabilities{Static: true, Video: b.video, PerMonitor: true, PauseVideo: b.video}
 }
@@ -145,7 +148,7 @@ func (b *Backend) render(a xvideo.Assignments, mons []backend.Monitor) error {
 }
 
 func (b *Backend) Apply(w *backend.Wallpaper, monitor string) error {
-	if w.Kind == backend.Video && !b.video {
+	if (w.Kind == backend.Video || w.Kind == backend.Scene) && !b.video {
 		return backend.ErrUnsupported("para fondos de vídeo en MATE instala `mpv` y `xwinwrap` (xbps-install mpv xwinwrap)")
 	}
 	if !sys.IsFile(w.Path) {

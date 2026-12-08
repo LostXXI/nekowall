@@ -17,7 +17,13 @@ type Kind string
 const (
 	Static Kind = "static"
 	Video  Kind = "video"
+	// Scene es una escena de Wallpaper Engine: su ruta es el project.json de su carpeta. Los escritorios no la reciben
+	// nunca: el núcleo la convierte antes en lo que se ve (hoy, su bucle grabado).
+	Scene Kind = "scene"
 )
+
+// SceneFile es el archivo que representa a una escena en la biblioteca.
+const SceneFile = "project.json"
 
 var kinds = map[string]Kind{
 	"png": Static, "jpg": Static, "jpeg": Static, "webp": Static, "bmp": Static, "gif": Static, "avif": Static, "tiff": Static,
@@ -39,8 +45,22 @@ func Stem(path string) string { s, _ := splitName(path); return s }
 // Ext es la extensión en minúsculas y sin punto.
 func Ext(path string) string { _, e := splitName(path); return strings.ToLower(e) }
 
-// KindOf detecta el tipo por extensión ("" si no está soportado).
-func KindOf(path string) Kind { return kinds[Ext(path)] }
+// KindOf detecta el tipo por extensión ("" si no está soportado); un project.json es una escena (si su carpeta lo es
+// de verdad, lo comprueba la biblioteca).
+func KindOf(path string) Kind {
+	if filepath.Base(path) == SceneFile {
+		return Scene
+	}
+	return kinds[Ext(path)]
+}
+
+// Name es el nombre que se muestra: el del archivo sin extensión o, en una escena, el de su carpeta.
+func Name(path string) string {
+	if filepath.Base(path) == SceneFile {
+		return filepath.Base(filepath.Dir(path))
+	}
+	return Stem(path)
+}
 
 // Wallpaper es un fondo: un archivo con un id estable.
 type Wallpaper struct {
@@ -68,6 +88,9 @@ func IDForPath(path string) string {
 	}
 	return fmt.Sprintf("%016x", h)
 }
+
+// LiveScener es un escritorio que sabe mostrar escenas en vivo (si no, se le da su bucle grabado).
+type LiveScener interface{ LiveScenes() bool }
 
 // Capabilities dice qué sabe hacer un escritorio.
 type Capabilities struct {

@@ -27,7 +27,7 @@ for (var i = 0; i < ds.length; i++) {
   var d = ds[i];
   var p = d.wallpaperPlugin;
   var groups = {};
-  var plugins = [p, "` + imagePlugin + `", "` + VideoPlugin + `"];
+  var plugins = [p, "` + imagePlugin + `", "` + VideoPlugin + `", "` + ScenePlugin + `"];
   for (var g = 0; g < plugins.length; g++) {
     if (groups[plugins[g]]) continue;
     d.currentConfigGroup = ["Wallpaper", plugins[g], "General"];

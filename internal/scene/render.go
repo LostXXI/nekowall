@@ -162,10 +162,11 @@ type renderer struct {
 	modelProg *program
 	s         *Scene
 	w, h      int
-	k         float64 // píxeles de salida por unidad de la escena
-	frame     *target // la escena
-	snapshot  *target // copia de la escena para las capas de composición
-	pool      map[string]*target
+	k         float64            // píxeles de salida por unidad de la escena
+	frame     *target            // la escena
+	snapshot  *target            // copia de la escena para las capas de composición
+	pool      map[string]*pooled // búferes de trabajo por nombre y tamaño
+	frameNo   int                // fotogramas dibujados (para soltar los búferes que ya no se usan)
 	textures  map[string]*texture
 	sources   map[string]*source
 	programs  map[string]*program
@@ -196,7 +197,7 @@ type renderer struct {
 
 func newRenderer(s *Scene, w, h int, fps float64) (*renderer, error) {
 	r := &renderer{s: s, w: w, h: h, fps: fps, k: math.Max(float64(w)/s.Width, float64(h)/s.Height) * cmp.Or(s.zoom, 1),
-		pool: map[string]*target{}, textures: map[string]*texture{}, sources: map[string]*source{},
+		pool: map[string]*pooled{}, textures: map[string]*texture{}, sources: map[string]*source{},
 		animated: map[unsafe.Pointer]prop{}, meshes: map[*meshDef]*gpuMesh{}, programs: map[string]*program{}, broken: map[string]bool{}, sims: map[*object][]*particleSim{}, blends: map[int]*program{},
 		cursor: [2]float64{0.5, 0.5}, cursorWas: [2]float64{0.5, 0.5}, eased: [2]float64{0.5, 0.5}}
 	id, err := link(basicVert, basicFrag)
@@ -215,8 +216,8 @@ func newRenderer(s *Scene, w, h int, fps float64) (*renderer, error) {
 }
 
 func (r *renderer) free() {
-	for _, t := range r.pool {
-		t.free()
+	for _, p := range r.pool {
+		p.t.free()
 	}
 	for _, t := range r.textures {
 		if t != nil {
@@ -247,15 +248,34 @@ func (r *renderer) free() {
 // buffer da un búfer de trabajo con nombre y tamaño (se reutiliza entre capas y fotogramas).
 func (r *renderer) buffer(name string, w, h int) (*target, error) {
 	key := name + "@" + strconv.Itoa(w) + "x" + strconv.Itoa(h)
-	if t, ok := r.pool[key]; ok {
-		return t, nil
+	if p, ok := r.pool[key]; ok {
+		p.used = r.frameNo
+		return p.t, nil
 	}
 	t, err := newTarget(w, h)
 	if err != nil {
 		return nil, err
 	}
-	r.pool[key] = t
+	r.pool[key] = &pooled{t: t, used: r.frameNo}
 	return t, nil
+}
+
+// pooled es un búfer de trabajo y el último fotograma que lo usó.
+type pooled struct {
+	t    *target
+	used int
+}
+
+// dropUnused suelta los búferes que no se usaron ni en este fotograma ni en el anterior. Las capas que cambian de
+// tamaño (escalas animadas, giros, scripts que siguen al ratón) piden un tamaño nuevo en cada fotograma: sin esto se
+// acumulaban sin fin (gigas de memoria de la gráfica tras un rato en vivo).
+func (r *renderer) dropUnused() {
+	for k, p := range r.pool {
+		if p.used < r.frameNo-1 {
+			p.t.free()
+			delete(r.pool, k)
+		}
+	}
 }
 
 // texture carga «util/noise», «masks/x» o «nombre» desde materials/<nombre>.tex. nil si no está.
@@ -311,7 +331,8 @@ func (r *renderer) render(t float64) {
 		r.eased[1] += (r.cursor[1] - r.eased[1]) * k
 	}
 	r.easedAt = t
-	defer func() { r.cursorWas = r.cursor }()
+	r.frameNo++
+	defer func() { r.cursorWas = r.cursor; r.dropUnused() }()
 	if sc := r.scriptsOf(); sc != nil {
 		sc.frame(t)
 	}

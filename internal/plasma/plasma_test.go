@@ -286,3 +286,19 @@ func TestPauseSettingsScriptAndValidation(t *testing.T) {
 		t.Fatal("aceptó un volumen imposible")
 	}
 }
+
+// Con el fondo de escenas en vivo, el fondo actual es la escena (su project.json).
+func TestCurrentScene(t *testing.T) {
+	text := strings.Replace(real, "wallpaperplugin=luisbocanegra.smart.video.wallpaper.reborn", "wallpaperplugin="+ScenePlugin, 1) +
+		"\n[Containments][1][Wallpaper][" + ScenePlugin + "][General]\nScene=/home/u/Pictures/nekowallpapers/Mi escena/project.json\nFps=30\n"
+	w := parseCurrent(text, -1)
+	if w == nil || w.Kind != backend.Scene || w.Path != "/home/u/Pictures/nekowallpapers/Mi escena/project.json" {
+		t.Fatalf("%+v", w)
+	}
+	body := (&Backend{}).sceneBody("/a b/project.json")
+	for _, want := range []string{`d.wallpaperPlugin = "` + ScenePlugin + `"`, `d.writeConfig("Scene", "/a b/project.json")`, `"PauseMode"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("falta %s en\n%s", want, body)
+		}
+	}
+}

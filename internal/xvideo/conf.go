@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/nekowall/internal/livefeed"
 	"github.com/LostXXI/nekowall/internal/pause"
 	"github.com/LostXXI/nekowall/internal/sys"
 )
@@ -101,7 +102,7 @@ func (c Conf) Assignments() Assignments {
 func (c Conf) Videos() Assignments {
 	a := c.Assignments()
 	for m, p := range a {
-		if backend.KindOf(p) != backend.Video {
+		if !livefeed.Moving(p) {
 			delete(a, m)
 		}
 	}
@@ -148,7 +149,7 @@ func (a Assignments) Missing(mons []backend.Monitor) bool {
 	return slices.ContainsFunc(mons, func(m backend.Monitor) bool { return a[m.Name] == "" })
 }
 
-// HasVideo dice si alguna de esas pantallas tiene un vídeo.
+// HasVideo dice si alguna de esas pantallas tiene un vídeo (o una escena en vivo, que también se ve con mpv).
 func (a Assignments) HasVideo(mons []backend.Monitor) bool {
-	return slices.ContainsFunc(mons, func(m backend.Monitor) bool { return backend.KindOf(a[m.Name]) == backend.Video })
+	return slices.ContainsFunc(mons, func(m backend.Monitor) bool { return livefeed.Moving(a[m.Name]) })
 }

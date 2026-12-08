@@ -6,7 +6,9 @@
 package library
 
 import (
+	"bytes"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -209,7 +211,7 @@ func (l *Library) importPath(given string, skipRecent bool) (ImportReport, error
 		return rep, fmt.Errorf("%w: %s", ErrNotFound, given)
 	}
 	isDir := sys.IsDir(path)
-	if !isDir && backend.KindOf(path) == "" {
+	if !isDir && kindOf(path) == "" {
 		return rep, fmt.Errorf("%w: %s", ErrUnsupported, path)
 	}
 	err = l.inTx(func(tx *sql.Tx) error {
@@ -239,7 +241,7 @@ func (l *Library) importPath(given string, skipRecent bool) (ImportReport, error
 			return dbErr(err)
 		}
 		for _, f := range files {
-			kind := backend.KindOf(f)
+			kind := kindOf(f)
 			if kind == "" {
 				rep.Unsupported++
 				continue
@@ -280,9 +282,10 @@ func scanEntry(scan func(...any) error) (Entry, error) {
 	var e Entry
 	var kind string
 	err := scan(&e.ID, &e.Path, &kind, &e.Favorite, &e.Missing)
-	e.Kind = backend.Static
-	if kind == string(backend.Video) {
-		e.Kind = backend.Video
+	switch e.Kind = backend.Kind(kind); e.Kind {
+	case backend.Video, backend.Scene:
+	default:
+		e.Kind = backend.Static
 	}
 	return e, err
 }
@@ -604,7 +607,7 @@ func (l *Library) adoptOldFolders() error {
 	for dir, importedAt := range parents {
 		adopt := true
 		for _, f := range collectFiles(dir, &ImportReport{}) {
-			if backend.KindOf(f) != "" && !known[f] && changedAt(f) <= importedAt {
+			if kindOf(f) != "" && !known[f] && changedAt(f) <= importedAt {
 				adopt = false
 				break
 			}
@@ -735,6 +738,10 @@ func collectFiles(dir string, rep *ImportReport) []string {
 	var out []string
 	var walk func(string)
 	walk = func(d string) {
+		if IsScene(d) { // una escena es un solo fondo: su project.json (la vista previa y lo demás no se listan)
+			out = append(out, filepath.Join(d, backend.SceneFile))
+			return
+		}
 		ents, err := os.ReadDir(d)
 		if err != nil {
 			rep.Errors = append(rep.Errors, FileError{d, sys.Reason(err)})
@@ -755,6 +762,32 @@ func collectFiles(dir string, rep *ImportReport) []string {
 	walk(dir)
 	sort.Strings(out)
 	return out
+}
+
+// IsScene dice si la carpeta es una escena de Wallpaper Engine: un project.json de tipo «scene» con su scene.pkg (o el
+// scene.json que indica).
+func IsScene(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, backend.SceneFile))
+	if err != nil {
+		return false
+	}
+	var p struct {
+		Type string `json:"type"`
+		File string `json:"file"`
+	}
+	if json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), &p) != nil || !strings.EqualFold(p.Type, "scene") {
+		return false
+	}
+	return sys.IsFile(filepath.Join(dir, "scene.pkg")) || p.File != "" && sys.IsFile(filepath.Join(dir, filepath.Base(p.File)))
+}
+
+// kindOf es el tipo de fondo de un archivo; un project.json solo cuenta si su carpeta es una escena.
+func kindOf(path string) backend.Kind {
+	k := backend.KindOf(path)
+	if k == backend.Scene && !IsScene(filepath.Dir(path)) {
+		return ""
+	}
+	return k
 }
 
 // collectDirs añade las subcarpetas (sin seguir enlaces simbólicos).

@@ -65,6 +65,9 @@ func (b Backend) Name() string { return b.name }
 // VideoAvailable dice si están mpv y xwinwrap.
 func (Backend) VideoAvailable() bool { return sys.Has("mpv") && sys.Has("xwinwrap") }
 
+// LiveScenes: las escenas se ven en vivo con el mismo mpv que los vídeos (ver internal/livefeed).
+func (b Backend) LiveScenes() bool { return b.VideoAvailable() }
+
 func (b Backend) Capabilities() backend.Capabilities {
 	v := b.VideoAvailable()
 	return backend.Capabilities{Static: true, Video: v, PerMonitor: true, PauseVideo: v}
@@ -175,7 +178,7 @@ func drawer() string {
 }
 
 func (b Backend) Apply(w *backend.Wallpaper, monitor string) error {
-	if w.Kind == backend.Video && !b.VideoAvailable() {
+	if (w.Kind == backend.Video || w.Kind == backend.Scene) && !b.VideoAvailable() {
 		return backend.ErrUnsupported("para fondos de vídeo instala `mpv` y `xwinwrap` (xbps-install mpv xwinwrap)")
 	}
 	if !sys.IsFile(w.Path) {

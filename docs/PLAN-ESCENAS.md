@@ -55,9 +55,11 @@ NekoWall:
 ### Fase B — En vivo en X11 y Wayland (layer-shell)
 
 - [x] B1. Proceso `nekowall _scene` que dibuja la escena cada fotograma (el mismo motor, sin grabar) con límite de fps.
-- [ ] B2. X11: ventana de escritorio como la del vídeo, dibujando con EGL sobre ella.
-- [ ] B3. Wayland (niri, Wayfire, Hyprland, sway, labwc): superficie layer-shell de fondo.
-- [ ] B4. Pausas (ventana maximizada, batería), varias pantallas, fps y calidad en Ajustes.
+- [x] B2. X11: la escena va por una tubería (FIFO, vídeo y4m) al mismo mpv+xwinwrap de los vídeos
+  (`internal/livefeed`, `nekowall _scene --fifo`); ratón leído de X11.
+- [x] B3. Wayland (niri, Wayfire, sway, labwc…): igual, con mpvpaper. Sin ratón (Wayland no deja leerlo).
+- [x] B4. Pausas, varias pantallas y «mostrar escritorio»: las de los vídeos (mpv deja de leer y la escena se
+  detiene). fps y calidad: los de Ajustes (`escenas/ajustes.json`).
 - [ ] B5. Respaldo: gráfica sin OpenGL 3 o «con batería, vídeo» → el bucle grabado.
 
 ### Fase C — KDE Plasma
@@ -162,3 +164,13 @@ NekoWall:
   - Los ángulos de los modelos están en radianes, igual que las capas: comprobado con la vista previa del autor (el
     pelo de Miku hacia la derecha).
   - 80 escenas: 55 completas; ya ninguna avisa de «modelos 3D» ni «luces». Versión 4 del grabado.
+- 2026-12-08: memoria y escenas en vivo en todos los escritorios:
+  - Fuga arreglada: los búferes de trabajo se guardaban por tamaño y nunca se soltaban; las capas que cambian de
+    tamaño (escalas animadas, scripts que siguen al ratón) creaban unos nuevos en cada fotograma. En el escritorio de
+    Lost la escena de Miku llegó a 3,3 GB de memoria de gráfica (sale de la RAM en las Intel). Ahora se sueltan los
+    que no se usaron en el fotograma anterior: ~250–370 MB estables.
+  - Fase B hecha con mpv: `nekowall _scene --fifo` convierte cada fotograma a YUV 4:2:0 en la gráfica y lo escribe
+    en una tubería por pantalla; xwinwrap+mpv (X11) o mpvpaper (Wayland) la reproducen como un vídeo. Imagen fija
+    debajo y colores del sistema: un fotograma dibujado (`pause.StillFrame` sabe de escenas).
+  - Probado en VMs: MATE, XFCE, LXQt, i3, Openbox, IceWM, JWM, bspwm (dos pantallas, ratón), labwc, sway, niri
+    (Noctalia) y Wayfire; vuelve sola al iniciar sesión (MATE, labwc). En pausa, 0 % de CPU.

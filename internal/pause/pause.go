@@ -16,6 +16,7 @@ import (
 
 	"github.com/LostXXI/nekowall/internal/backend"
 	"github.com/LostXXI/nekowall/internal/gpu"
+	"github.com/LostXXI/nekowall/internal/livefeed"
 	"github.com/LostXXI/nekowall/internal/sys"
 )
 
@@ -178,6 +179,9 @@ func VideoOptions() []string {
 // StillFrame es un fotograma del vídeo (~/.cache/nekowall/frame-<id>.jpg), para poner debajo de él. Se reutiliza
 // mientras sea más reciente que el vídeo. "" si no se pudo crear.
 func StillFrame(video string) string {
+	if livefeed.Is(video) { // una escena: un fotograma dibujado
+		return livefeed.Still(video)
+	}
 	if os.MkdirAll(sys.CacheDir(), 0o755) != nil {
 		return ""
 	}

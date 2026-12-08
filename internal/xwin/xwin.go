@@ -248,3 +248,38 @@ func SetBackground(pixels []byte, w, h int) (uint32, error) {
 	}
 	return uint32(pix), nil
 }
+
+// ── Ratón ───────────────────────────────────────────────────────────────────
+
+// Pointer lee la posición del ratón en la pantalla (para las escenas en vivo, que se consultan cada fotograma: mantiene
+// la conexión abierta). Nil si no hay X11.
+type Pointer struct {
+	c    *xgb.Conn
+	root xproto.Window
+}
+
+func NewPointer() *Pointer {
+	c, err := xgb.NewConn()
+	if err != nil {
+		return nil
+	}
+	return &Pointer{c: c, root: xproto.Setup(c).DefaultScreen(c).Root}
+}
+
+// At es la posición del ratón sobre el escritorio entero.
+func (p *Pointer) At() (x, y int, ok bool) {
+	if p == nil {
+		return 0, 0, false
+	}
+	r, err := xproto.QueryPointer(p.c, p.root).Reply()
+	if err != nil || !r.SameScreen {
+		return 0, 0, false
+	}
+	return int(r.RootX), int(r.RootY), true
+}
+
+func (p *Pointer) Close() {
+	if p != nil {
+		p.c.Close()
+	}
+}

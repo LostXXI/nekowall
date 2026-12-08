@@ -32,6 +32,7 @@ import (
 
 const (
 	VideoPlugin = "luisbocanegra.smart.video.wallpaper.reborn"
+	ScenePlugin = "org.nekowall.escena" // el fondo propio de NekoWall para las escenas en vivo (packaging/plasma-escena)
 	imagePlugin = "org.kde.image"
 	applyTool   = "plasma-apply-wallpaperimage"
 )
@@ -66,6 +67,19 @@ func (b *Backend) VideoPluginInstalled() bool {
 	}
 	return false
 }
+
+// ScenePluginInstalled dice si está el fondo «NekoWall · Escena» con su módulo compilado.
+func (b *Backend) ScenePluginInstalled() bool {
+	for _, d := range b.pluginDirs {
+		if sys.IsFile(filepath.Join(d, ScenePlugin, "contents", "ui", "escena", "libnekowallescena.so")) {
+			return true
+		}
+	}
+	return false
+}
+
+// LiveScenes: Plasma muestra las escenas en vivo con su fondo propio, si está instalado.
+func (b *Backend) LiveScenes() bool { return b.ScenePluginInstalled() }
 
 func (b *Backend) Capabilities() backend.Capabilities {
 	return backend.Capabilities{Static: true, Video: b.VideoPluginInstalled(), PerMonitor: true}
@@ -122,11 +136,18 @@ func (b *Backend) Apply(w *backend.Wallpaper, monitor string) error {
 	if w.Kind == backend.Video && !b.VideoPluginInstalled() {
 		return backend.ErrUnsupported("falta el plugin de vídeo `%s` (Smart Video Wallpaper Reborn)", VideoPlugin)
 	}
+	if w.Kind == backend.Scene && !b.ScenePluginInstalled() {
+		return backend.ErrUnsupported("falta el fondo «NekoWall · Escena» (%s)", ScenePlugin)
+	}
 	if monitor != "" {
 		return b.applyOn(w, monitor)
 	}
-	if w.Kind == backend.Video {
+	switch w.Kind {
+	case backend.Video:
 		_, err := b.evaluate(allDesktops(videoBody(w.Path)))
+		return err
+	case backend.Scene:
+		_, err := b.evaluate(allDesktops(b.sceneBody(w.Path)))
 		return err
 	}
 	_, err := b.call(applyTool+" "+w.Path, applyTool, w.Path)
@@ -146,8 +167,11 @@ func (b *Backend) applyOn(w *backend.Wallpaper, name string) error {
 		return backend.ErrUnsupported("no hay ninguna pantalla «%s» (hay: %s)", name, list)
 	}
 	body := imageBody(w.Path)
-	if w.Kind == backend.Video {
+	switch w.Kind {
+	case backend.Video:
 		body = videoBody(w.Path)
+	case backend.Scene:
+		body = b.sceneBody(w.Path)
 	}
 	out, err := b.evaluate(fmt.Sprintf(`var n = 0; var ds = desktops();
 for (var i = 0; i < ds.length; i++) {
@@ -202,8 +226,9 @@ func (b *Backend) SetPauseSettings(s pause.Settings) error {
   d.writeConfig("BatteryPausesVideo", %t);
   d.writeConfig("PauseBatteryLevel", %d);
   d.writeConfig("MuteMode", %d);
-  d.writeConfig("Volume", %s);`, configGroup(VideoPlugin), s.Mode, s.BatteryPauses, s.BatteryPercent, muteMode(s),
-		strconv.FormatFloat(float64(s.Volume)/100, 'f', 2, 64))))
+  d.writeConfig("Volume", %s);
+  %s`, configGroup(VideoPlugin), s.Mode, s.BatteryPauses, s.BatteryPercent, muteMode(s),
+		strconv.FormatFloat(float64(s.Volume)/100, 'f', 2, 64), scenePause(s))))
 	return err
 }
 
@@ -240,6 +265,36 @@ func videoBody(path string) string {
 		"alternativePlaybackRate": 0, "loop": false, "dayNightPhase": 4,
 	}})
 	return activate(VideoPlugin) + "\n  d.writeConfig(\"VideoUrls\", JSON.stringify(" + videos + "));"
+}
+
+// SceneSettings son el ritmo y la calidad de las escenas en vivo (los pone el núcleo antes de aplicar).
+var SceneSettings = struct {
+	FPS     int
+	Quality float64
+	CLI     string // el programa nekowall que las dibuja ("" = este mismo)
+}{FPS: 30, Quality: 1}
+
+// sceneBody activa el fondo de escenas en vivo con esa escena, con las mismas pausas que los vídeos.
+func (b *Backend) sceneBody(path string) string {
+	cli := SceneSettings.CLI
+	if cli == "" {
+		cli, _ = os.Executable()
+	}
+	return activate(ScenePlugin) + fmt.Sprintf(`
+  d.writeConfig("Scene", %s);
+  d.writeConfig("Cli", %s);
+  d.writeConfig("Fps", %d);
+  d.writeConfig("Quality", %s);
+  %s`, jsonv.Text(path), jsonv.Text(cli), SceneSettings.FPS, strconv.FormatFloat(SceneSettings.Quality, 'f', 2, 64),
+		scenePause(b.PauseSettings()))
+}
+
+// scenePause escribe las pausas en el grupo del fondo de escenas del escritorio `d`.
+func scenePause(s pause.Settings) string {
+	return fmt.Sprintf(`d.currentConfigGroup = ["Wallpaper", "%s", "General"];
+  d.writeConfig("PauseMode", %d);
+  d.writeConfig("BatteryPausesVideo", %t);
+  d.writeConfig("PauseBatteryLevel", %d);`, ScenePlugin, s.Mode, s.BatteryPauses, s.BatteryPercent)
 }
 
 // imageBody pone una imagen (lo mismo que hace plasma-apply-wallpaperimage).
@@ -288,6 +343,7 @@ const (
 	root
 	image
 	video
+	sceneSec
 )
 
 // header interpreta el título de una sección ([Containments][N]…): el escritorio y qué parte es.
@@ -303,6 +359,8 @@ func header(line string) (id string, s section) {
 		return parts[1], image
 	case len(parts) == 5 && parts[2] == "Wallpaper" && parts[4] == "General" && parts[3] == VideoPlugin:
 		return parts[1], video
+	case len(parts) == 5 && parts[2] == "Wallpaper" && parts[4] == "General" && parts[3] == ScenePlugin:
+		return parts[1], sceneSec
 	}
 	return "", other
 }
@@ -310,9 +368,9 @@ func header(line string) (id string, s section) {
 func isHeader(line string) bool { return strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") }
 
 type containment struct {
-	plugin, image, videos string
-	screen                int
-	hasPlugin, hasImage   bool
+	plugin, image, videos, scene string
+	screen                       int
+	hasPlugin, hasImage          bool
 }
 
 // parseCurrent determina el fondo activo de la pantalla screen (o del primer escritorio, con −1). Plasma
@@ -350,6 +408,8 @@ func parseCurrent(text string, screen int) *backend.Wallpaper {
 			c.image, c.hasImage = v, true
 		case sec == video && k == "VideoUrls":
 			c.videos = v
+		case sec == sceneSec && k == "Scene":
+			c.scene = v
 		}
 	}
 	// Primer contenedor de escritorio (los paneles no tienen wallpaperplugin) de esa pantalla.
@@ -373,6 +433,11 @@ func parseCurrent(text string, screen int) *backend.Wallpaper {
 		return nil
 	case chosen.plugin == VideoPlugin:
 		return firstEnabledVideo(chosen.videos)
+	case chosen.plugin == ScenePlugin:
+		if chosen.scene == "" {
+			return nil
+		}
+		return &backend.Wallpaper{ID: backend.IDForPath(chosen.scene), Path: chosen.scene, Kind: backend.Scene}
 	case !chosen.hasImage:
 		return nil
 	}

@@ -214,6 +214,7 @@ var videoExt = []string{".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v"}
 type Project struct {
 	Title, Type, File string
 	Rating            string // Everyone, Questionable o Mature ("" si no lo dice)
+	Preview           string // la imagen o el GIF de vista previa, en la carpeta ("" si no está)
 }
 
 // ReadProject lee project.json de la carpeta de un fondo.
@@ -227,12 +228,17 @@ func ReadProject(dir string) (Project, error) {
 		Type  string `json:"type"`
 		File  string `json:"file"`
 		Age   string `json:"contentrating"`
+		Prev  string `json:"preview"`
 	}
 	data = []byte(strings.TrimPrefix(string(data), "\ufeff"))
 	if err := json.Unmarshal(data, &p); err != nil {
 		return Project{}, fmt.Errorf("project.json no es válido: %w", err)
 	}
-	return Project{Title: p.Title, Type: strings.ToLower(p.Type), File: p.File, Rating: p.Age}, nil
+	prev := ""
+	if f := filepath.Join(dir, filepath.Base(p.Prev)); p.Prev != "" && sys.IsFile(f) {
+		prev = f
+	}
+	return Project{Title: p.Title, Type: strings.ToLower(p.Type), File: p.File, Rating: p.Age, Preview: prev}, nil
 }
 
 // VideoFile es el vídeo de un fondo de tipo vídeo: el que dice project.json o, si no, el primero que haya.

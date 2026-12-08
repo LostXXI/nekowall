@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/nekowall/internal/livefeed"
 	"github.com/LostXXI/nekowall/internal/pause"
 	"github.com/LostXXI/nekowall/internal/sys"
 )
@@ -45,24 +46,44 @@ func Kill(st sys.State, key, program string) {
 	delete(st, key)
 }
 
-// StopVideo cierra el mpvpaper de una pantalla.
+// StopVideo cierra el mpvpaper de una pantalla (y su escena en vivo, si la tenía).
 func StopVideo(monitor string, st sys.State) {
 	Kill(st, "pid."+monitor, "mpvpaper")
 	os.Remove(pause.PaperSocket(monitor))
+	livefeed.Stop(monitor)
 }
 
-// StartVideo pone un vídeo en una pantalla, en esa capa («bottom», «background»).
-func StartVideo(layer, monitor, video string, st sys.State) error {
+// StartVideo pone un vídeo (o una escena en vivo, ver internal/livefeed) en una pantalla, en esa capa («bottom»,
+// «background»).
+func StartVideo(layer string, m backend.Monitor, video string, st sys.State) error {
+	monitor := m.Name
 	StopVideo(monitor, st)
 	sock := pause.PaperSocket(monitor)
 	os.MkdirAll(filepath.Dir(sock), 0o755)
 	settings := pause.Load(func(k string) (string, bool) { v, ok := st[k]; return v, ok })
-	pid, err := sys.Detach(exec.Command("mpvpaper", "-l", layer, "-o", pause.PaperOptions(sock, settings), monitor, video))
+	file, opts := video, pause.PaperOptions(sock, settings)
+	if livefeed.Is(video) {
+		fifo, err := livefeed.Start(video, m)
+		if err != nil {
+			return err
+		}
+		file, opts = fifo, opts+" "+strings.Join(livefeed.MpvOptions(), " ")
+	}
+	pid, err := sys.Detach(exec.Command("mpvpaper", "-l", layer, "-o", opts, monitor, file))
 	if err != nil {
+		livefeed.Stop(monitor)
 		return err
 	}
 	st["pid."+monitor] = strconv.Itoa(pid)
 	return nil
+}
+
+// MonitorNamed es la pantalla con ese nombre (solo el nombre si no está en la lista).
+func MonitorNamed(mons []backend.Monitor, name string) backend.Monitor {
+	if m := backend.Find(mons, name); m != nil {
+		return *m
+	}
+	return backend.Monitor{Name: name}
 }
 
 // Saved es el fondo guardado de una pantalla.

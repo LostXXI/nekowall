@@ -26,6 +26,7 @@ import (
 	"github.com/LostXXI/nekowall/internal/scene"
 	"github.com/LostXXI/nekowall/internal/steam"
 	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/nekowall/internal/xwin"
 )
 
 // `nekowall scene props|set|reset|frame`: las propiedades de una escena de Wallpaper Engine (las opciones que deja
@@ -416,36 +417,47 @@ func (a *app) sceneVideo(path string) (string, error) {
 
 // liveScene es `nekowall _scene <escena> --shm archivo --size ANCHOxALTO [--fps N]`: dibuja la escena en vivo en esa
 // memoria compartida (la lanza quien la muestra, p. ej. el complemento de fondo de Plasma) hasta que la cierren o el
-// lector desaparezca.
+// lector desaparezca. Con `--fifo tubería [--at X,Y]` la escribe en vídeo y4m para mpv (X11 y Wayland, ver
+// internal/livefeed); --at es dónde está la pantalla, para el ratón en X11.
 func liveScene(o options) error {
 	args := o.args()
 	if len(args) < 1 {
-		return errors.New("uso: nekowall _scene <escena> --shm archivo --size ANCHOxALTO [--fps N]")
+		return errors.New("uso: nekowall _scene <escena> (--shm archivo | --fifo tubería) --size ANCHOxALTO [--fps N]")
 	}
 	path := args[0]
 	dir := path
 	if filepath.Base(path) == backend.SceneFile {
 		dir = filepath.Dir(path)
 	}
-	out, ok := o.value("--shm")
-	if !ok || out == "" {
-		return errors.New("falta --shm")
+	out, _ := o.value("--shm")
+	fifo, _ := o.value("--fifo")
+	if out == "" && fifo == "" {
+		return errors.New("falta --shm o --fifo")
 	}
+	settings := loadSceneSettings()
 	w, h := 1920, 1080
 	if s, ok := o.value("--size"); ok {
 		if _, err := fmt.Sscanf(s, "%dx%d", &w, &h); err != nil || w <= 0 || h <= 0 || w > 7680 || h > 4320 {
 			return fmt.Errorf("--size espera ANCHOxALTO, no «%s»", s)
 		}
 	}
-	fps, err := o.integer("--fps", 30)
+	fps, err := o.integer("--fps", settings.FPS)
 	if err != nil {
 		return err
 	}
 	fps = max(1, min(fps, 144))
-	if q, err := o.number("--quality"); err == nil && q != nil && *q > 0 && *q < 1 { // dibujar más pequeño y ampliar
-		w, h = max(2, int(float64(w)**q)), max(2, int(float64(h)**q))
+	screenW, screenH := w, h
+	quality := settings.Quality
+	if q, err := o.number("--quality"); err == nil && q != nil {
+		quality = *q
+	}
+	if quality > 0 && quality < 1 { // dibujar más pequeño y ampliar
+		w, h = max(2, int(float64(w)*quality)), max(2, int(float64(h)*quality))
 	}
 	w, h = w&^1, h&^1
+	if fifo != "" {
+		return fifoScene(path, dir, fifo, w, h, fps, screenW, screenH, o)
+	}
 	shm, err := scene.CreateShm(out, w, h)
 	if err != nil {
 		return err
@@ -466,6 +478,35 @@ func liveScene(o options) error {
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	go func() { <-sig; close(stop) }()
 	return sc.RunLive(shm, fps, stop)
+}
+
+// fifoScene dibuja la escena en vivo en la tubería que lee mpv. Sin manejar SIGTERM: puede estar esperando a que mpv
+// lea (en pausa) y así se cierra en el acto.
+func fifoScene(path, dir, fifo string, w, h, fps, screenW, screenH int, o options) error {
+	we := steam.EngineAssets()
+	if we == "" {
+		return errNeedEngine
+	}
+	sc, err := scene.LoadWith(dir, we, loadSceneValues(sceneKey(dir)))
+	if err != nil {
+		return fmt.Errorf("no se pudo leer la escena %s: %w", path, err)
+	}
+	defer sc.Close()
+	var mouse func() (float64, float64, bool)
+	if at, ok := o.value("--at"); ok && os.Getenv("XDG_SESSION_TYPE") != "wayland" {
+		var mx, my int
+		if _, err := fmt.Sscanf(at, "%d,%d", &mx, &my); err == nil {
+			p := xwin.NewPointer()
+			defer p.Close()
+			mouse = func() (float64, float64, bool) {
+				x, y, ok := p.At()
+				fx, fy := float64(x-mx)/float64(screenW), float64(y-my)/float64(screenH)
+				return fx, fy, ok && fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1
+			}
+		}
+	}
+	// Si nadie la lee en medio minuto (mpv se cerró sin avisar), se acaba.
+	return sc.RunFifo(fifo, w, h, fps, 30*time.Second, mouse, nil)
 }
 
 // ── Ajustes generales de las escenas ────────────────────────────────────────

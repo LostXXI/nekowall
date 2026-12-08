@@ -7,6 +7,8 @@ package core
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/LostXXI/nekowall/internal/backend"
@@ -46,6 +48,72 @@ type Status struct {
 type Service struct {
 	Library *library.Library
 	Backend backend.Backend
+	// SceneVideo da el vídeo que se pone en el escritorio para una escena (su project.json): su bucle grabado con las
+	// opciones elegidas, en SceneVideoPath. Sin él, las escenas no se pueden aplicar.
+	SceneVideo func(path string) (string, error)
+	// SceneLive dice si el usuario quiere las escenas en vivo (si el escritorio sabe mostrarlas así). Nil = sí.
+	SceneLive func() bool
+}
+
+// SceneVideos es la carpeta de los bucles grabados de las escenas (en datos, no en la caché: el escritorio los vuelve a
+// abrir al iniciar sesión).
+func SceneVideos() string { return filepath.Join(sys.DataDir(), "escenas") }
+
+// SceneVideoPath es el vídeo de la escena con esas opciones (version: un resumen de ellas).
+func SceneVideoPath(scene, version string) string {
+	return filepath.Join(SceneVideos(), backend.IDForPath(scene)+"-"+version+".mp4")
+}
+
+// sceneOf traduce lo que dice el escritorio: si es el bucle grabado de una escena de la biblioteca, la escena.
+func (s *Service) sceneOf(w *backend.Wallpaper) *backend.Wallpaper {
+	if w == nil || filepath.Dir(w.Path) != SceneVideos() {
+		return w
+	}
+	id, _, _ := strings.Cut(filepath.Base(w.Path), "-")
+	if e, err := s.Library.Get(id); err == nil && e != nil {
+		return &e.Wallpaper
+	}
+	return w
+}
+
+// current es el fondo de esa pantalla según el escritorio (una escena si es su bucle).
+func (s *Service) current(monitor string) (*backend.Wallpaper, error) {
+	w, err := s.Backend.Current(monitor)
+	return s.sceneOf(w), err
+}
+
+// shown es lo que de verdad se pone en el escritorio para w.
+func (s *Service) shown(w *backend.Wallpaper) (*backend.Wallpaper, error) {
+	if w.Kind != backend.Scene {
+		return w, nil
+	}
+	if l, ok := s.Backend.(backend.LiveScener); ok && l.LiveScenes() && (s.SceneLive == nil || s.SceneLive()) {
+		return w, nil // en vivo: el escritorio recibe la escena
+	}
+	if s.SceneVideo == nil {
+		return nil, errors.New("las escenas no se pueden aplicar desde aquí")
+	}
+	v, err := s.SceneVideo(w.Path)
+	if err != nil {
+		return nil, err
+	}
+	return &backend.Wallpaper{ID: backend.IDForPath(v), Path: v, Kind: backend.Video}, nil
+}
+
+// pruneSceneVideos borra los bucles viejos de esa escena (con otras opciones) que no se ven en ninguna pantalla.
+func (s *Service) pruneSceneVideos(scene, keep string) {
+	inUse := map[string]bool{keep: true}
+	for _, m := range append(s.Backend.Monitors(), backend.Monitor{}) {
+		if w, _ := s.Backend.Current(m.Name); w != nil {
+			inUse[w.Path] = true
+		}
+	}
+	old, _ := filepath.Glob(filepath.Join(SceneVideos(), backend.IDForPath(scene)+"-*.mp4"))
+	for _, f := range old {
+		if !inUse[f] {
+			os.Remove(f)
+		}
+	}
 }
 
 // key es la clave de estado de una pantalla («current_path@HDMI-1»); sin pantalla, la de siempre.
@@ -59,13 +127,20 @@ func key(base, monitor string) string {
 // Apply aplica un fondo y registra el anterior para poder restaurarlo. El estado solo se actualiza si el
 // escritorio tuvo éxito.
 func (s *Service) Apply(w *backend.Wallpaper, monitor string) error {
-	before, _ := s.Backend.Current(monitor)
+	before, _ := s.current(monitor)
 	s.rememberOriginal(before)
+	show, err := s.shown(w) // una escena: antes de tocar nada (grabarla puede tardar o fallar)
+	if err != nil {
+		return err
+	}
 	if err := s.prepareTrial(); err != nil {
 		return fmt.Errorf("no se pudo apuntar cómo estaba el escritorio (modo prueba): %w", err)
 	}
-	if err := s.Backend.Apply(w, monitor); err != nil {
+	if err := s.Backend.Apply(show, monitor); err != nil {
 		return err
+	}
+	if show != w {
+		s.pruneSceneVideos(w.Path, show.Path)
 	}
 	if before != nil && before.Path != w.Path {
 		if err := s.Library.SetState(key(keyPrevious, monitor), before.Path); err != nil {
@@ -135,7 +210,7 @@ func (s *Service) Step(delta int, monitor string) (*backend.Wallpaper, error) {
 		return nil, err
 	}
 	if !ok {
-		if w, _ := s.Backend.Current(monitor); w != nil {
+		if w, _ := s.current(monitor); w != nil {
 			current = w.Path
 		}
 	}
@@ -209,14 +284,14 @@ func (s *Service) Status() (Status, error) {
 	s.settleTrial()
 	st := Status{Backend: s.Backend.Name(), Capabilities: s.Backend.Capabilities()}
 	var err error
-	if st.Current, err = s.Backend.Current(""); err != nil {
+	if st.Current, err = s.current(""); err != nil {
 		return st, err
 	}
 	if st.Counts, err = s.Library.Counts(); err != nil {
 		return st, err
 	}
 	for _, m := range s.Backend.Monitors() {
-		cur, _ := s.Backend.Current(m.Name)
+		cur, _ := s.current(m.Name)
 		st.Monitors = append(st.Monitors, MonitorStatus{m, cur})
 	}
 	return st, nil

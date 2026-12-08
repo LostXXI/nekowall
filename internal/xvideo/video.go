@@ -19,6 +19,7 @@ import (
 
 	"github.com/LostXXI/nekowall/internal/backend"
 	"github.com/LostXXI/nekowall/internal/jsonv"
+	"github.com/LostXXI/nekowall/internal/livefeed"
 	"github.com/LostXXI/nekowall/internal/pause"
 	"github.com/LostXXI/nekowall/internal/sys"
 )
@@ -348,6 +349,15 @@ type player struct {
 func startPlayer(m backend.Monitor, video string, window []string, s pause.Settings) (*player, error) {
 	sock := mpvSocket(m.Name)
 	os.Remove(sock)
+	// Una escena: mpv lee su tubería, en la que se dibuja en vivo.
+	file, extra := video, []string(nil)
+	if livefeed.Is(video) {
+		fifo, err := livefeed.Start(video, m)
+		if err != nil {
+			return nil, err
+		}
+		file, extra = fifo, livefeed.MpvOptions()
+	}
 	// (Una posición negativa va como «+-1280»: «-1280» sería desde el borde derecho.)
 	args := []string{"-g", fmt.Sprintf("%dx%d+%d+%d", m.Width, m.Height, m.X, m.Y), "-ni", "-un", "-s", "-st", "-sp", "-nf"}
 	args = append(args, window...)
@@ -356,12 +366,15 @@ func startPlayer(m backend.Monitor, video string, window []string, s pause.Setti
 	args = append(args, "--", "mpv", "-wid", "WID", "--no-config", "--load-scripts=no", "--loop", "--no-osc",
 		"--osd-level=0", "--no-osd-bar", "--no-input-default-bindings", "--no-input-cursor", "--cursor-autohide=always",
 		"--panscan=1.0", "--really-quiet", "--no-terminal", "--input-ipc-server="+sock)
-	for _, o := range append(s.AudioOptions(), pause.VideoOptions()...) {
+	for _, o := range append(append(s.AudioOptions(), pause.VideoOptions()...), extra...) {
 		args = append(args, "--"+o)
 	}
-	args = append(args, video)
+	args = append(args, file)
 	p := &player{cmd: exec.Command("xwinwrap", args...), exited: make(chan struct{}), video: video, geom: m}
 	if err := p.cmd.Start(); err != nil {
+		if file != video {
+			livefeed.Stop(m.Name)
+		}
 		return nil, err
 	}
 	go func() { p.cmd.Wait(); close(p.exited) }()
@@ -394,6 +407,9 @@ func (p *player) stop() {
 	p.cmd.Process.Signal(syscall.SIGTERM)
 	<-p.exited
 	os.Remove(mpvSocket(p.geom.Name))
+	if livefeed.Is(p.video) {
+		livefeed.Stop(p.geom.Name)
+	}
 }
 
 // place la lleva a su pantalla: algunos gestores (Openbox) ponen la ventana donde quieren.
@@ -479,10 +495,17 @@ func (w *watcher) sync() bool {
 	for _, m := range want.Names() {
 		v, geom := want[m], backend.Find(w.screens, m)
 		if p := w.players[m]; p != nil {
-			if p.video != v {
+			switch {
+			case p.video == v:
+				continue
+			case livefeed.Is(v) || livefeed.Is(p.video):
+				// de o hacia una escena: otras opciones de mpv, se vuelve a crear el reproductor
+				delete(w.players, m)
+				p.stop()
+			default:
 				p.load(v)
+				continue
 			}
-			continue
 		}
 		if geom == nil || w.failed[m].final() {
 			continue

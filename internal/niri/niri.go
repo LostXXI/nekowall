@@ -25,6 +25,7 @@ import (
 
 	"github.com/LostXXI/nekowall/internal/backend"
 	"github.com/LostXXI/nekowall/internal/jsonv"
+	"github.com/LostXXI/nekowall/internal/livefeed"
 	"github.com/LostXXI/nekowall/internal/paper"
 	"github.com/LostXXI/nekowall/internal/pause"
 	"github.com/LostXXI/nekowall/internal/sys"
@@ -44,6 +45,9 @@ func IsCurrentDesktop() bool {
 }
 
 func (Backend) Name() string { return "niri" }
+
+// LiveScenes: las escenas se ven en vivo con mpvpaper, como los vídeos (ver internal/livefeed).
+func (Backend) LiveScenes() bool { return VideoAvailable() }
 
 func (Backend) Capabilities() backend.Capabilities {
 	return backend.Capabilities{Static: true, Video: VideoAvailable(), PerMonitor: true, PauseVideo: true}
@@ -114,19 +118,20 @@ func setImage(path string, targets []string) error {
 	return paper.Awww(path, targets)
 }
 
-func startVideo(monitor, video string, st sys.State) error {
+func startVideo(m backend.Monitor, video string, st sys.State) error {
 	if !VideoAvailable() {
 		return backend.ErrUnavailable("falta mpvpaper para los fondos de vídeo en niri (sudo xbps-install -S mpvpaper)")
 	}
-	return paper.StartVideo("bottom", monitor, video, st)
+	return paper.StartVideo("bottom", m, video, st)
 }
 
 // Restore vuelve a poner los vídeos guardados (al iniciar sesión) y dice cuántos. Las imágenes las recuerdan
 // Noctalia o awww por su cuenta.
 func (b Backend) Restore() (int, error) {
 	st, n := sys.ReadState(statePath()), 0
-	for _, s := range paper.SavedOn(st, b.Monitors()) {
-		if backend.KindOf(s.Path) == backend.Video && startVideo(s.Monitor, s.Path, st) == nil {
+	mons := b.Monitors()
+	for _, s := range paper.SavedOn(st, mons) {
+		if livefeed.Moving(s.Path) && startVideo(paper.MonitorNamed(mons, s.Monitor), s.Path, st) == nil {
 			n++
 		}
 	}
@@ -168,7 +173,7 @@ func (b Backend) Apply(w *backend.Wallpaper, monitor string) error {
 			setImage(f, only)
 		}
 		for _, t := range targets {
-			if err := startVideo(t, w.Path, st); err != nil {
+			if err := startVideo(paper.MonitorNamed(mons, t), w.Path, st); err != nil {
 				return err
 			}
 		}
@@ -179,7 +184,7 @@ func (b Backend) Apply(w *backend.Wallpaper, monitor string) error {
 	if err := st.Write(statePath()); err != nil {
 		return err
 	}
-	if w.Kind == backend.Video {
+	if w.Kind == backend.Video || w.Kind == backend.Scene {
 		paper.SpawnWatcher(Watcher)
 	}
 	// Que el fondo vuelva al iniciar sesión (no en el modo prueba de la portable: solo esta sesión).

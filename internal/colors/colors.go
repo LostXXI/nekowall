@@ -162,7 +162,7 @@ func Update(desktop string, w *backend.Wallpaper) error {
 
 func apply(st sys.State, desktop string, w *backend.Wallpaper) error {
 	image := w.Path
-	if w.Kind == backend.Video {
+	if w.Kind == backend.Video || w.Kind == backend.Scene { // un fotograma (las escenas, dibujado)
 		if image = pause.StillFrame(w.Path); image == "" {
 			return fmt.Errorf("no se pudo sacar un fotograma de %s", w.Path)
 		}
