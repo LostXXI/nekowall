@@ -19,13 +19,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/LostXXI/nekowall/internal/audio"
 	"github.com/LostXXI/nekowall/internal/backend"
 	"github.com/LostXXI/nekowall/internal/core"
 	"github.com/LostXXI/nekowall/internal/gpu"
+	"github.com/LostXXI/nekowall/internal/media"
 	"github.com/LostXXI/nekowall/internal/plasma"
 	"github.com/LostXXI/nekowall/internal/scene"
 	"github.com/LostXXI/nekowall/internal/steam"
 	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/nekowall/internal/wl"
 	"github.com/LostXXI/nekowall/internal/xwin"
 )
 
@@ -50,7 +53,7 @@ func (a *app) cmdScene(o options) error {
 	case "props":
 		return a.sceneProps(dir, key)
 	case "set":
-		props, err := scene.ReadProperties(dir)
+		props, err := sceneOptions(dir)
 		if err != nil {
 			return err
 		}
@@ -146,6 +149,12 @@ func sceneValuesFile(key string) string {
 	return filepath.Join(sys.ConfigDir(), "escenas", key+".json")
 }
 
+// sceneStorageFile es donde los scripts de la escena guardan lo suyo (localStorage): botones pulsados, capas
+// arrastradas…
+func sceneStorageFile(key string) string {
+	return filepath.Join(sys.DataDir(), "escenas", key+".almacen.json")
+}
+
 // loadSceneValues son los valores que eligió el usuario (vacío si no cambió nada).
 func loadSceneValues(key string) scene.Values {
 	v := scene.Values{}
@@ -181,7 +190,7 @@ func findProperty(props []scene.Property, name string) (scene.Property, bool) {
 
 // sceneProps muestra las propiedades con sus valores (los del usuario o, si no los cambió, los del autor).
 func (a *app) sceneProps(dir, key string) error {
-	props, err := scene.ReadProperties(dir)
+	props, err := sceneOptions(dir)
 	if err != nil {
 		return err
 	}
@@ -295,7 +304,7 @@ func (a *app) sceneFrame(dir, key string, o options) error {
 		return errNeedEngine
 	}
 	user := loadSceneValues(key)
-	props, _ := scene.ReadProperties(dir)
+	props, _ := sceneOptions(dir)
 	for i, arg := range o {
 		if arg != "--set" || i+1 >= len(o) {
 			continue
@@ -312,6 +321,7 @@ func (a *app) sceneFrame(dir, key string, o options) error {
 		return err
 	}
 	defer s.Close()
+	s.SetCamera(sceneCameraZoom(user, loadSceneSettings())) // con el ratón en el centro: lo que deja ver la ampliación
 	pix, err := s.Still(scene.Options{Width: w, Height: h}, at)
 	if err != nil {
 		return err
@@ -473,11 +483,63 @@ func liveScene(o options) error {
 		return fail(fmt.Errorf("no se pudo leer la escena: %w", err))
 	}
 	defer sc.Close()
+	sc.Storage = sceneStorageFile(sceneKey(dir))
+	if settings.Sound {
+		a := audio.New()
+		defer a.Close()
+		sc.Sound = a
+	}
+	defer sceneSounds(sc)()
+	defer sceneMedia(sc, settings.Media)()
+	defer sceneCamera(sc, sceneKey(dir))()
 	stop := make(chan struct{})
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	go func() { <-sig; close(stop) }()
 	return sc.RunLive(shm, fps, stop)
+}
+
+// sceneSounds hace sonar la música y los sonidos que trae la escena con el sonido y el volumen de los vídeos (los de
+// Ajustes; apagado de serie), al día mientras se ve. Devuelve con qué pararlos. Sin mpv, la escena no suena.
+func sceneSounds(sc *scene.Scene) func() {
+	load, _, _, ok := videoSettings(detectBackend())
+	if !sc.HasSounds() || !ok {
+		return func() {}
+	}
+	p := audio.NewPlayer()
+	if !p.Available() {
+		p.Close()
+		return func() {}
+	}
+	sc.Player = p
+	apply := func() { s := load(); p.SetLevel(s.Sound, s.Volume) }
+	apply()
+	done := make(chan struct{})
+	go func() {
+		t := time.NewTicker(2 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				apply()
+			}
+		}
+	}()
+	return func() { close(done); p.Close() }
+}
+
+// sceneMedia sigue lo que suena en los reproductores del escritorio (MPRIS) si la escena lo usa y no se apagó en
+// Ajustes; las portadas, solo si las muestra o usa sus colores. Devuelve con qué dejar de seguirlo.
+func sceneMedia(sc *scene.Scene, on bool) func() {
+	uses, art := sc.UsesMedia()
+	if !on || !uses {
+		return func() {}
+	}
+	w := media.Watch(art)
+	sc.Media = w
+	return w.Close
 }
 
 // fifoScene dibuja la escena en vivo en la tubería que lee mpv. Sin manejar SIGTERM: puede estar esperando a que mpv
@@ -492,21 +554,69 @@ func fifoScene(path, dir, fifo string, w, h, fps, screenW, screenH int, o option
 		return fmt.Errorf("no se pudo leer la escena %s: %w", path, err)
 	}
 	defer sc.Close()
-	var mouse func() (float64, float64, bool)
-	if at, ok := o.value("--at"); ok && os.Getenv("XDG_SESSION_TYPE") != "wayland" {
+	sc.Storage = sceneStorageFile(sceneKey(dir))
+	settings := loadSceneSettings()
+	if settings.Sound {
+		a := audio.New()
+		defer a.Close()
+		sc.Sound = a
+	}
+	defer sceneSounds(sc)()
+	defer sceneMedia(sc, settings.Media)()
+	defer sceneCamera(sc, sceneKey(dir))()
+	var mouse func() scene.Pointer
+	var reader func()
+	if layer, ok := o.value("--layer"); ok && os.Getenv("WAYLAND_DISPLAY") != "" {
+		// Wayland: una capa transparente sobre el fondo recibe el ratón (ver internal/wl). Se crea un segundo después
+		// de que mpv abra la tubería, y otra vez si se reinicia: así queda encima de la capa del vídeo (en algunos
+		// compositores, como Wayfire, la de encima se queda el ratón aunque la del vídeo no lo quiera).
+		output, _ := o.value("--output")
+		l := uint32(wl.LayerBackground)
+		if layer == "bottom" {
+			l = wl.LayerBottom
+		}
+		var p *wl.Pointer
+		var due time.Time
+		tries := 0
+		defer func() { p.Close() }()
+		reader = func() {
+			p.Close()
+			p, due, tries = nil, time.Now().Add(time.Second), 0
+		}
+		mouse = func() scene.Pointer {
+			if p != nil && p.Err() == nil {
+				x, y, over := p.At()
+				down, presses := p.Button()
+				return scene.Pointer{X: x, Y: y, In: over, Free: over, Down: down, Presses: presses}
+			}
+			if due.IsZero() || time.Now().Before(due) || tries >= 3 {
+				return scene.Pointer{}
+			}
+			p.Close()
+			var err error
+			if p, err = wl.Watch(output, l); err != nil {
+				fmt.Fprintln(os.Stderr, "nekowall: la escena va sin ratón:", err)
+				p = nil
+			}
+			tries++
+			due = time.Now().Add(5 * time.Second) // si se corta, se reintenta (pocas veces)
+			return scene.Pointer{}
+		}
+	} else if at, ok := o.value("--at"); ok && os.Getenv("WAYLAND_DISPLAY") == "" {
 		var mx, my int
 		if _, err := fmt.Sscanf(at, "%d,%d", &mx, &my); err == nil {
 			p := xwin.NewPointer()
 			defer p.Close()
-			mouse = func() (float64, float64, bool) {
-				x, y, ok := p.At()
-				fx, fy := float64(x-mx)/float64(screenW), float64(y-my)/float64(screenH)
-				return fx, fy, ok && fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1
+			mouse = func() scene.Pointer {
+				st, ok := p.State()
+				fx, fy := float64(st.X-mx)/float64(screenW), float64(st.Y-my)/float64(screenH)
+				in := ok && fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1
+				return scene.Pointer{X: fx, Y: fy, In: in, Free: in && st.Desktop, Down: st.Down}
 			}
 		}
 	}
 	// Si nadie la lee en medio minuto (mpv se cerró sin avisar), se acaba.
-	return sc.RunFifo(fifo, w, h, fps, 30*time.Second, mouse, nil)
+	return sc.RunFifo(fifo, w, h, fps, 30*time.Second, mouse, reader, nil)
 }
 
 // ── Ajustes generales de las escenas ────────────────────────────────────────
@@ -517,16 +627,25 @@ type sceneSettings struct {
 	Live    bool    `json:"live"`
 	FPS     int     `json:"fps"`
 	Quality float64 `json:"quality"`
+	Sound   bool    `json:"sound"` // lo que reacciona a la música escucha lo que suena (internal/audio)
+	// Media: las escenas con «integración multimedia» saben qué suena en los reproductores (internal/media)
+	Media bool `json:"media"`
+	// Camera: la cámara sigue al ratón (en vivo), con la escena ampliada CameraZoom % (ver camara.go)
+	Camera     bool `json:"camera"`
+	CameraZoom int  `json:"cameraZoom"`
 }
 
 func sceneSettingsFile() string { return filepath.Join(sys.ConfigDir(), "escenas", "ajustes.json") }
 
 func loadSceneSettings() sceneSettings {
-	s := sceneSettings{Live: true, FPS: 30, Quality: 1}
+	s := sceneSettings{Live: true, FPS: 30, Quality: 1, Sound: true, Media: true, CameraZoom: cameraZoomDefault}
 	if b, err := os.ReadFile(sceneSettingsFile()); err == nil {
 		json.Unmarshal(b, &s)
 	}
 	s.FPS = max(5, min(s.FPS, 144))
+	if s.CameraZoom < cameraZoomMin || s.CameraZoom > cameraZoomMax {
+		s.CameraZoom = cameraZoomDefault
+	}
 	if s.Quality < 0.25 || s.Quality > 1 {
 		s.Quality = 1
 	}
@@ -541,7 +660,8 @@ func (a *app) sceneLive() bool {
 	return s.Live && !gpu.Old()
 }
 
-// sceneSettingsCmd es `nekowall scene settings [--live on|off] [--fps N] [--quality 0.25-1]`.
+// sceneSettingsCmd es `nekowall scene settings [--live on|off] [--fps N] [--quality 0.25-1] [--sound on|off]
+// [--media on|off] [--camera on|off] [--camera-zoom 105-130]`.
 func (a *app) sceneSettingsCmd(o options) error {
 	s := loadSceneSettings()
 	changed := false
@@ -550,6 +670,31 @@ func (a *app) sceneSettingsCmd(o options) error {
 			return errors.New("--live espera on u off")
 		}
 		s.Live, changed = v == "on", true
+	}
+	if v, ok := o.value("--sound"); ok {
+		if v != "on" && v != "off" {
+			return errors.New("--sound espera on u off")
+		}
+		s.Sound, changed = v == "on", true
+	}
+	if v, ok := o.value("--media"); ok {
+		if v != "on" && v != "off" {
+			return errors.New("--media espera on u off")
+		}
+		s.Media, changed = v == "on", true
+	}
+	if v, ok := o.value("--camera"); ok {
+		if v != "on" && v != "off" {
+			return errors.New("--camera espera on u off")
+		}
+		s.Camera, changed = v == "on", true
+	}
+	if _, ok := o.value("--camera-zoom"); ok {
+		n, err := o.integer("--camera-zoom", cameraZoomDefault)
+		if err != nil || n < cameraZoomMin || n > cameraZoomMax {
+			return fmt.Errorf("--camera-zoom espera un número de %d a %d", cameraZoomMin, cameraZoomMax)
+		}
+		s.CameraZoom, changed = n, true
 	}
 	if _, ok := o.value("--fps"); ok {
 		n, err := o.integer("--fps", 30)
@@ -575,7 +720,8 @@ func (a *app) sceneSettingsCmd(o options) error {
 	_, canLive := a.Backend.(backend.LiveScener)
 	live := canLive && a.Backend.(backend.LiveScener).LiveScenes()
 	if a.json {
-		printJSON(map[string]any{"live": s.Live, "fps": s.FPS, "quality": s.Quality, "desktopLive": live, "oldGpu": gpu.Old()})
+		printJSON(map[string]any{"live": s.Live, "fps": s.FPS, "quality": s.Quality, "sound": s.Sound, "media": s.Media, "desktopLive": live,
+			"oldGpu": gpu.Old(), "camera": s.Camera, "cameraZoom": s.CameraZoom})
 		return nil
 	}
 	mode := "bucle grabado de 30 s"
@@ -587,6 +733,18 @@ func (a *app) sceneSettingsCmd(o options) error {
 	case s.Live:
 		mode += " (este escritorio aún no las muestra en vivo)"
 	}
-	fmt.Printf("Escenas: %s · %d fps · calidad %.0f %%\n", mode, s.FPS, s.Quality*100)
+	sound := "reaccionan al sonido"
+	if !s.Sound {
+		sound = "sin sonido"
+	}
+	music := "saben qué suena en los reproductores"
+	if !s.Media {
+		music = "sin saber qué suena"
+	}
+	cam := "cámara quieta"
+	if s.Camera {
+		cam = fmt.Sprintf("la cámara sigue al ratón (%d %%)", s.CameraZoom)
+	}
+	fmt.Printf("Escenas: %s · %d fps · calidad %.0f %% · %s · %s · %s\n", mode, s.FPS, s.Quality*100, sound, music, cam)
 	return nil
 }

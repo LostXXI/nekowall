@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
 # Compila el módulo C++ del fondo de Plasma «NekoWall · Escena» y arma el paquete en <destino> (por defecto
-# build/org.nekowall.escena). Necesita g++ y las cabeceras de Qt 6 (Quick y Qml), las mismas que la ventana.
+# build/org.nekowall.escena). Necesita g++ y las cabeceras de Qt 6 (Quick, Qml y DBus), las mismas que la ventana.
 set -eu
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 OUT=${1:-"$DIR/../../build/org.nekowall.escena"}
@@ -14,10 +14,10 @@ done
 [ -n "$MOC" ] || { echo "falta moc de Qt 6 (paquete de desarrollo de Qt 6)" >&2; exit 1; }
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-"$MOC" $(pkg-config --cflags-only-I Qt6Qml Qt6Quick) "$DIR/escena.cpp" -o "$TMP/escena.moc"
+"$MOC" $(pkg-config --cflags-only-I Qt6Qml Qt6Quick Qt6DBus) "$DIR/escena.cpp" -o "$TMP/escena.moc"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 cp -r "$DIR/paquete/." "$OUT/"
 g++ -std=c++17 -O2 -fPIC -shared -I"$TMP" "$DIR/escena.cpp" -o "$OUT/contents/ui/escena/libnekowallescena.so" \
-    $(pkg-config --cflags --libs Qt6Quick Qt6Qml)
+    $(pkg-config --cflags --libs Qt6Quick Qt6Qml Qt6DBus)
 echo "$OUT"

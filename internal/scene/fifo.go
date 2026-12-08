@@ -110,9 +110,10 @@ func FifoFrameSize(w, h int) int { return w*h + 2*(w/2)*(h/2) }
 
 // RunFifo dibuja la escena en vivo en la tubería path (que ya existe) mientras alguien la lea. Si el lector la
 // cierra, espera a otro (mpv la vuelve a abrir al cambiar de vídeo o reiniciarse). Vuelve si la tubería desaparece,
-// si nadie la lee en idle o al cerrarse stop. mouse da la posición del ratón (0–1, 0 arriba; ok = sobre la pantalla).
-func (s *Scene) RunFifo(path string, w, h, fps int, idle time.Duration, mouse func() (x, y float64, ok bool),
-	stop <-chan struct{}) error {
+// si nadie la lee en idle o al cerrarse stop. mouse (si no es nil) da el ratón en cada fotograma; reader (si no es
+// nil) se llama cada vez que un lector abre la tubería.
+func (s *Scene) RunFifo(path string, w, h, fps int, idle time.Duration, mouse func() Pointer,
+	reader func(), stop <-chan struct{}) error {
 	if fps <= 0 {
 		fps = 30
 	}
@@ -137,6 +138,9 @@ func (s *Scene) RunFifo(path string, w, h, fps int, idle time.Duration, mouse fu
 		if f == nil {
 			return err
 		}
+		if reader != nil {
+			reader()
+		}
 		_, err = f.Write(header)
 		last := time.Now()
 		for err == nil {
@@ -150,9 +154,7 @@ func (s *Scene) RunFifo(path string, w, h, fps int, idle time.Duration, mouse fu
 			sceneTime += min(now.Sub(last).Seconds(), 0.25) // tras una pausa, no salta de golpe
 			last = now
 			if mouse != nil {
-				if x, y, ok := mouse(); ok {
-					l.Mouse(x, y)
-				}
+				l.SetPointer(mouse())
 			}
 			l.r.render(sceneTime)
 			conv.convert(l.r.frame, buf[6:])

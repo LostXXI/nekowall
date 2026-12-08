@@ -5,6 +5,9 @@
 // dibuja en vivo `nekowall _scene`. Ese proceso deja cada fotograma en memoria compartida (ver internal/scene/live.go);
 // aquí se sube a la gráfica tal cual, y se le cuentan el ratón y si debe pararse.
 
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QDir>
 #include <QFile>
 #include <QImage>
@@ -14,6 +17,8 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSGSimpleTextureNode>
+#include <QScreen>
+#include <QSet>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUuid>
@@ -29,7 +34,8 @@
 
 namespace {
 constexpr int kHeader = 4096;
-constexpr int kReady = 12, kSeq = 16, kMouseX = 28, kMouseY = 32, kFlags = 36, kBeat = 40, kStatus = 48, kMessage = 64;
+constexpr int kReady = 12, kSeq = 16, kMouseX = 28, kMouseY = 32, kFlags = 36, kBeat = 40, kStatus = 48, kPresses = 56,
+              kMessage = 64;
 
 // Mapping es la memoria compartida mapeada. La comparten el elemento y las texturas que aún la leen (Qt sube los
 // píxeles al dibujar, en su propio hilo): se libera cuando nadie la usa, nunca a mitad de una subida.
@@ -41,6 +47,105 @@ struct Mapping {
     Mapping &operator=(const Mapping &) = delete;
 };
 }
+
+// CursorHub sabe dónde está el ratón en todo el escritorio, también encima de las ventanas (para el paralaje y los
+// efectos que lo siguen, como en X11). En Wayland ningún programa puede leerlo, salvo el compositor: mientras haya
+// alguna escena puesta, KWin lleva cargado un script de NekoWall que se lo cuenta por D-Bus (como mucho 30 veces por
+// segundo, y solo cuando se mueve). Se carga en marcha, sin tocar la configuración de KWin, y se quita con la última
+// escena. Uno para todo plasmashell (todas las pantallas).
+class CursorHub : public QObject {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.nekowall.Escena")
+public:
+    static CursorHub *self() {
+        static CursorHub *hub = new CursorHub;   // vive lo que plasmashell
+        return hub;
+    }
+    void join(QObject *o) {
+        if (m_users.contains(o)) return;
+        m_users.insert(o);
+        if (m_users.size() == 1) load();
+    }
+    void leave(QObject *o) {
+        if (m_users.remove(o) && m_users.isEmpty()) unload();
+    }
+
+signals:
+    void moved(QPoint global);
+
+public slots:
+    // Move lo llama el script de KWin con «x,y» (en texto: callDBus de KWin falla con algunos tipos de número).
+    Q_SCRIPTABLE void Move(const QString &xy) {
+        const QStringList p = xy.split(QLatin1Char(','));
+        bool okx = false, oky = false;
+        const int x = p.value(0).toInt(&okx), y = p.value(1).toInt(&oky);
+        if (p.size() == 2 && okx && oky) emit moved(QPoint(x, y));
+    }
+
+private:
+    static constexpr const char *kService = "org.nekowall.Escena", *kScript = "nekowall-raton";
+
+    // El script: se pone al cargar en la posición del momento y después avisa al moverse, agrupando los movimientos de
+    // cada 33 ms (QTimer existe en los scripts de KWin desde 5.22.4; si no, avisa en cada movimiento).
+    static QByteArray script() {
+        return QByteArrayLiteral(
+            "// NekoWall: le cuenta al fondo de escenas dónde está el ratón (lo carga y lo quita el propio fondo).\n"
+            "var pos = '', sent = '', timer = null;\n"
+            "function send() {\n"
+            "    if (pos === sent) return;\n"
+            "    sent = pos;\n"
+            "    callDBus('org.nekowall.Escena', '/Cursor', 'org.nekowall.Escena', 'Move', sent);\n"
+            "}\n"
+            "function read() { var p = workspace.cursorPos; pos = Math.round(p.x) + ',' + Math.round(p.y); }\n"
+            "try {\n"
+            "    timer = new QTimer();\n"
+            "    timer.interval = 33;\n"
+            "    timer.singleShot = true;\n"
+            "    timer.timeout.connect(send);\n"
+            "} catch (e) {\n"
+            "    timer = null;\n"
+            "}\n"
+            "workspace.cursorPosChanged.connect(function () {\n"
+            "    read();\n"
+            "    if (timer === null) send(); else if (!timer.active) timer.start();\n"
+            "});\n"
+            "read();\n"
+            "send();\n");
+    }
+
+    static void kwin(const QString &method, const QVariantList &args) {
+        QDBusMessage m = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/Scripting"),
+                                                        QStringLiteral("org.kde.kwin.Scripting"), method);
+        m.setArguments(args);
+        QDBusConnection::sessionBus().asyncCall(m);   // sin esperar: plasmashell no debe pararse ni un momento
+    }
+
+    void load() {
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (!bus.isConnected()) return;
+        bus.registerObject(QStringLiteral("/Cursor"), this, QDBusConnection::ExportScriptableSlots);
+        bus.registerService(QString::fromLatin1(kService));
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + "/nekowall";
+        QDir().mkpath(dir);
+        QFile f(dir + "/raton-kwin.js");
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(script()) < 0) return;
+        f.close();
+        // Por orden (KWin los atiende uno tras otro): fuera el que quedara de antes (si plasmashell se cerró de golpe),
+        // dentro el de ahora y a correr.
+        kwin(QStringLiteral("unloadScript"), {QString::fromLatin1(kScript)});
+        kwin(QStringLiteral("loadScript"), {f.fileName(), QString::fromLatin1(kScript)});
+        kwin(QStringLiteral("start"), {});
+    }
+
+    void unload() {
+        kwin(QStringLiteral("unloadScript"), {QString::fromLatin1(kScript)});
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        bus.unregisterService(QString::fromLatin1(kService));
+        bus.unregisterObject(QStringLiteral("/Cursor"));
+    }
+
+    QSet<QObject *> m_users;
+};
 
 class NekoScene : public QQuickItem {
     Q_OBJECT
@@ -61,8 +166,10 @@ public:
         m_restart.setInterval(300);
         connect(&m_restart, &QTimer::timeout, this, &NekoScene::start);
         connect(&m_poll, &QTimer::timeout, this, &NekoScene::poll);
+        connect(CursorHub::self(), &CursorHub::moved, this, &NekoScene::cursorAt);
     }
     ~NekoScene() override {
+        CursorHub::self()->leave(this);
         if (m_window) m_window->removeEventFilter(this);
         stop();
     }
@@ -112,9 +219,21 @@ protected:
         case QEvent::HoverMove:
         case QEvent::MouseButtonPress:
         case QEvent::MouseButtonRelease: {
-            const QPointF p = mapFromScene(static_cast<QSinglePointEvent *>(e)->scenePosition());
+            const auto *pe = static_cast<QSinglePointEvent *>(e);
+            const QPointF p = mapFromScene(pe->scenePosition());
             const bool inside = p.x() >= 0 && p.y() >= 0 && p.x() < width() && p.y() < height();
             if (inside) m_mouse = QPointF(p.x() / qMax(1.0, width()), p.y() / qMax(1.0, height()));
+            // el botón izquierdo, para los botones y menús que traen algunas escenas (se cuentan las pulsaciones:
+            // un clic más rápido que un fotograma no se pierde)
+            if (e->type() == QEvent::MouseButtonPress && pe->button() == Qt::LeftButton && inside && !m_down) {
+                m_down = true;
+                ++m_presses;
+            } else if (e->type() == QEvent::MouseButtonRelease && pe->button() == Qt::LeftButton) {
+                m_down = false;
+            }
+            if (e->type() == QEvent::MouseButtonPress || e->type() == QEvent::MouseButtonRelease) {
+                writeFlags();
+            }
             if (inside || m_over != inside) {
                 m_over = inside;
                 writeFlags();
@@ -122,8 +241,8 @@ protected:
             break;
         }
         case QEvent::Leave:
-            if (m_over) {
-                m_over = false;
+            if (m_over || m_down) {
+                m_over = m_down = false;
                 writeFlags();
             }
             break;
@@ -139,6 +258,22 @@ protected:
         e->ignore();
     }
     void hoverLeaveEvent(QHoverEvent *e) override { m_over = false; writeFlags(); e->ignore(); }
+
+    // cursorAt es el ratón según KWin, en coordenadas de todo el escritorio: cuenta si está en la pantalla de este fondo.
+    // Sobre el escritorio manda lo que llega aquí (los eventos de la ventana); encima de una ventana, esto.
+    void cursorAt(QPoint g) {
+        const QScreen *screen = window() ? window()->screen() : nullptr;
+        if (!screen) return;
+        const QRect r = screen->geometry();
+        const bool here = r.contains(g);
+        if (here && !m_over) {
+            m_mouse = QPointF((g.x() - r.x() + 0.5) / qMax(1, r.width()), (g.y() - r.y() + 0.5) / qMax(1, r.height()));
+        }
+        if (here || here != m_seen) {
+            m_seen = here;
+            writeFlags();
+        }
+    }
 
     // updatePaintNode corre en el hilo de dibujo de Qt (con el principal en espera). El fotograma no se copia: la imagen
     // apunta a la memoria compartida (BGRA, como Format_RGB32) y Qt lo sube a la gráfica tal cual.
@@ -188,6 +323,7 @@ private:
         m_proc->start(m_cli, {"_scene", m_scene, "--shm", m_path, "--size", QString("%1x%2").arg(m_w).arg(m_h),
                               "--fps", QString::number(m_fps)});
         m_poll.start(qMax(4, 500 / m_fps));
+        CursorHub::self()->join(this);
     }
 
     void stop() {
@@ -238,7 +374,10 @@ private:
         std::memcpy(&by, &y, 4);
         at<uint32_t>(kMouseX)->store(bx);
         at<uint32_t>(kMouseY)->store(by);
-        at<uint32_t>(kFlags)->store((m_paused ? 1u : 0u) | (m_over ? 2u : 0u));
+        at<uint32_t>(kPresses)->store(m_presses);
+        // bit 3: en esta pantalla, pero encima de una ventana (vale para el paralaje, no para los clics)
+        at<uint32_t>(kFlags)->store((m_paused ? 1u : 0u) | (m_over ? 2u : 0u) | (m_down ? 4u : 0u) |
+                                    (m_seen && !m_over ? 8u : 0u));
     }
 
     void poll() {
@@ -265,7 +404,8 @@ private:
     QString m_scene, m_cli, m_path, m_error, m_lastMessage;
     int m_fps = 30, m_w = 0, m_h = 0, m_crashes = 0;
     double m_quality = 1.0;
-    bool m_paused = false, m_over = false, m_showing = false, m_fresh = false;
+    bool m_paused = false, m_over = false, m_showing = false, m_fresh = false, m_down = false, m_seen = false;
+    uint32_t m_presses = 0;
     QPointF m_mouse;
     QPointer<QQuickWindow> m_window;
     QProcess *m_proc = nullptr;

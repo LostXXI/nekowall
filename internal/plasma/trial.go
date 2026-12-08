@@ -165,5 +165,5 @@ func (b *Backend) RestoreScript() (string, error) {
 		"  case \"$out\" in\n    *restaurados=0*) ;;\n    *restaurados=*) ok=1; break ;;\n" +
 		"    *ServiceUnknown*|*NameHasNoOwner*|*NoReply*|*Timeout*|*\"not provided\"*) ;;\n    *) i=$((i+30)) ;;\n  esac\n" +
 		"  i=$((i+1)); sleep 1\ndone\n" +
-		"[ -n \"$ok\" ] || echo \"Plasma no dejó el fondo como estaba: $out\" >&2", nil
+		"[ -n \"$ok\" ] || echo \"Plasma no dejó el fondo como estaba: $out\" >&2\n" + removePortableScenePlugin(), nil
 }

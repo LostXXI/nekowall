@@ -47,10 +47,8 @@ type Backend struct {
 }
 
 func New() *Backend {
-	dirs := []string{"/usr/share/plasma/wallpapers"}
-	if h := os.Getenv("HOME"); h != "" {
-		dirs = append(dirs, filepath.Join(h, ".local/share/plasma/wallpapers"))
-	}
+	// los del sistema y los del usuario (~/.local/share, o $XDG_DATA_HOME: donde los busca Plasma)
+	dirs := []string{"/usr/share/plasma/wallpapers", filepath.Join(sys.DataHome(), "plasma", "wallpapers")}
 	return &Backend{sys.Exec, filepath.Join(sys.ConfigHome(), "plasma-org.kde.plasma.desktop-appletsrc"), dirs}
 }
 
@@ -78,8 +76,9 @@ func (b *Backend) ScenePluginInstalled() bool {
 	return false
 }
 
-// LiveScenes: Plasma muestra las escenas en vivo con su fondo propio, si está instalado.
-func (b *Backend) LiveScenes() bool { return b.ScenePluginInstalled() }
+// LiveScenes: Plasma muestra las escenas en vivo con su fondo propio, si está instalado o lo traen los programas
+// (versión portable: se copia al poner la escena).
+func (b *Backend) LiveScenes() bool { return b.ScenePluginInstalled() || bundledScenePlugin() != "" }
 
 func (b *Backend) Capabilities() backend.Capabilities {
 	return backend.Capabilities{Static: true, Video: b.VideoPluginInstalled(), PerMonitor: true}
@@ -136,8 +135,13 @@ func (b *Backend) Apply(w *backend.Wallpaper, monitor string) error {
 	if w.Kind == backend.Video && !b.VideoPluginInstalled() {
 		return backend.ErrUnsupported("falta el plugin de vídeo `%s` (Smart Video Wallpaper Reborn)", VideoPlugin)
 	}
-	if w.Kind == backend.Scene && !b.ScenePluginInstalled() {
-		return backend.ErrUnsupported("falta el fondo «NekoWall · Escena» (%s)", ScenePlugin)
+	if w.Kind == backend.Scene {
+		if err := b.ensureScenePlugin(); err != nil {
+			return fmt.Errorf("no se pudo copiar el fondo «NekoWall · Escena»: %w", err)
+		}
+		if !b.ScenePluginInstalled() {
+			return backend.ErrUnsupported("falta el fondo «NekoWall · Escena» (%s)", ScenePlugin)
+		}
 	}
 	if monitor != "" {
 		return b.applyOn(w, monitor)

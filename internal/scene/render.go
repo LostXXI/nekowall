@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unsafe"
 
+	"github.com/LostXXI/nekowall/internal/audio"
 	"github.com/LostXXI/nekowall/internal/wepkg"
 )
 
@@ -85,8 +86,9 @@ func link(vert, frag string) (uint32, error) {
 	gl.AttachShader(p, fs)
 	gl.BindAttribLocation(p, 0, cstr("a_Position"))
 	gl.BindAttribLocation(p, 1, cstr("a_TexCoord"))
-	gl.BindAttribLocation(p, 2, cstr("a_Color"))  // partículas
-	gl.BindAttribLocation(p, 3, cstr("a_Normal")) // modelos 3D
+	gl.BindAttribLocation(p, 2, cstr("a_Color"))    // partículas
+	gl.BindAttribLocation(p, 3, cstr("a_Normal"))   // modelos 3D
+	gl.BindAttribLocation(p, 3, cstr("a_Tangents")) // partículas que deforman lo de detrás
 	gl.LinkProgram(p)
 	var ok int32
 	gl.GetProgramiv(p, glLinkStatus, &ok)
@@ -164,10 +166,16 @@ type renderer struct {
 	w, h      int
 	k         float64            // píxeles de salida por unidad de la escena
 	frame     *target            // la escena
+	hdr       bool               // los búferes son de coma flotante (escenas con «hdr»)
 	snapshot  *target            // copia de la escena para las capas de composición
 	pool      map[string]*pooled // búferes de trabajo por nombre y tamaño
 	frameNo   int                // fotogramas dibujados (para soltar los búferes que ya no se usan)
 	textures  map[string]*texture
+	puppets   map[*puppetDef]*gpuPuppet // mallas de las marionetas ya subidas
+	mediaTex  map[string]*texture       // las portadas de lo que suena ($mediaThumbnail…), con su número de cambio
+	mediaSeq  uint64
+	videos    map[string]*videoTex // texturas con un vídeo dentro
+	live      bool                 // se dibuja en vivo (no se espera a lo que va lento, como los vídeos)
 	sources   map[string]*source
 	programs  map[string]*program
 	broken    map[string]bool
@@ -178,7 +186,9 @@ type renderer struct {
 	// partículas
 	sims         map[*object][]*particleSim
 	particleProg *program
+	refractProg  *program
 	verts        []float32
+	ptans        []float32 // por vértice de partícula: sus ejes en pantalla (para la refracción)
 	// modos de mezcla de color (uno por modo; nil = no se pudo)
 	blends map[int]*program
 	// textos
@@ -190,15 +200,20 @@ type renderer struct {
 	noScripts bool
 	cursor    [2]float64 // el ratón (0-1, desde arriba a la izquierda)
 	mouseLive bool       // hay ratón de verdad (en vivo): las partículas que lo siguen van con él
+	ptr       Pointer    // el ratón de este fotograma (botón y si está sobre el escritorio; ver Pointer)
 	cursorWas [2]float64 // donde estaba en el fotograma anterior (para los efectos que siguen su movimiento)
 	eased     [2]float64 // el ratón suavizado con el retardo del paralaje (0-1)
 	easedAt   float64    // segundo de la escena en que se suavizó por última vez
+	cam       camera     // la cámara que sigue al ratón (camera.go)
+	// sonido: el de este fotograma (nil = silencio), pedido la primera vez que algo lo usa (ver levels)
+	sound   *audio.Levels
+	soundAt int
 }
 
 func newRenderer(s *Scene, w, h int, fps float64) (*renderer, error) {
 	r := &renderer{s: s, w: w, h: h, fps: fps, k: math.Max(float64(w)/s.Width, float64(h)/s.Height) * cmp.Or(s.zoom, 1),
-		pool: map[string]*pooled{}, textures: map[string]*texture{}, sources: map[string]*source{},
-		animated: map[unsafe.Pointer]prop{}, meshes: map[*meshDef]*gpuMesh{}, programs: map[string]*program{}, broken: map[string]bool{}, sims: map[*object][]*particleSim{}, blends: map[int]*program{},
+		pool: map[string]*pooled{}, textures: map[string]*texture{}, videos: map[string]*videoTex{}, sources: map[string]*source{},
+		animated: map[unsafe.Pointer]prop{}, meshes: map[*meshDef]*gpuMesh{}, puppets: map[*puppetDef]*gpuPuppet{}, programs: map[string]*program{}, broken: map[string]bool{}, sims: map[*object][]*particleSim{}, blends: map[int]*program{},
 		cursor: [2]float64{0.5, 0.5}, cursorWas: [2]float64{0.5, 0.5}, eased: [2]float64{0.5, 0.5}}
 	id, err := link(basicVert, basicFrag)
 	if err != nil {
@@ -206,20 +221,31 @@ func newRenderer(s *Scene, w, h int, fps float64) (*renderer, error) {
 	}
 	r.basic = &program{id: id, loc: map[string]int32{}}
 	r.white = &texture{gl: upload([]byte{255, 255, 255, 255}, 1, 1, 4, true, false, false), res: [4]float32{1, 1, 1, 1}}
-	if r.frame, err = newTarget(w, h); err != nil {
+	r.hdr = s.hdr
+	if r.frame, err = newTargetOf(w, h, r.hdr); err != nil {
 		return nil, err
 	}
-	if r.snapshot, err = newTarget(w, h); err != nil {
+	if r.snapshot, err = newTargetOf(w, h, r.hdr); err != nil {
 		return nil, err
 	}
 	return r, nil
 }
 
 func (r *renderer) free() {
+	r.stopSounds()
+	r.freePuppets()
+	for _, v := range r.videos {
+		v.close()
+	}
 	for _, p := range r.pool {
 		p.t.free()
 	}
 	for _, t := range r.textures {
+		if t != nil {
+			t.gl.free()
+		}
+	}
+	for _, t := range r.mediaTex {
 		if t != nil {
 			t.gl.free()
 		}
@@ -231,6 +257,9 @@ func (r *renderer) free() {
 	}
 	if r.particleProg != nil {
 		gl.DeleteProgram(r.particleProg.id)
+	}
+	if r.refractProg != nil {
+		gl.DeleteProgram(r.refractProg.id)
 	}
 	r.freeModels()
 	for _, c := range r.texts {
@@ -252,7 +281,7 @@ func (r *renderer) buffer(name string, w, h int) (*target, error) {
 		p.used = r.frameNo
 		return p.t, nil
 	}
-	t, err := newTarget(w, h)
+	t, err := newTargetOf(w, h, r.hdr)
 	if err != nil {
 		return nil, err
 	}
@@ -280,8 +309,14 @@ func (r *renderer) dropUnused() {
 
 // texture carga «util/noise», «masks/x» o «nombre» desde materials/<nombre>.tex. nil si no está.
 func (r *renderer) texture(name, effect string) *texture {
+	if strings.HasPrefix(name, "$media") {
+		return r.mediaTexture(name, effect)
+	}
 	key := effect + "|" + name
 	if t, ok := r.textures[key]; ok {
+		if v := r.videos[key]; v != nil {
+			v.update(r)
+		}
 		return t
 	}
 	r.textures[key] = nil
@@ -290,11 +325,18 @@ func (r *renderer) texture(name, effect string) *texture {
 		return nil
 	}
 	tx, err := wepkg.DecodeTex(data)
-	if err != nil || tx.Video() {
-		if tx != nil && tx.Video() {
-			r.s.missing("vídeos dentro de la escena")
-		}
+	if err != nil {
 		return nil
+	}
+	if tx.Video() {
+		v := r.openVideo(tx)
+		if v == nil {
+			r.s.missing("vídeos dentro de la escena (falta ffmpeg)")
+			return nil
+		}
+		r.textures[key], r.videos[key] = v.tex, v
+		v.update(r)
+		return v.tex
 	}
 	pix, w, h, ch, err := tx.RGBA(0)
 	if err != nil {
@@ -330,12 +372,14 @@ func (r *renderer) render(t float64) {
 		r.eased[0] += (r.cursor[0] - r.eased[0]) * k
 		r.eased[1] += (r.cursor[1] - r.eased[1]) * k
 	}
+	r.moveCamera(t - r.easedAt)
 	r.easedAt = t
 	r.frameNo++
 	defer func() { r.cursorWas = r.cursor; r.dropUnused() }()
 	if sc := r.scriptsOf(); sc != nil {
 		sc.frame(t)
 	}
+	r.sounds(t)
 	r.frame.bind()
 	c := r.s.clear
 	gl.ClearColor(float32(c[0]), float32(c[1]), float32(c[2]), 1)
@@ -356,12 +400,19 @@ func (r *renderer) render(t float64) {
 			r.s.problems = append(r.s.problems, o.name+": "+err.Error())
 		}
 	}
+	r.bloom()
 }
 
 // hidden dice si la capa o alguna de sus capas padre es invisible por su opacidad o su escala.
 func (r *renderer) hidden(o *object) bool {
 	if o.kind == "particle" {
 		return false
+	}
+	if o.size == [2]float64{} && o.kind == "image" && o.textureName != "" && !strings.HasPrefix(o.textureName, "_rt_") {
+		// sin tamaño (capas que crea un script con un modelo «autosize»): el de su imagen, como Wallpaper Engine
+		if t := r.texture(authorTexture(o.textureName), ""); t != nil {
+			o.size = [2]float64{float64(t.res[2]), float64(t.res[3])}
+		}
 	}
 	return o.alpha.at(r.time)[0] <= 0.001 || o.size[0] <= 0 || o.size[1] <= 0
 }
@@ -380,13 +431,16 @@ func (m affine) apply(x, y float64) (float64, float64) {
 	return m[0]*x + m[1]*y + m[2], m[3]*x + m[4]*y + m[5]
 }
 
-// parallaxed desplaza la posición de una capa con el paralaje de cámara: al contrario que el ratón, más cuanto más
-// «cerca» está la capa.
+// parallaxed desplaza la posición de una capa con el paralaje de cámara: al contrario que el ratón (la cámara lo
+// sigue), más cuanto más «cerca» está la capa. Con el ratón en un borde de la pantalla la capa se mueve
+// profundidad × cantidad × influencia del ratón × media escena: así encajan las escenas más altas que la pantalla
+// (Yoimiya, 3840×5120 con profundidad 2,3, llega justo arriba y abajo) y los márgenes que dejan los autores en las
+// capas (Yixuan: 6 px a la izquierda para 6 px de paralaje).
 func (r *renderer) parallaxed(o *object, x, y float64) (float64, float64) {
 	if pa := r.s.parallax; pa.on && o.parent == 0 && (o.depth[0] != 0 || o.depth[1] != 0) {
-		k := pa.amount * pa.mouse * 0.1
-		x -= (r.eased[0] - 0.5) * 2 * o.depth[0] * k * r.s.Width
-		y += (r.eased[1] - 0.5) * 2 * o.depth[1] * k * r.s.Height
+		k := pa.amount * pa.mouse
+		x -= (r.eased[0] - 0.5) * o.depth[0] * k * r.s.Width
+		y += (r.eased[1] - 0.5) * o.depth[1] * k * r.s.Height
 	}
 	return x, y
 }
@@ -401,6 +455,9 @@ func (r *renderer) world(o *object, depth int) affine {
 	sz, cz := math.Sincos(a[2])
 	m := affine{cz * cy * s[0], (cz*sy*sx - sz*cx) * s[1], px, sz * cy * s[0], (sz*sy*sx + cz*cx) * s[1], py}
 	if parent, ok := r.s.byID[o.parent]; ok && o.parent != 0 && parent != o && depth < 16 {
+		if bone, ok := r.attachedTo(parent, o.attachment); ok { // enganchada a un hueso: lo sigue
+			m = parent.quad().mul(affine{2 / parent.size[0], 0, 0, 0, -2 / parent.size[1], 0}).mul(bone).mul(m)
+		}
 		m = r.world(parent, depth+1).mul(m)
 	}
 	return m
@@ -426,10 +483,29 @@ func (o *object) quad() affine {
 	return affine{w, 0, dx, 0, -h, dy}
 }
 
+// cursorWorld es el ratón en las coordenadas de la escena (x a la derecha, y hacia arriba, desde abajo a la
+// izquierda): la inversa de projection, que recorta lo que no cabe si la pantalla tiene otra forma que la escena (y lo
+// que deja fuera la cámara que sigue al ratón).
+func (r *renderer) cursorWorld() (x, y float64) {
+	k, cx, cy := r.view()
+	return cx + (r.cursor[0]-0.5)*float64(r.w)/k, cy - (r.cursor[1]-0.5)*float64(r.h)/k
+}
+
+// inverse da la transformación contraria (false si aplasta el plano).
+func (m affine) inverse() (affine, bool) {
+	det := m[0]*m[4] - m[1]*m[3]
+	if math.Abs(det) < 1e-12 {
+		return affine{}, false
+	}
+	a, b, d, e := m[4]/det, -m[1]/det, -m[3]/det, m[0]/det
+	return affine{a, b, -(a*m[2] + b*m[5]), d, e, -(d*m[2] + e*m[5])}, true
+}
+
 // projection lleva la escena (y hacia arriba) al búfer de salida, cubriéndolo entero como hace Wallpaper Engine.
 func (r *renderer) projection() affine {
-	sx, sy := 2*r.k/float64(r.w), 2*r.k/float64(r.h)
-	return affine{sx, 0, -sx * r.s.Width / 2, 0, -sy, sy * r.s.Height / 2}
+	k, cx, cy := r.view()
+	sx, sy := 2*k/float64(r.w), 2*k/float64(r.h)
+	return affine{sx, 0, -sx * cx, 0, -sy, sy * cy}
 }
 
 func mat4(m affine) [16]float32 {
@@ -470,9 +546,10 @@ func (r *renderer) drawObject(o *object) error {
 	}
 	world := r.world(o, 0)
 	full := r.projection().mul(world).mul(o.quad())
-	// tamaño en píxeles de la capa ya colocada (sin girar)
-	pw := math.Hypot(world[0], world[3]) * o.size[0] * r.k
-	ph := math.Hypot(world[1], world[4]) * o.size[1] * r.k
+	// tamaño en píxeles de la capa ya colocada (sin girar; con la cámara, ampliada: así se ve nítida)
+	k, _, _ := r.view()
+	pw := math.Hypot(world[0], world[3]) * o.size[0] * k
+	ph := math.Hypot(world[1], world[4]) * o.size[1] * k
 	if pw < 1 || ph < 1 {
 		return nil
 	}
@@ -504,6 +581,7 @@ func (r *renderer) drawObject(o *object) error {
 		c := o.solidColor
 		r.useBasic(identity, 0, 0, [4]float32{1, 0, 0, 1}, [4]float32{float32(c[0]), float32(c[1]), float32(c[2]), 1}, nil, true)
 		drawQuad()
+	case o.shape: // transparente: lo dibujan sus efectos
 	case needSnapshot:
 		// la parte de la escena que hay debajo de la capa
 		corner := func(x, y float64) (float32, float32) {
@@ -533,7 +611,7 @@ func (r *renderer) drawObject(o *object) error {
 	// 2. los efectos, uno tras otro
 	prev, out := a, b
 	for _, e := range o.effects {
-		if r.broken[e.file] {
+		if r.broken[e.file] || !e.on() {
 			continue
 		}
 		wrote, err := r.applyEffect(e, prev, out, w, h)
@@ -551,13 +629,19 @@ func (r *renderer) drawObject(o *object) error {
 	// 3. la capa sobre la escena
 	r.frame.bind()
 	gl.Enable(glBlend)
-	if o.material != nil && o.material.Blending == "additive" {
-		gl.BlendFuncSeparate(glSrcAlpha, glOne, glZero, glOne)
-	} else {
-		gl.BlendFuncSeparate(glSrcAlpha, glOneMinusSrcAlpha, glOne, glOneMinusSrcAlpha)
-	}
 	col, br, al := o.color.at(r.time), o.brightness.at(r.time)[0], o.alpha.at(r.time)[0]
 	color := [4]float32{float32(col[0] * br), float32(col[1] * br), float32(col[2] * br), float32(al)}
+	switch {
+	case o.shape:
+		// los rayos de luz de una capa de forma (DIRECTDRAW) salen con su opacidad ya puesta en el color (el modo 31,
+		// «añadir», sobre nada): son luz que se suma a la escena, como el mismo efecto sobre una imagen
+		gl.BlendFuncSeparate(glOne, glOne, glZero, glOne)
+		color = [4]float32{color[0] * float32(al), color[1] * float32(al), color[2] * float32(al), float32(al)}
+	case o.material != nil && o.material.Blending == "additive":
+		gl.BlendFuncSeparate(glSrcAlpha, glOne, glZero, glOne)
+	default:
+		gl.BlendFuncSeparate(glSrcAlpha, glOneMinusSrcAlpha, glOne, glOneMinusSrcAlpha)
+	}
 	if o.kind == "solid" {
 		color = [4]float32{1, 1, 1, float32(al)}
 	}
@@ -577,13 +661,21 @@ func (r *renderer) drawObject(o *object) error {
 			gl.ActiveTexture(glTexture0 + 1)
 			gl.BindTexture(glTexture2D, r.snapshot.tex.id)
 			gl.Uniform1i(p.location("u_Screen"), 1)
-			drawQuad()
+			if o.puppet != nil {
+				r.drawPuppet(o)
+			} else {
+				drawQuad()
+			}
 			gl.ActiveTexture(glTexture0)
 			return nil
 		}
 	}
 	r.useBasic(mat4(full), 0, 0, [4]float32{1, 0, 0, 1}, color, prev.tex, false)
-	drawQuad()
+	if o.puppet != nil {
+		r.drawPuppet(o)
+	} else {
+		drawQuad()
+	}
 	gl.Disable(glBlend)
 	return nil
 }
@@ -638,7 +730,13 @@ func (r *renderer) blendProgram(mode int) *program {
 // wantsFrameBuffer dice si algún efecto de la capa lee la escena (_rt_FullFrameBuffer).
 func (r *renderer) wantsFrameBuffer(o *object) bool {
 	for _, e := range o.effects {
+		if !e.on() {
+			continue
+		}
 		for _, m := range e.def.materials {
+			if m == nil {
+				continue
+			}
 			for _, t := range m.Textures {
 				if t != nil && strings.HasPrefix(*t, "_rt_Full") {
 					return true
@@ -682,11 +780,26 @@ func (r *renderer) applyEffect(e *effectUse, in, out *target, w, h int) (bool, e
 		fbos[f.Name] = t
 	}
 	wrote := false
+	k := -1 // las pasadas con material (las de la escena cuentan solo esas)
 	for i, p := range e.def.Passes {
 		mat := e.def.materials[i]
+		if mat == nil { // «copy»: un búfer a otro (p. ej. lo acumulado para el fotograma siguiente)
+			src, dst := fbos[p.Source], fbos[p.Target]
+			if p.Source == "previous" {
+				src = in
+			}
+			if src != nil && dst != nil && src != dst {
+				dst.bind()
+				gl.Disable(glBlend)
+				r.useBasic(identity, 0, 0, [4]float32{1, 0, 0, 1}, [4]float32{1, 1, 1, 1}, src.tex, false)
+				drawQuad()
+			}
+			continue
+		}
+		k++
 		var vals passValues
-		if i < len(e.passes) {
-			vals = e.passes[i]
+		if k < len(e.passes) {
+			vals = e.passes[k]
 		}
 		vs, err := r.source(mat.Shader+".vert", e.name)
 		if err != nil {
@@ -733,6 +846,9 @@ func (r *renderer) applyEffect(e *effectUse, in, out *target, w, h int) (bool, e
 			for k, v := range m {
 				combos[strings.ToUpper(k)] = int(number(v))
 			}
+		}
+		if e.direct {
+			combos["DIRECTDRAW"] = 1
 		}
 		if len(p.Bind) == 0 && names[0] == "" {
 			names[0] = "previous"
@@ -883,6 +999,11 @@ func (r *renderer) setUniforms(p *program, vals passValues, mat *material, res [
 			v = r.cursorWas[:]
 		case name == "g_ParallaxPosition":
 			v = r.eased[:]
+		case strings.HasPrefix(name, "g_AudioSpectrum"):
+			// g_AudioSpectrum16Left, …32Right, …64Left: un arreglo de floats
+			band := r.spectrum(name)
+			gl.Uniform1fv(l, int32(len(band)), &band[0])
+			continue
 		case name == "g_TextureReductionScale":
 			v = []float64{1}
 		case name == "g_TexelSize":
@@ -918,18 +1039,57 @@ func (r *renderer) setUniforms(p *program, vals passValues, mat *material, res [
 	}
 }
 
+// silence son las bandas cuando no suena nada (o no se escucha).
+var silence [64]float32
+
+// spectrum da las bandas que pide un uniform g_AudioSpectrum<n><Left|Right>.
+func (r *renderer) spectrum(name string) []float32 {
+	rest := strings.TrimPrefix(name, "g_AudioSpectrum")
+	n, _ := strconv.Atoi(strings.TrimRight(rest, "LeftRigh"))
+	n = audio.Resolutions[audio.Band(n)]
+	lv := r.levels()
+	if lv == nil {
+		return silence[:n]
+	}
+	if strings.HasSuffix(rest, "Right") {
+		return lv.Right[audio.Band(n)]
+	}
+	return lv.Left[audio.Band(n)]
+}
+
+// levels da lo que suena en este fotograma (nil: silencio). Solo se escucha si algo de la escena lo usa: el
+// analizador empieza a capturar con la primera llamada y lo deja si pasan unos segundos sin ninguna.
+func (r *renderer) levels() *audio.Levels {
+	if r.soundAt != r.frameNo {
+		r.soundAt, r.sound = r.frameNo, nil
+		if r.s.Sound != nil {
+			r.sound = r.s.Sound.Levels()
+		}
+	}
+	return r.sound
+}
+
 // constant da el valor de un ajuste de efecto en este momento (puede estar animado con fotogramas clave).
 func (r *renderer) constant(c any) []float64 {
-	if m, ok := c.(map[string]any); ok && m["animation"] != nil {
-		key := reflect.ValueOf(m).UnsafePointer()
-		p, ok := r.animated[key]
-		if !ok {
-			p = propOf(m, floats(m)...)
-			r.animated[key] = p
-		}
+	if p := r.constantProp(c); p != nil {
 		return p.at(r.time)
 	}
 	return floats(c)
+}
+
+// constantProp da la propiedad animada de un ajuste de efecto con fotogramas clave (nil si no está animado).
+func (r *renderer) constantProp(c any) *prop {
+	m, ok := c.(map[string]any)
+	if !ok || m["animation"] == nil {
+		return nil
+	}
+	key := reflect.ValueOf(m).UnsafePointer()
+	p, ok := r.animated[key]
+	if !ok {
+		p = propOf(m, floats(m)...)
+		r.animated[key] = p
+	}
+	return &p
 }
 
 func setUniform(l int32, typ string, v []float64) {

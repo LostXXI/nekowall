@@ -363,8 +363,22 @@ fi
 borrar_seccion "$CONF/kglobalshortcutsrc" nekowall.desktop      # el atajo de KDE (Plasma 5 y 6)
 borrar_seccion "$CONF/kglobalshortcutsrc" "services][nekowall.desktop"
 
-# Versión portable: no instaló nada fuera de su carpeta (ni programas ni paquetes); sus datos están dentro.
+# Versión portable: no instaló nada fuera de su carpeta (ni programas ni paquetes); sus datos están dentro. En KDE,
+# solo el fondo de escenas en vivo, que copia a la carpeta de Plasma al poner una escena (con la marca
+# .nekowall-portable: el que instaló install.sh no se toca).
 if [ -n "$PORTABLE" ]; then
+    ESC_DIR="$HOME/.local/share/plasma/wallpapers/org.nekowall.escena"
+    if [ -f "$ESC_DIR/.nekowall-portable" ]; then
+        if ! grep -qs "^wallpaperplugin=org.nekowall.escena\$" "$CONF/plasma-org.kde.plasma.desktop-appletsrc" \
+           || preguntar_no "Tu fondo de KDE sigue siendo una escena de NekoWall: si lo quitas, el escritorio se queda sin fondo hasta que elijas otro. ¿Quitarlo igualmente?"; then
+            hacer rm -rf "$ESC_DIR"
+            borrar_grupos "$CONF/plasma-org.kde.plasma.desktop-appletsrc" "[Wallpaper][org.nekowall.escena]"
+            if command -v dbus-send >/dev/null 2>&1; then
+                hacer dbus-send --session --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript \
+                    string:nekowall-raton 2>/dev/null || true
+            fi
+        fi
+    fi
     paso "Borrando los ajustes, la biblioteca, las cachés y SteamCMD de la versión portable…"
     if [ -d "$PORTABLE/datos" ]; then hacer chmod -R u+w "$PORTABLE/datos"; hacer rm -rf "$PORTABLE/datos"; fi
     hacer rm -rf "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/nekowall"
@@ -406,6 +420,12 @@ if [ -d "$ESC_DIR" ]; then
        || preguntar_no "Tu fondo de KDE sigue siendo una escena de NekoWall: si lo quitas, el escritorio se queda sin fondo hasta que elijas otro. ¿Quitarlo igualmente?"; then
         hacer rm -rf "$ESC_DIR"
         borrar_grupos "$CONF/plasma-org.kde.plasma.desktop-appletsrc" "[Wallpaper][org.nekowall.escena]"
+        # El script que le cuenta el ratón al fondo se va con la última escena; por si plasmashell se cerró de golpe y
+        # quedó cargado en KWin (no está en su configuración: solo en marcha).
+        if command -v dbus-send >/dev/null 2>&1; then
+            hacer dbus-send --session --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript \
+                string:nekowall-raton 2>/dev/null || true
+        fi
     fi
 fi
 if [ -f "$(dirname "$REGISTRO")/plugin-video" ]; then  # el plugin de vídeo de KDE que instaló install.sh

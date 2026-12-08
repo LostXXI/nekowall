@@ -148,7 +148,8 @@ func startVideo(m backend.Monitor, video string, st sys.State) error {
 			return err
 		}
 	}
-	return paper.StartVideo("background", m, video, st)
+	// labwc abre su menú con los clics sobre el escritorio: allí la escena va sin ratón.
+	return paper.StartVideo("background", m, video, st, compositor() != "labwc")
 }
 
 // stillUnder pone un fotograma del vídeo como imagen debajo de él. Con pcmanfm-qt no: iría en SU fondo y taparía
@@ -289,6 +290,9 @@ var managers = []rcfile.Manager{
 		return []rcfile.Edit{{File: filepath.Join(sys.ConfigHome(), "sway/config"), System: "/etc/sway/config", Open: "#",
 			Body: rcfile.Keys("exec "+restore, hud, func(hud string) string { return "bindsym Mod4+Mod1+w exec " + hud })}}
 	}},
+	// Hyprland: si aún no tiene configuración se parte de su ejemplo (si no, el usuario se quedaría sin sus atajos: el
+	// suyo solo se crea cuando el archivo no existe). Lo relee solo al cambiar; «hyprctl reload» por si acaso.
+	{Process: "hyprland", Reload: []string{"hyprctl", "reload"}, Edits: hyprlandEdits},
 	{Process: "labwc", Reload: []string{"pkill", "-HUP", "-x", "labwc"}, Edits: func(restore, hud string) []rcfile.Edit {
 		dir := filepath.Join(sys.ConfigHome(), "labwc")
 		out := []rcfile.Edit{{File: filepath.Join(dir, "autostart"), Open: "#", Body: restore + " &"}}
@@ -299,6 +303,20 @@ var managers = []rcfile.Manager{
 		}
 		return out
 	}},
+}
+
+// hyprlandEdits: en las versiones nuevas (0.57 en Arch, 2026) la configuración es Lua (hyprland.lua); antes,
+// hyprland.conf (hyprlang).
+func hyprlandEdits(restore, hud string) []rcfile.Edit {
+	dir := filepath.Join(sys.ConfigHome(), "hypr")
+	if sys.IsFile(filepath.Join(dir, "hyprland.lua")) || !sys.IsFile(filepath.Join(dir, "hyprland.conf")) && sys.IsFile("/usr/share/hypr/hyprland.lua") {
+		lua := func(s string) string { return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"` }
+		return []rcfile.Edit{{File: filepath.Join(dir, "hyprland.lua"), System: "/usr/share/hypr/hyprland.lua", Open: "--",
+			Body: rcfile.Keys(`hl.on("hyprland.start", function () hl.exec_cmd(`+lua(restore)+`) end)`, hud,
+				func(hud string) string { return `hl.bind("SUPER + ALT + W", hl.dsp.exec_cmd(` + lua(hud) + `))` })}}
+	}
+	return []rcfile.Edit{{File: filepath.Join(dir, "hyprland.conf"), System: "/usr/share/hypr/hyprland.conf", Open: "#",
+		Body: rcfile.Keys("exec-once = "+restore, hud, func(hud string) string { return "bind = SUPER ALT, W, exec, " + hud })}}
 }
 
 // Unregister quita el arranque y el atajo de esos compositores (los demás archivos los limpia install.sh).

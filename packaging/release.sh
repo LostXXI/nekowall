@@ -3,8 +3,9 @@
 # Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
 # packaging/release.sh — prepara los archivos de una versión para GitHub Releases, en dist/:
 #
-#   nekowall-<versión>-linux-x86_64.tar.gz           precompilada: bin/ + install.sh (instala sin compilar)
+#   nekowall-<versión>-linux-x86_64.tar.gz           precompilada: bin/ + plasma/ + install.sh (instala sin compilar)
 #   nekowall-<versión>-portable-linux-x86_64.tar.gz  portable: se usa desde su carpeta; todo se guarda en datos/
+#                                                     (en KDE, el fondo de escenas de plasma/ se copia al usarlo)
 #   SHA256SUMS                                        sumas para comprobar las descargas
 #
 #   packaging/release.sh              compila, pasa las pruebas y empaqueta
@@ -79,6 +80,11 @@ mkdir -p "$SALIDA"
 paso "Compilando NekoWall $VERSION…"
 go build -trimpath -ldflags "-s -w" -o "$SALIDA/nekowall" ./cmd/nekowall
 go build -trimpath -ldflags "-s -w" -o "$SALIDA/nekowall-gui" ./cmd/nekowall-gui
+# El fondo de escenas en vivo de KDE (módulo C++ para Qt): compilado aquí, sirve con este Qt o uno más nuevo.
+paso "Compilando el fondo de escenas en vivo para KDE…"
+packaging/plasma-escena/compilar.sh "$SALIDA/org.nekowall.escena" >/dev/null \
+    || error "no se pudo compilar el fondo de escenas para KDE (hacen falta g++ y las cabeceras de Qt 6: Quick, Qml y DBus)."
+ESCENA_SO="$SALIDA/org.nekowall.escena/contents/ui/escena/libnekowallescena.so"
 
 # La versión que dicen los programas (nekowall-gui --version no abre la ventana: sale antes).
 DICE=$("$SALIDA/nekowall" --version | sed 's/^NekoWall //')
@@ -90,7 +96,7 @@ NOMBRE_VERSION=$(echo "$DICE" | tr '+' '-')
 
 # Lo que necesitan de la máquina donde se usan: glibc y Qt (la versión más alta que piden sus símbolos).
 GLIBC=$(objdump -T "$SALIDA/nekowall-gui" "$SALIDA/nekowall" 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1 | sed 's/GLIBC_//')
-QT=$(objdump -T "$SALIDA/nekowall-gui" 2>/dev/null | grep -o 'Qt_6\.[0-9]*' | sort -Vu | tail -n 1 | sed 's/Qt_//')
+QT=$(objdump -T "$SALIDA/nekowall-gui" "$ESCENA_SO" 2>/dev/null | grep -o 'Qt_6\.[0-9]*' | sort -Vu | tail -n 1 | sed 's/Qt_//')
 
 # ── Empaquetar ──────────────────────────────────────────────────────────────
 DIST="$DIR/dist"
@@ -106,8 +112,9 @@ requisitos="Requisitos: Linux $ARQ con glibc ${GLIBC:-?} o más nueva y Qt ${QT:
 
 # 1. Precompilada: bin/ + install.sh (que la detecta y no compila).
 P="nekowall-$NOMBRE_VERSION-linux-$ARQ"
-mkdir -p "$TMP/$P/bin" "$TMP/$P/packaging" "$TMP/$P/docs"
+mkdir -p "$TMP/$P/bin" "$TMP/$P/packaging" "$TMP/$P/docs" "$TMP/$P/plasma"
 cp "$SALIDA/nekowall" "$SALIDA/nekowall-gui" "$TMP/$P/bin/"
+cp -r "$SALIDA/org.nekowall.escena" "$TMP/$P/plasma/"
 cp install.sh desinstalar.sh README.md LICENSE VERSION "$TMP/$P/"
 cp packaging/nekowall.desktop "$TMP/$P/packaging/"
 cp docs/DETALLES.md "$TMP/$P/docs/"
@@ -126,8 +133,9 @@ empaquetar "$P" "$P.tar.gz"
 
 # 2. Portable: los programas junto al archivo «portable»; los datos, en datos/ dentro de la carpeta.
 Q="nekowall-$NOMBRE_VERSION-portable-linux-$ARQ"
-mkdir -p "$TMP/$Q/packaging"
+mkdir -p "$TMP/$Q/packaging" "$TMP/$Q/plasma"
 cp "$SALIDA/nekowall" "$SALIDA/nekowall-gui" install.sh desinstalar.sh LICENSE "$TMP/$Q/"
+cp -r "$SALIDA/org.nekowall.escena" "$TMP/$Q/plasma/"
 cp packaging/nekowall.desktop "$TMP/$Q/packaging/"
 cat > "$TMP/$Q/portable" <<EOF
 Este archivo marca la versión portable: NekoWall guarda la biblioteca, los ajustes y las cachés en datos/ (aquí

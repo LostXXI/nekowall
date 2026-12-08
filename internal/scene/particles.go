@@ -13,12 +13,17 @@ package scene
 
 import (
 	"encoding/json"
+	"fmt"
 	"hash/fnv"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"runtime"
+	"slices"
 	"strings"
 	"unsafe"
+
+	"github.com/LostXXI/nekowall/internal/audio"
 )
 
 // ── Definición (lo que dice el JSON) ────────────────────────────────────────
@@ -26,7 +31,10 @@ import (
 type particleDef struct {
 	texture     string
 	additive    bool
-	refract     bool // deforma lo que hay detrás: no se dibuja (se vería como manchas)
+	refract     bool    // deforma lo que hay detrás, según su textura de normales
+	normal      string  // la textura de normales (la segunda del material)
+	refractAmt  float64 // cuánto deforma (en fracciones de la pantalla)
+	sound       bool    // él o un hijo reacciona al sonido
 	overbright  float64
 	maxCount    int
 	startTime   float64
@@ -40,12 +48,74 @@ type particleDef struct {
 	children    []childDef
 	mouseCP     [8]bool       // el punto de control sigue al ratón
 	cpOffset    [8][3]float64 // posición de los puntos de control
+	cpWorld     [8]bool       // su posición está en coordenadas de la escena, no de la capa (flags & 2)
+	trailLen    float64       // ropetrail: segundos de recorrido que deja cada partícula
 }
 
 // paramSet es un componente (inicializador u operador) con sus parámetros.
 type paramSet struct {
-	name string
-	p    map[string]any
+	name  string
+	p     map[string]any
+	audio audioResp
+}
+
+// audioResp es la reacción al sonido de un emisor, inicializador u operador (audioprocessingmode: 1 el canal
+// izquierdo, 2 el derecho, 3 los dos): la media de las bandas elegidas (de 16), suavizada entre los límites y con el
+// exponente, como CreateAudioResponse de los shaders de Wallpaper Engine. Modo 0: no reacciona.
+type audioResp struct {
+	mode     int
+	from, to int
+	lo, hi   float64
+	exp      float64
+}
+
+func audioRespOf(ps paramSet) audioResp {
+	a := audioResp{mode: int(ps.num("audioprocessingmode", 0))}
+	if a.mode == 0 {
+		return a
+	}
+	a.from = max(0, min(int(ps.num("audioprocessingfrequencystart", 0)), 15))
+	a.to = max(0, min(int(ps.num("audioprocessingfrequencyend", 15)), 15))
+	if a.to < a.from {
+		a.from, a.to = a.to, a.from
+	}
+	b := ps.vec("audioprocessingbounds", [3]float64{0, 1, 0}, false)
+	a.lo, a.hi = b[0], b[1]
+	a.exp = ps.num("audioprocessingexponent", 1)
+	return a
+}
+
+// at dice cuánto cuenta ahora (0 en silencio, ~1 con lo fuerte); 1 si no reacciona al sonido.
+func (a audioResp) at(lv *audio.Levels) float64 {
+	if a.mode == 0 {
+		return 1
+	}
+	if lv == nil {
+		return 0
+	}
+	l, r := lv.Left[0], lv.Right[0]
+	sum := 0.0
+	for i := a.from; i <= a.to; i++ {
+		switch a.mode {
+		case 1:
+			sum += float64(l[i])
+		case 2:
+			sum += float64(r[i])
+		default:
+			sum += float64(l[i]+r[i]) / 2
+		}
+	}
+	v := sum / float64(a.to-a.from+1)
+	if a.hi > a.lo {
+		t := math.Max(0, math.Min(1, (v-a.lo)/(a.hi-a.lo)))
+		v = t * t * (3 - 2*t)
+	} else if v < a.lo {
+		v = 0
+	}
+	if a.exp > 0 && a.exp != 1 {
+		v = math.Pow(math.Max(v, 0), a.exp)
+	}
+	return math.Max(v, 0)
 }
 
 func (s paramSet) num(key string, def float64) float64 {
@@ -88,6 +158,7 @@ type emitterDef struct {
 	speedMin, speedMax float64
 	duration, delay    float64
 	onePerFrame        bool
+	audio              audioResp
 }
 
 type childDef struct {
@@ -103,13 +174,20 @@ type overrides struct {
 	count, rate, life, size, alpha, speed float64
 	color                                 [3]float64
 	brightness                            float64
-	setColor                              bool // la capa fija el color (sustituye al de las partículas)
+	setColor                              bool           // la capa fija el color (sustituye al de las partículas)
+	cp                                    [8]*[3]float64 // puntos de control que la capa mueve («controlpoint1»…)
 }
 
 func parseOverrides(raw json.RawMessage) overrides {
-	o := overrides{1, 1, 1, 1, 1, 1, [3]float64{1, 1, 1}, 1, false}
 	var m map[string]any
-	if json.Unmarshal(raw, &m) != nil {
+	json.Unmarshal(raw, &m)
+	return overridesFrom(m)
+}
+
+// overridesFrom lee los cambios de la capa (sus valores pueden ser números o {"value": …, "script": …}).
+func overridesFrom(m map[string]any) overrides {
+	o := overrides{count: 1, rate: 1, life: 1, size: 1, alpha: 1, speed: 1, color: [3]float64{1, 1, 1}, brightness: 1}
+	if m == nil {
 		return o
 	}
 	ps := paramSet{p: m}
@@ -125,6 +203,12 @@ func parseOverrides(raw json.RawMessage) overrides {
 	// unas brasas naranjas con color de capa celeste salen celestes, no verdosas).
 	o.color, o.brightness = c, b
 	o.setColor = c != [3]float64{1, 1, 1}
+	for i := range o.cp {
+		if k := fmt.Sprintf("controlpoint%d", i); ps.has(k) {
+			v := ps.vec(k, [3]float64{}, false)
+			o.cp[i] = &v
+		}
+	}
 	return o
 }
 
@@ -146,7 +230,7 @@ func (s *Scene) loadParticle(file string, depth int) (*particleDef, error) {
 	if err := readJSON(s.assets, file, "", &raw); err != nil {
 		return nil, err
 	}
-	d := &particleDef{maxCount: 100, overbright: 1, seqMult: 1, render: "sprite"}
+	d := &particleDef{maxCount: 100, overbright: 1, seqMult: 1, render: "sprite", refractAmt: 0.05}
 	if raw.MaxCount != nil {
 		d.maxCount = int(number(raw.MaxCount))
 	}
@@ -167,10 +251,15 @@ func (s *Scene) loadParticle(file string, depth int) (*particleDef, error) {
 			if strings.Contains(k, "overbright") {
 				d.overbright = number(v)
 			}
+			if strings.Contains(k, "refract_amount") {
+				d.refractAmt = number(v)
+			}
 		}
 		if p.Combos != nil && number(p.Combos["REFRACT"]) != 0 {
 			d.refract = true
-			s.missing("partículas que deforman el fondo (refracción)")
+			if len(p.Textures) > 1 && p.Textures[1] != nil {
+				d.normal = *p.Textures[1]
+			}
 		}
 	}
 	for _, e := range raw.Emitter {
@@ -190,20 +279,20 @@ func (s *Scene) loadParticle(file string, depth int) (*particleDef, error) {
 		if name != "sphererandom" && name != "boxrandom" {
 			s.missing("emisores de partículas sobre capas o caminos (se emiten en un círculo)")
 		}
-		if ps.num("audioprocessingmode", 0) != 0 {
-			s.missing("reacción al sonido")
-		}
+		ed.audio = audioRespOf(ps)
+		d.sound = d.sound || ed.audio.mode != 0
 		d.emitters = append(d.emitters, ed)
 	}
 	for _, e := range raw.Initializer {
 		ps := paramSet{name: str(e["name"]), p: e}
-		if strings.HasPrefix(ps.name, "mapsequence") {
-			s.missing("partículas en fila entre puntos de control")
-		}
+		ps.audio = audioRespOf(ps)
+		d.sound = d.sound || ps.audio.mode != 0
 		d.inits = append(d.inits, ps)
 	}
 	for _, e := range raw.Operator {
 		ps := paramSet{name: str(e["name"]), p: e}
+		ps.audio = audioRespOf(ps)
+		d.sound = d.sound || ps.audio.mode != 0
 		d.ops = append(d.ops, ps)
 	}
 	for _, e := range raw.Renderer {
@@ -215,8 +304,8 @@ func (s *Scene) loadParticle(file string, depth int) (*particleDef, error) {
 		case "rope":
 			d.render = "rope"
 		case "ropetrail":
-			d.render = "rope"
-			s.missing("estelas de cuerda en partículas (se dibujan como cuerda)")
+			d.render = "ropetrail"
+			d.trailLen = max(ps.num("length", 0.5), 0.02)
 		}
 	}
 	for _, c := range raw.ControlPoint {
@@ -226,6 +315,7 @@ func (s *Scene) loadParticle(file string, depth int) (*particleDef, error) {
 			continue
 		}
 		d.mouseCP[id] = int(ps.num("flags", 0))&1 != 0 || c["locktopointer"] == true
+		d.cpWorld[id] = int(ps.num("flags", 0))&2 != 0
 		d.cpOffset[id] = ps.vec("offset", [3]float64{}, false)
 	}
 	if depth < 4 {
@@ -243,10 +333,12 @@ func (s *Scene) loadParticle(file string, depth int) (*particleDef, error) {
 			if kind == "" {
 				kind = "static"
 			}
+			d.sound = d.sound || def.sound
 			d.children = append(d.children, childDef{def: def, kind: kind, origin: ps.vec("origin", [3]float64{}, false),
 				maxCount: int(ps.num("maxcount", 20)), probability: ps.num("probability", 1)})
 		}
 	}
+	s.usesSound = s.usesSound || d.sound
 	return d, nil
 }
 
@@ -278,6 +370,7 @@ type particle struct {
 	age, life   float64
 	frame       float64 // fotograma al azar (0…1)
 	rnd         [8]float64
+	trail       [][3]float64 // ropetrail: por dónde pasó (de la más vieja a la más nueva)
 	// calculados en cada paso
 	size, alpha float64
 	color       [3]float64
@@ -294,7 +387,50 @@ type particleSim struct {
 	fired    []bool
 	nextID   uint64
 	children []*childSim
-	mouse    *[3]float64 // el ratón en coordenadas del sistema (solo en vivo, con el ratón sobre el escritorio)
+	mouse    *[3]float64   // el ratón en coordenadas del sistema (solo en vivo, con el ratón sobre el escritorio)
+	sound    *audio.Levels // lo que suena (nil: silencio)
+	toLocal  *affine       // de la escena a la capa (para los puntos de control en coordenadas de la escena)
+	seq      map[int]int   // mapsequence…: por inicializador, cuántas partículas lleva
+}
+
+// cp da dónde está el punto de control i, en las coordenadas del sistema.
+func (p *particleSim) cp(i int) [3]float64 {
+	d := p.def
+	if p.mouse != nil && d.mouseCP[i] {
+		return [3]float64{p.mouse[0] + d.cpOffset[i][0], p.mouse[1] + d.cpOffset[i][1], p.mouse[2] + d.cpOffset[i][2]}
+	}
+	v := d.cpOffset[i]
+	if c := p.ov.cp[i]; c != nil {
+		v = *c
+	}
+	if d.cpWorld[i] && p.toLocal != nil {
+		v[0], v[1] = p.toLocal.apply(v[0], v[1])
+	}
+	return v
+}
+
+// sequence da dónde cae la siguiente partícula de un inicializador mapsequence…: de bounds[0] a bounds[1] en count
+// pasos, y después vuelve a empezar («repeat») o vuelve hacia atrás («mirror»).
+func (p *particleSim) sequence(k int, in paramSet) float64 {
+	if p.seq == nil {
+		p.seq = map[int]int{}
+	}
+	i := p.seq[k]
+	p.seq[k] = i + 1
+	n := max(int(in.num("count", 10)), 1)
+	b := in.vec("bounds", [3]float64{0, 1, 0}, false)
+	if n == 1 {
+		return b[0]
+	}
+	j := i % n
+	if str(in.p["limitbehavior"]) == "mirror" {
+		j = i % (2*n - 2)
+		if j >= n {
+			j = 2*n - 2 - j
+		}
+	}
+	t := float64(j) / float64(n-1)
+	return b[0] + (b[1]-b[0])*t
 }
 
 // childSim es un sistema hijo: uno (static) o uno por cada partícula del padre (event*).
@@ -349,7 +485,7 @@ func (p *particleSim) step(dt float64) {
 			p.fired[i] = true
 			n += int(e.instant * p.ov.count)
 		}
-		p.acc[i] += e.rate * p.ov.rate * p.ov.count * dt
+		p.acc[i] += e.rate * p.ov.rate * p.ov.count * dt * e.audio.at(p.sound)
 		k := math.Floor(p.acc[i])
 		p.acc[i] -= k
 		if e.onePerFrame {
@@ -435,9 +571,22 @@ func (p *particleSim) spawn(e emitterDef, at [3]float64) {
 		}
 	}
 
-	for _, in := range d.inits {
+	for k, in := range d.inits {
 		exp := in.num("exponent", 1)
 		switch in.name {
+		case "mapsequencebetweencontrolpoints": // en fila entre dos puntos de control (rayos, cadenas…)
+			t := p.sequence(k, in)
+			a, b := p.cp(int(in.num("controlpointstart", 0))&7), p.cp(int(in.num("controlpointend", 1))&7)
+			for i := range 3 {
+				pt.pos[i] = a[i] + (b[i]-a[i])*t
+			}
+		case "mapsequencearoundcontrolpoint": // en estrella alrededor de un punto de control
+			a := 2 * math.Pi * p.sequence(k, in)
+			v := p.randVec(in.vec("speedmin", [3]float64{}, false), in.vec("speedmax", [3]float64{}, false))
+			sin, cos := math.Sincos(a)
+			pt.vel[0] += v[0]*cos - v[1]*sin
+			pt.vel[1] += v[0]*sin + v[1]*cos
+			pt.vel[2] += v[2]
 		case "lifetimerandom":
 			pt.life = p.randExp(in.num("min", 1), in.num("max", 1), exp)
 		case "sizerandom":
@@ -453,8 +602,9 @@ func (p *particleSim) spawn(e emitterDef, at [3]float64) {
 			}
 		case "velocityrandom":
 			v := p.randVec(in.vec("min", [3]float64{}, false), in.vec("max", [3]float64{}, false))
+			k := in.audio.at(p.sound)
 			for i := range 3 {
-				pt.vel[i] += v[i]
+				pt.vel[i] += v[i] * k
 			}
 		case "rotationrandom":
 			pt.rot = p.randVec(in.vec("min", [3]float64{}, true), in.vec("max", [3]float64{0, 0, 2 * math.Pi}, true))
@@ -467,6 +617,7 @@ func (p *particleSim) spawn(e emitterDef, at [3]float64) {
 			n := noise1(p.time*in.num("timescale", 1)*2 + pt.rnd[7]*in.num("phasemax", 0))
 			a := base + in.num("offset", 0) + (n*2-1)*math.Pi*in.num("scale", 1)
 			sp := in.num("speedmin", 100) + (in.num("speedmax", 250)-in.num("speedmin", 100))*p.rng.Float64()
+			sp *= in.audio.at(p.sound)
 			pt.vel[0] += math.Cos(a) * sp
 			pt.vel[1] += math.Sin(a) * sp
 		}
@@ -582,7 +733,7 @@ func (p *particleSim) update(dt float64) {
 				mask := op.vec("mask", [3]float64{1, 1, 0}, false)
 				sc := op.num("scale", 0.005)
 				ts := op.num("timescale", 1)
-				sp := lerp(op.num("speedmin", 100), op.num("speedmax", 250), r(0))
+				sp := lerp(op.num("speedmin", 100), op.num("speedmax", 250), r(0)) * op.audio.at(p.sound)
 				ph := lerp(op.num("phasemin", 0), op.num("phasemax", 0), r(1))
 				t := p.time*ts*0.1 + ph
 				for i := range 3 {
@@ -611,7 +762,7 @@ func (p *particleSim) update(dt float64) {
 				dist = math.Sqrt(dist)
 				if dist > 1e-6 && dist < op.num("threshold", 128) {
 					for i := range 3 {
-						pt.vel[i] += dv[i] / dist * op.num("scale", 1) * dt
+						pt.vel[i] += dv[i] / dist * op.num("scale", 1) * op.audio.at(p.sound) * dt
 					}
 				}
 			case "vortex":
@@ -621,13 +772,20 @@ func (p *particleSim) update(dt float64) {
 				if out > in {
 					t = math.Max(0, math.Min(1, (dist-in)/(out-in)))
 				}
-				sp := lerp(op.num("speedinner", 100), op.num("speedouter", 0), t)
+				sp := lerp(op.num("speedinner", 100), op.num("speedouter", 0), t) * op.audio.at(p.sound)
 				if dist > 1e-6 {
 					x, y := pt.pos[0], pt.pos[1]
 					pt.pos[0] += -y / dist * sp * dt
 					pt.pos[1] += x / dist * sp * dt
 				}
 			}
+		}
+		if d.render == "ropetrail" { // apunta por dónde pasa: lo que dure la estela
+			keep := min(max(int(d.trailLen/dt)+1, 2), 240)
+			if len(pt.trail) >= keep {
+				pt.trail = append(pt.trail[:0:0], pt.trail[len(pt.trail)-keep+1:]...)
+			}
+			pt.trail = append(pt.trail, pt.pos)
 		}
 		live = append(live, pt)
 	}
@@ -684,7 +842,7 @@ func (p *particleSim) stepAt(dt float64, at [3]float64, emit bool) {
 				p.fired[i] = true
 				n += int(e.instant)
 			}
-			p.acc[i] += e.rate * p.ov.rate * dt
+			p.acc[i] += e.rate * p.ov.rate * dt * e.audio.at(p.sound)
 			k := math.Floor(p.acc[i])
 			p.acc[i] -= k
 			n += int(k)
@@ -794,6 +952,7 @@ func (s *Scene) parseParticle(o map[string]json.RawMessage) (*object, error) {
 	var file string
 	json.Unmarshal(o["id"], &obj.id)
 	json.Unmarshal(o["parent"], &obj.parent)
+	json.Unmarshal(o["attachment"], &obj.attachment)
 	json.Unmarshal(o["name"], &obj.name)
 	json.Unmarshal(o["particle"], &file)
 	obj.origin = parseProp(o["origin"], 0, 0, 0)
@@ -802,9 +961,6 @@ func (s *Scene) parseParticle(o map[string]json.RawMessage) (*object, error) {
 	if v, ok := o["visible"]; ok {
 		obj.visible = parseProp(v, 1).at(0)[0] != 0
 	}
-	if strings.Contains(string(o["instanceoverride"]), `"script"`) && strings.Contains(string(o["instanceoverride"]), `"script" : "`) {
-		s.missing("scripts (SceneScript)")
-	}
 	def, err := s.loadParticle(file, 0)
 	if err != nil {
 		s.missing("partículas con archivos que faltan")
@@ -812,6 +968,21 @@ func (s *Scene) parseParticle(o map[string]json.RawMessage) (*object, error) {
 	}
 	obj.particles = def
 	obj.override = parseOverrides(o["instanceoverride"])
+	// scripts en los cambios de la capa (p. ej. el ritmo de emisión que sigue a la música): se vuelven a leer en cada
+	// fotograma
+	if strings.Contains(string(o["instanceoverride"]), `"script"`) {
+		var m map[string]any
+		json.Unmarshal(o["instanceoverride"], &m)
+		for _, k := range slices.Sorted(maps.Keys(m)) {
+			if v, ok := m[k].(map[string]any); ok {
+				if src, _ := v["script"].(string); strings.TrimSpace(src) != "" {
+					props, _ := json.Marshal(v["scriptproperties"])
+					s.scripts = append(s.scripts, &scriptDef{obj: obj, prop: "const", src: src, props: props, consts: m, key: k})
+					obj.overrideRaw = m
+				}
+			}
+		}
+	}
 	h := fnv.New64a()
 	h.Write([]byte(file))
 	obj.seed = h.Sum64() ^ uint64(obj.id)*0x9E3779B97F4A7C15
@@ -838,10 +1009,27 @@ func (r *renderer) sim(o *object, t float64) *particleSim {
 		}
 		r.sims[o] = list
 	}
+	var snd *audio.Levels
+	if o.particles.sound {
+		snd = r.levels()
+	}
+	toLocal, ok := r.world(o, 0).inverse()
+	ov := o.override
+	if o.overrideRaw != nil {
+		ov = overridesFrom(o.overrideRaw)
+	}
+	best.each(func(s *particleSim) {
+		s.ov = ov
+		s.sound = snd
+		if ok {
+			s.toLocal = &toLocal
+		}
+	})
 	if r.mouseLive {
 		// el ratón, en las coordenadas del sistema de partículas
 		w := r.world(o, 0)
-		x, y := r.cursor[0]*r.s.Width-w[2], (1-r.cursor[1])*r.s.Height-w[5]
+		cx, cy := r.cursorWorld()
+		x, y := cx-w[2], cy-w[5]
 		if det := w[0]*w[4] - w[1]*w[3]; math.Abs(det) > 1e-9 {
 			m := [3]float64{(w[4]*x - w[1]*y) / det, (w[0]*y - w[3]*x) / det, 0}
 			best.each(func(s *particleSim) { s.mouse = &m })
@@ -879,6 +1067,57 @@ void main() {
 }
 `
 
+// Refracción (como el combo REFRACT de Wallpaper Engine): la partícula toma lo que hay detrás, desplazado según su
+// textura de normales (x en el alfa e y en el verde, con la máscara en el rojo; en las de dos canales, x en el verde e
+// y en el rojo), por «refract_amount», su opacidad y la máscara, y lo tiñe con su color.
+const refractVert = `#version 130
+attribute vec2 a_Position;
+attribute vec2 a_TexCoord;
+attribute vec4 a_Color;
+attribute vec4 a_Tangents;
+uniform float u_Amount;
+varying vec2 v_UV;
+varying vec4 v_Color;
+varying vec2 v_Screen;
+varying vec4 v_Tangents;
+void main() {
+	gl_Position = vec4(a_Position, 0.0, 1.0);
+	v_UV = a_TexCoord;
+	v_Color = a_Color;
+	v_Screen = a_Position * 0.5 + 0.5;
+	v_Tangents = a_Tangents * u_Amount;
+}
+`
+
+const refractFrag = `#version 130
+uniform sampler2D u_Tex;
+uniform sampler2D u_Normal;
+uniform sampler2D u_Frame;
+uniform int u_Channels;
+uniform int u_NormalChannels; // 0: sin textura de normales (no desplaza)
+varying vec2 v_UV;
+varying vec4 v_Color;
+varying vec2 v_Screen;
+varying vec4 v_Tangents;
+void main() {
+	vec4 t = texture2D(u_Tex, v_UV);
+	if (u_Channels == 1) t = vec4(1.0, 1.0, 1.0, t.r);
+	else if (u_Channels == 2) t = vec4(t.rrr, t.g);
+	vec4 c = t * v_Color;
+	vec2 off = vec2(0.0);
+	if (u_NormalChannels != 0) {
+		vec4 n = texture2D(u_Normal, v_UV);
+		vec2 xy = (u_NormalChannels == 2 ? n.gr : n.ag) * 2.0 - 1.0;
+		float mask = u_NormalChannels == 2 ? 1.0 : n.r;
+		off = v_Tangents.xy * xy.x + v_Tangents.zw * xy.y;
+		off.y = -off.y;
+		off *= mask * v_Color.a;
+	}
+	c.rgb *= texture2D(u_Frame, v_Screen + off).rgb;
+	gl_FragColor = c;
+}
+`
+
 // drawParticles dibuja las partículas de la capa sobre la escena.
 func (r *renderer) drawParticles(o *object) error {
 	if r.particleProg == nil {
@@ -889,10 +1128,10 @@ func (r *renderer) drawParticles(o *object) error {
 		r.particleProg = &program{id: id, loc: map[string]int32{}}
 	}
 	m := r.projection().mul(r.world(o, 0))
-	r.verts = r.verts[:0]
+	r.verts, r.ptans = r.verts[:0], r.ptans[:0]
 	var draws []particleDraw
 	r.sim(o, r.time).each(func(s *particleSim) {
-		if len(s.parts) == 0 || s.def.refract {
+		if len(s.parts) == 0 {
 			return
 		}
 		tex := r.white
@@ -908,7 +1147,14 @@ func (r *renderer) drawParticles(o *object) error {
 		first := len(r.verts) / 8
 		r.particleQuads(s, tex, m)
 		if n := len(r.verts)/8 - first; n > 0 {
-			draws = append(draws, particleDraw{tex: tex, additive: s.def.additive, first: first, count: n})
+			d := particleDraw{tex: tex, additive: s.def.additive, first: first, count: n}
+			if s.def.refract {
+				d.refract, d.amount = true, s.def.refractAmt
+				if s.def.normal != "" {
+					d.normal = r.texture(s.def.normal, "")
+				}
+			}
+			draws = append(draws, d)
 		}
 	})
 	if len(draws) == 0 {
@@ -927,12 +1173,13 @@ func (r *renderer) drawParticles(o *object) error {
 	gl.EnableVertexAttribArray(1)
 	gl.VertexAttribPointer(2, 4, glFloat, 0, 32, offsetPointer(ptr, 16))
 	gl.EnableVertexAttribArray(2)
+	refracts := false
 	for _, d := range draws {
-		if d.additive {
-			gl.BlendFuncSeparate(glSrcAlpha, glOne, glZero, glOne)
-		} else {
-			gl.BlendFuncSeparate(glSrcAlpha, glOneMinusSrcAlpha, glOne, glOneMinusSrcAlpha)
+		if d.refract {
+			refracts = true
+			continue
 		}
+		particleBlend(d.additive)
 		gl.BindTexture(glTexture2D, d.tex.gl.id)
 		gl.Uniform1i(p.location("u_Channels"), int32(d.tex.channels))
 		gl.DrawArrays(glTriangles, int32(d.first), int32(d.count))
@@ -940,6 +1187,74 @@ func (r *renderer) drawParticles(o *object) error {
 	gl.DisableVertexAttribArray(2)
 	gl.Disable(glBlend)
 	keepAlive(r.verts)
+	if refracts {
+		return r.drawRefraction(draws)
+	}
+	return nil
+}
+
+func particleBlend(additive bool) {
+	if additive {
+		gl.BlendFuncSeparate(glSrcAlpha, glOne, glZero, glOne)
+	} else {
+		gl.BlendFuncSeparate(glSrcAlpha, glOneMinusSrcAlpha, glOne, glOneMinusSrcAlpha)
+	}
+}
+
+// drawRefraction dibuja las partículas que deforman lo de detrás, después de las demás de la capa: copia la escena
+// una vez y la leen desplazada.
+func (r *renderer) drawRefraction(draws []particleDraw) error {
+	if r.refractProg == nil {
+		id, err := link(refractVert, refractFrag)
+		if err != nil {
+			return err
+		}
+		r.refractProg = &program{id: id, loc: map[string]int32{}}
+	}
+	r.takeSnapshot()
+	r.frame.bind()
+	gl.Enable(glBlend)
+	p := r.refractProg
+	gl.UseProgram(p.id)
+	gl.Uniform1i(p.location("u_Tex"), 0)
+	gl.Uniform1i(p.location("u_Normal"), 1)
+	gl.Uniform1i(p.location("u_Frame"), 2)
+	gl.ActiveTexture(glTexture0 + 2)
+	gl.BindTexture(glTexture2D, r.snapshot.tex.id)
+	ptr := unsafePointer(r.verts)
+	gl.VertexAttribPointer(0, 2, glFloat, 0, 32, ptr)
+	gl.EnableVertexAttribArray(0)
+	gl.VertexAttribPointer(1, 2, glFloat, 0, 32, offsetPointer(ptr, 8))
+	gl.EnableVertexAttribArray(1)
+	gl.VertexAttribPointer(2, 4, glFloat, 0, 32, offsetPointer(ptr, 16))
+	gl.EnableVertexAttribArray(2)
+	gl.VertexAttribPointer(3, 4, glFloat, 0, 16, unsafePointer(r.ptans))
+	gl.EnableVertexAttribArray(3)
+	for _, d := range draws {
+		if !d.refract {
+			continue
+		}
+		particleBlend(d.additive)
+		gl.Uniform1f(p.location("u_Amount"), float32(d.amount))
+		gl.ActiveTexture(glTexture0)
+		gl.BindTexture(glTexture2D, d.tex.gl.id)
+		gl.Uniform1i(p.location("u_Channels"), int32(d.tex.channels))
+		gl.ActiveTexture(glTexture0 + 1)
+		if d.normal != nil {
+			gl.BindTexture(glTexture2D, d.normal.gl.id)
+			gl.Uniform1i(p.location("u_NormalChannels"), int32(max(d.normal.channels, 1)))
+		} else {
+			gl.BindTexture(glTexture2D, r.white.gl.id)
+			gl.Uniform1i(p.location("u_NormalChannels"), 0)
+		}
+		gl.DrawArrays(glTriangles, int32(d.first), int32(d.count))
+	}
+	gl.DisableVertexAttribArray(3)
+	gl.DisableVertexAttribArray(2)
+	gl.ActiveTexture(glTexture0)
+	gl.Disable(glBlend)
+	keepAlive(r.verts)
+	keepAlive(r.ptans)
 	return nil
 }
 
@@ -947,6 +1262,9 @@ type particleDraw struct {
 	tex          *texture
 	additive     bool
 	first, count int
+	refract      bool
+	normal       *texture
+	amount       float64
 }
 
 // particleQuads añade los triángulos de las partículas de s (posición en el búfer, uv, color).
@@ -976,13 +1294,51 @@ func (r *renderer) particleQuads(s *particleSim, tex *texture, m affine) {
 		return float64(f.X) / w, float64(f.Y) / h, float64(f.Width) / w, float64(f.Height) / h
 	}
 	ob := d.overbright
+	var tan [4]float32 // los ejes de la partícula en la pantalla: derecha·(1,0), arriba·(1,0), derecha·(0,1), arriba·(0,1)
 	vertex := func(x, y, u, v float64, c [4]float32) {
 		cx, cy := m.apply(x, y)
 		r.verts = append(r.verts, float32(cx), float32(cy), float32(u), float32(v), c[0], c[1], c[2], c[3])
+		r.ptans = append(r.ptans, tan[0], tan[1], tan[2], tan[3])
 	}
 	colorOf := func(pt *particle) [4]float32 {
 		return [4]float32{float32(pt.color[0] * ob), float32(pt.color[1] * ob), float32(pt.color[2] * ob),
 			float32(math.Max(0, math.Min(1, pt.alpha)))}
+	}
+	if d.render == "ropetrail" {
+		// cada partícula, con la estela de por dónde pasó: fina y transparente en la cola, entera en la cabeza
+		for i := range s.parts {
+			pt := &s.parts[i]
+			c := colorOf(pt)
+			n := len(pt.trail)
+			if n < 2 || c[3] <= 0.002 || pt.size <= 0 {
+				continue
+			}
+			u0, v0, du, dv := uvOf(pt)
+			for j := 0; j+1 < n; j++ {
+				a, b := pt.trail[j], pt.trail[j+1]
+				dx, dy := b[0]-a[0], b[1]-a[1]
+				l := math.Hypot(dx, dy)
+				if l < 1e-6 {
+					continue
+				}
+				nx, ny := -dy/l, dx/l
+				tan = [4]float32{float32(dx / l), float32(nx), float32(dy / l), float32(ny)}
+				fa, fb := float64(j)/float64(n-1), float64(j+1)/float64(n-1)
+				ca, cb := c, c
+				ca[3], cb[3] = c[3]*float32(fa), c[3]*float32(fb)
+				ha, hb := pt.size/2*fa, pt.size/2*fb
+				p := [4][2]float64{{a[0] + nx*ha, a[1] + ny*ha}, {a[0] - nx*ha, a[1] - ny*ha},
+					{b[0] + nx*hb, b[1] + ny*hb}, {b[0] - nx*hb, b[1] - ny*hb}}
+				ua, ub := u0+du*fa, u0+du*fb
+				vertex(p[0][0], p[0][1], ua, v0, ca)
+				vertex(p[1][0], p[1][1], ua, v0+dv, ca)
+				vertex(p[2][0], p[2][1], ub, v0, cb)
+				vertex(p[2][0], p[2][1], ub, v0, cb)
+				vertex(p[1][0], p[1][1], ua, v0+dv, ca)
+				vertex(p[3][0], p[3][1], ub, v0+dv, cb)
+			}
+		}
+		return
 	}
 	if d.render == "rope" {
 		for i := 0; i+1 < len(s.parts); i++ {
@@ -993,6 +1349,7 @@ func (r *renderer) particleQuads(s *particleSim, tex *texture, m affine) {
 				continue
 			}
 			nx, ny := -dy/l, dx/l
+			tan = [4]float32{float32(dx / l), float32(nx), float32(dy / l), float32(ny)}
 			ca, cb := colorOf(a), colorOf(b)
 			ha, hb := a.size/2, b.size/2
 			u0, v0, du, dv := uvOf(a)
@@ -1027,6 +1384,8 @@ func (r *renderer) particleQuads(s *particleSim, tex *texture, m affine) {
 			sin, cos := math.Sincos(pt.rot[2])
 			rx, ry, ux, uy = cos, -sin, sin, cos
 		}
+		ul := math.Max(math.Hypot(ux, uy), 1e-6) // (en las estelas, «arriba» va estirado)
+		tan = [4]float32{float32(rx), float32(ux / ul), float32(ry), float32(uy / ul)}
 		sz := pt.size
 		h := sz * ratio
 		u0, v0, du, dv := uvOf(pt)

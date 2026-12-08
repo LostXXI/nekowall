@@ -380,7 +380,8 @@ ScrollView {
             text: "Escenas en vivo"
             enabled: Bridge.sceneSettings.desktopLive === true && !Bridge.sceneSettings.oldGpu
             checked: Bridge.sceneSettings.live === true && enabled
-            onToggled: Bridge.setSceneSettings(checked, Bridge.sceneSettings.fps, Bridge.sceneSettings.quality)
+            onToggled: Bridge.setSceneSettings(checked, Bridge.sceneSettings.fps, Bridge.sceneSettings.quality,
+                                               Bridge.sceneSettings.sound !== false)
         }
         Hint {
             visible: Bridge.sceneSettings.oldGpu === true
@@ -393,18 +394,77 @@ ScrollView {
             ComboBox {
                 model: ["15", "30", "60"]
                 currentIndex: Math.max(0, model.indexOf(String(Bridge.sceneSettings.fps || 30)))
-                onActivated: (i) => Bridge.setSceneSettings(Bridge.sceneSettings.live, Number(model[i]), Bridge.sceneSettings.quality)
+                onActivated: (i) => Bridge.setSceneSettings(Bridge.sceneSettings.live, Number(model[i]), Bridge.sceneSettings.quality,
+                                                            Bridge.sceneSettings.sound !== false)
             }
             Texto { text: "Calidad"; Layout.fillWidth: false; Layout.leftMargin: 12 }
             ComboBox {
                 readonly property var values: [0.5, 0.75, 1]
                 model: ["50 %", "75 %", "100 %"]
                 currentIndex: Math.max(0, values.indexOf(Bridge.sceneSettings.quality || 1))
-                onActivated: (i) => Bridge.setSceneSettings(Bridge.sceneSettings.live, Bridge.sceneSettings.fps, values[i])
+                onActivated: (i) => Bridge.setSceneSettings(Bridge.sceneSettings.live, Bridge.sceneSettings.fps, values[i],
+                                                            Bridge.sceneSettings.sound !== false)
             }
         }
+        Casilla {
+            text: "Reaccionar al sonido"
+            enabled: Bridge.sceneSettings.live === true && Bridge.sceneSettings.desktopLive === true
+            checked: Bridge.sceneSettings.sound !== false && enabled
+            onToggled: Bridge.setSceneSettings(Bridge.sceneSettings.live, Bridge.sceneSettings.fps, Bridge.sceneSettings.quality, checked)
+        }
+        Casilla {
+            text: "Mostrar lo que suena en los reproductores"
+            enabled: Bridge.sceneSettings.live === true && Bridge.sceneSettings.desktopLive === true
+            checked: Bridge.sceneSettings.media !== false && enabled
+            onToggled: Bridge.setSceneSettings(Bridge.sceneSettings.live, Bridge.sceneSettings.fps, Bridge.sceneSettings.quality,
+                                               Bridge.sceneSettings.sound !== false, checked)
+        }
+        Casilla {
+            id: cameraBox
+            text: "La cámara sigue al ratón"
+            enabled: Bridge.sceneSettings.live === true && Bridge.sceneSettings.desktopLive === true
+            checked: Bridge.sceneSettings.camera === true && enabled
+            onToggled: Bridge.setSceneSettings(Bridge.sceneSettings.live, Bridge.sceneSettings.fps, Bridge.sceneSettings.quality,
+                                               Bridge.sceneSettings.sound !== false, undefined, checked)
+        }
+        RowLayout {
+            spacing: 8
+            enabled: cameraBox.checked
+            Label {
+                text: "Fuerza"
+                opacity: cameraBox.checked ? 0.8 : 0.4
+            }
+            Slider {
+                id: cameraSlider
+                from: 105; to: 130; stepSize: 1
+                value: Bridge.sceneSettings.cameraZoom || 110
+                Layout.preferredWidth: win.em * 10
+                onMoved: cameraTimer.restart()
+                Accessible.name: "Fuerza de la cámara que sigue al ratón"
+            }
+            Label {
+                text: Math.round(cameraSlider.value) + " %"
+                opacity: cameraBox.checked ? 0.8 : 0.4
+            }
+        }
+        Timer {                                  // la fuerza se guarda al dejar de mover el control
+            id: cameraTimer
+            interval: 400
+            onTriggered: Bridge.setSceneSettings(Bridge.sceneSettings.live, Bridge.sceneSettings.fps, Bridge.sceneSettings.quality,
+                                                 Bridge.sceneSettings.sound !== false, undefined, cameraBox.checked,
+                                                 Math.round(cameraSlider.value))
+        }
         Hint {
-            text: "Menos fotogramas o menos calidad gastan menos batería y gráfica. Los cambios se ven al volver a poner la escena."
+            text: "Con «La cámara sigue al ratón», la escena se ve un poco ampliada y la vista se desliza hacia donde va el "
+                  + "ratón, como si una cámara lo siguiera; la fuerza es cuánto se amplía (más fuerza, más recorrido). Se nota "
+                  + "al momento, y cada escena puede tener la suya en sus opciones."
+        }
+        Hint {
+            text: "Las escenas que se mueven con la música escuchan lo que suena en el equipo mientras se ven (no se graba "
+                  + "nada). Las que muestran la canción (título, portada, barra de progreso) la leen de los reproductores "
+                  + "(Spotify, el navegador, Elisa, VLC…). La música y los sonidos que traen algunas escenas suenan si está activado «Reproducir el sonido "
+                  + "de los vídeos», con ese volumen. Menos fotogramas o menos calidad gastan menos batería y gráfica. Los cambios se ven al volver a "
+                  + "poner la escena."
         }
 
         SectionTitle { text: "Cuenta de Steam" }

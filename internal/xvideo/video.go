@@ -352,7 +352,7 @@ func startPlayer(m backend.Monitor, video string, window []string, s pause.Setti
 	// Una escena: mpv lee su tubería, en la que se dibuja en vivo.
 	file, extra := video, []string(nil)
 	if livefeed.Is(video) {
-		fifo, err := livefeed.Start(video, m)
+		fifo, err := livefeed.Start(video, m, "")
 		if err != nil {
 			return nil, err
 		}

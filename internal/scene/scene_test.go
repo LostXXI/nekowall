@@ -195,9 +195,9 @@ func TestRenderAll(t *testing.T) {
 }
 
 func TestFixHLSL(t *testing.T) {
-	in := "varying vec2 v_TexCoord\nuniform float g_X; // {\"a\":1}\nvec3 c = texSample2D(g_Texture0, frac(uv * (1.0 + a)));\nvec4 d = texSample2D(g_Texture0, uv);\nfloat m = texSample2D(g_Texture1, uv).r;\n"
+	in := "varying vec2 v_TexCoord\nuniform float g_X; // {\"a\":1}\nvec3 c = texSample2D(g_Texture0, frac(uv * (1.0 + a)));\nvec4 d = texSample2D(g_Texture0, uv);\nfloat m = texSample2D(g_Texture1, uv).r;\n#elif SAMPLES == 32; // x\n"
 	out := fixHLSL(in)
-	for _, want := range []string{"varying vec2 v_TexCoord;", "uniform float g_X; // {", "frac(uv * (1.0 + a))).rgb;", "vec4 d = texSample2D(g_Texture0, uv);", ".r;\n"} {
+	for _, want := range []string{"varying vec2 v_TexCoord;", "uniform float g_X; // {", "frac(uv * (1.0 + a))).rgb;", "vec4 d = texSample2D(g_Texture0, uv);", ".r;\n", "#elif SAMPLES == 32 // x\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("falta %q en:\n%s", want, out)
 		}

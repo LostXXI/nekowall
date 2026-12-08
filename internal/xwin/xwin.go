@@ -254,8 +254,10 @@ func SetBackground(pixels []byte, w, h int) (uint32, error) {
 // Pointer lee la posición del ratón en la pantalla (para las escenas en vivo, que se consultan cada fotograma: mantiene
 // la conexión abierta). Nil si no hay X11.
 type Pointer struct {
-	c    *xgb.Conn
-	root xproto.Window
+	c            *xgb.Conn
+	root         xproto.Window
+	typ, typDesk xproto.Atom
+	desk         map[xproto.Window]bool // ventanas ya miradas: ¿son el escritorio?
 }
 
 func NewPointer() *Pointer {
@@ -263,19 +265,77 @@ func NewPointer() *Pointer {
 	if err != nil {
 		return nil
 	}
-	return &Pointer{c: c, root: xproto.Setup(c).DefaultScreen(c).Root}
+	p := &Pointer{c: c, root: xproto.Setup(c).DefaultScreen(c).Root, desk: map[xproto.Window]bool{}}
+	p.typ, p.typDesk = atom(c, "_NET_WM_WINDOW_TYPE"), atom(c, "_NET_WM_WINDOW_TYPE_DESKTOP")
+	return p
 }
 
-// At es la posición del ratón sobre el escritorio entero.
-func (p *Pointer) At() (x, y int, ok bool) {
+func atom(c *xgb.Conn, name string) xproto.Atom {
+	r, err := xproto.InternAtom(c, false, uint16(len(name)), name).Reply()
+	if err != nil {
+		return 0
+	}
+	return r.Atom
+}
+
+// PointerState es el ratón: dónde está, si el botón izquierdo está pulsado y si está sobre el escritorio (la raíz o
+// una ventana de tipo escritorio, como la de los iconos de Caja, PCManFM o xfdesktop) y no sobre una ventana.
+type PointerState struct {
+	X, Y          int
+	Down, Desktop bool
+}
+
+// State lee el ratón.
+func (p *Pointer) State() (PointerState, bool) {
 	if p == nil {
-		return 0, 0, false
+		return PointerState{}, false
 	}
 	r, err := xproto.QueryPointer(p.c, p.root).Reply()
 	if err != nil || !r.SameScreen {
-		return 0, 0, false
+		return PointerState{}, false
 	}
-	return int(r.RootX), int(r.RootY), true
+	return PointerState{X: int(r.RootX), Y: int(r.RootY), Down: r.Mask&xproto.KeyButMaskButton1 != 0,
+		Desktop: r.Child == 0 || p.isDesktop(r.Child)}, true
+}
+
+// isDesktop dice si la ventana de primer nivel w es el escritorio: ella o, si es el marco del gestor de ventanas,
+// lo que lleva dentro (hasta dos niveles).
+func (p *Pointer) isDesktop(w xproto.Window) bool {
+	if v, ok := p.desk[w]; ok {
+		return v
+	}
+	var look func(w xproto.Window, depth int) bool
+	look = func(w xproto.Window, depth int) bool {
+		if r, err := xproto.GetProperty(p.c, false, w, p.typ, xproto.AtomAtom, 0, 16).Reply(); err == nil {
+			for i := 0; i+4 <= len(r.Value); i += 4 {
+				if xproto.Atom(xgb.Get32(r.Value[i:])) == p.typDesk {
+					return true
+				}
+			}
+			if r.ValueLen > 0 {
+				return false // tiene tipo y no es escritorio
+			}
+		}
+		if depth >= 2 {
+			return false
+		}
+		t, err := xproto.QueryTree(p.c, w).Reply()
+		if err != nil {
+			return false
+		}
+		for _, c := range t.Children {
+			if look(c, depth+1) {
+				return true
+			}
+		}
+		return false
+	}
+	if len(p.desk) > 256 {
+		clear(p.desk)
+	}
+	v := look(w, 0)
+	p.desk[w] = v
+	return v
 }
 
 func (p *Pointer) Close() {

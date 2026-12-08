@@ -266,10 +266,11 @@ En Void: `sudo xbps-install -S mpvpaper swaybg wlr-randr lswt layer-shell-qt qt6
 
 Después de compilar, `~/.local/bin/nekowall wlr-shortcut --gui ~/.local/bin/nekowall-gui` deja el fondo
 restaurándose al iniciar sesión y el atajo **Meta+Alt+W**: en **Wayfire**, en `wayfire.ini` (`[autostart]` y `[command]`);
-en **sway**, en `~/.config/sway/config`; en **labwc**, en `~/.config/labwc/autostart` y `rc.xml`. En sway y labwc es un bloque
-marcado «NekoWall (inicio…)» … «NekoWall (fin)»; si no tenías ese archivo, se parte del del sistema. En Hyprland y river el
-arranque va por el autostart XDG y el atajo se añade a mano; en Hyprland:
-`bind = SUPER ALT, W, exec, ~/.local/bin/nekowall-gui --hud`.
+en **sway**, en `~/.config/sway/config`; en **labwc**, en `~/.config/labwc/autostart` y `rc.xml`; en **Hyprland**, en
+`~/.config/hypr/hyprland.lua` (las versiones nuevas, con `hl.on("hyprland.start", …)` y `hl.bind("SUPER + ALT + W", …)`) o
+en `hyprland.conf` (las anteriores, con `exec-once` y `bind`). En sway, labwc e Hyprland es un bloque marcado
+«NekoWall (inicio…)» … «NekoWall (fin)»; si no tenías ese archivo, se parte del del sistema. En river el arranque va por
+el autostart XDG y el atajo se añade a mano.
 
 #### Cómo funciona con wlroots
 
@@ -643,13 +644,76 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     vida, tamaño, opacidad, velocidad, color y brillo; un color distinto del blanco sustituye al de las partículas). Se
     simulan en la CPU a paso fijo (1/fps) y de forma determinista, empezando unos segundos antes (lo que dure una
     partícula, hasta 20 s, o su «starttime») para que el vídeo no empiece vacío; el fundido del final usa una segunda
-    simulación idéntica, así el bucle enlaza. No se simula lo que sigue al ratón ni la reacción al sonido; las partículas
-    que deforman el fondo (refracción) no se dibujan. Probado con las 42 escenas con partículas de una biblioteca real y
-    comparado con las vistas previas de sus autores.
-  - **Lo que aún no dibuja:** textos y relojes, scripts (SceneScript), marionetas (`.mdl`), luces, vídeos
-    dentro de la escena, modos de mezcla de color y algunos efectos de terceros con código que solo acepta HLSL. Se
-    graba sin ellos y se avisa: antes de descargar si la escena ya está en el equipo, y al terminar si no. El sonido y
-    lo que sigue al ratón no tienen sentido en un vídeo.
+    simulación idéntica, así el bucle enlaza. En vivo, las que siguen al ratón van con él y las que reaccionan al
+    sonido salen a su ritmo. Las que deforman lo de detrás (burbujas, gotas: refracción) leen una copia de la escena
+    desplazada según su textura de normales; también hay partículas en fila entre dos puntos (rayos eléctricos), en
+    estrella alrededor de un punto y con estela (estrellas fugaces). Probado con las 42 escenas
+    con partículas de una biblioteca real y comparado con las vistas previas de sus autores.
+  - **En vivo** (si el escritorio sabe; si no, el bucle grabado): la escena se dibuja en cada momento con el ratón
+    (paralaje, efectos y partículas que lo siguen, scripts) y el **sonido**. El **paralaje** (el efecto 3D: las capas
+    se desplazan con el ratón según su profundidad) mueve cada capa, con el ratón en un borde de la pantalla,
+    profundidad × cantidad × influencia del ratón × media escena: así las escenas más altas que la pantalla se
+    recorren de arriba abajo, como en Wallpaper Engine. Las capas enganchadas a otra se mueven con ella (no tienen
+    profundidad propia). En X11 y en KDE Plasma sigue al ratón también encima de las ventanas: en Plasma (Wayland
+    no deja a ningún programa saber dónde está el ratón) KWin se lo cuenta al fondo con un pequeño script que se
+    carga mientras hay una escena puesta y se quita con ella, sin tocar la configuración de KWin (como mucho 30
+    avisos por segundo, y solo cuando el ratón se mueve). En los demás compositores Wayland (sway, Wayfire,
+    Hyprland, niri…), solo sobre el escritorio: encima de una ventana se queda donde estaba. Los clics y los
+    eventos de las capas, en todos, solo sobre el escritorio. **La cámara sigue al ratón** (opción de NekoWall:
+    Wallpaper Engine no la tiene; Ajustes → Escenas, apagada de serie, y en las opciones de cada escena «como en
+    Ajustes», «sí» con su propia fuerza o «no»): la escena se ve ampliada (fuerza 105–130 %, 110 % de serie) y la
+    vista se desliza suave hacia donde va el ratón (alcanza la mitad del camino en unos 0,25 s). Con el ratón en
+    un borde, ese borde de la vista coincide con el de la escena sin cámara: nunca asoman bordes vacíos. Va en la
+    proyección, así que todo se sigue dibujando a la resolución de la pantalla (nítido), y los clics, los scripts,
+    los efectos y las partículas que siguen al ratón miden con la misma vista. Se suma al paralaje del autor y
+    funciona en cualquier escena, lo tenga o no. Los cambios se notan al momento, sin volver a poner la escena; la
+    vista previa de las opciones la muestra con el ratón en el centro. Sonido: lo que suena en la salida por defecto se
+    escucha con `pw-record` (PipeWire) o `parec` (PulseAudio), solo mientras se ve una escena que lo usa (efectos
+    «shake» y «pulse» con respuesta al audio, partículas, visualizadores hechos con scripts o shaders propios), y se
+    deja de escuchar a los 3 s de pausarse. No se graba ni se guarda nada: se analizan los últimos ~40 ms (FFT propia
+    en 16, 32 y 64 bandas, de graves a agudos, escaladas a lo fuerte que sonó hace poco). Se puede apagar en *Ajustes →
+    Escenas → Reaccionar al sonido* o con `nekowall scene settings --sound off`.
+    La **música y los sonidos que traen** algunas escenas (lluvia, truenos, reproductores hechos con scripts) suenan
+    con mpv, con el mismo ajuste que el sonido de los vídeos (apagado de serie) y su volumen, que se puede cambiar con
+    la escena puesta; se pausan cuando la escena deja de verse. Los archivos se sacan del paquete a
+    `$XDG_RUNTIME_DIR/nekowall/sonidos-*` (en memoria) solo si van a sonar, y se borran al quitar la escena.
+    Los **clics** (botones, menús y ventanas que se arrastran en algunas escenas) llegan con el botón izquierdo solo
+    cuando se pulsa sobre el escritorio: un clic sobre una ventana o un panel no toca la escena (en X11 se mira qué
+    hay bajo el ratón; en Wayland y en Plasma lo dice el propio escritorio). Responden las capas que esperan esos
+    clics, aunque haya una decoración encima, como en Wallpaper Engine. Lo que los scripts guardan (`localStorage`:
+    qué botón se pulsó, dónde se dejó una ventana) se recuerda entre sesiones, en `~/.local/share/nekowall/escenas/`.
+    Los scripts también pueden cambiar con la música el ritmo de las partículas, encender y apagar efectos y
+    ajustar el resplandor de la escena.
+  - **Integración multimedia** (10 de 80 escenas: reproductores, títulos, portadas): en vivo, las escenas que la usan
+    saben qué suena en los reproductores del escritorio (Spotify, el navegador, Elisa, VLC… cualquiera que hable
+    MPRIS, el estándar de Linux) y lo reciben sus scripts como en Wallpaper Engine: título, artista, disco, si suena
+    o está en pausa, por dónde va (una vez por segundo) y los colores de la portada (el principal, el segundo, el
+    tercero, uno para escribir encima y el de más contraste). Las capas con la portada (`$mediaThumbnail`, y la
+    anterior para los fundidos) la muestran; sin nada sonando se ve la imagen del autor. Se lee por D-Bus con un
+    cliente propio, solo mientras se ve una escena que lo usa; no controla los reproductores ni guarda nada. La
+    portada se lee del archivo que da el reproductor o se baja de su dirección (Spotify la tiene en internet), solo
+    si la escena la muestra. Si hay varios, manda el que empezó a sonar el último. Se puede apagar en *Ajustes →
+    Escenas → Mostrar lo que suena en los reproductores* o con `nekowall scene settings --media off`.
+    Los scripts también ponen en marcha las animaciones de la escena (`getAnimation`: `play`, `stop`, `pause`,
+    `setFrame`), como las que hacen aparecer la portada nueva.
+  - **Resplandor (bloom)**: lo más claro de la escena se desenfoca y se suma encima, con los shaders de Wallpaper
+    Engine. Las escenas «HDR» se dibujan en coma flotante (lo que brilla más que el blanco resplandece) y su
+    resplandor se calcula en luz lineal; su brillo cuadra con las vistas previas de los autores.
+  - **Vídeos dentro de la escena** (en algunas, el fondo entero es un vídeo 4K): ffmpeg lo decodifica en bucle al
+    tamaño en que se dibuja; el vídeo se guarda una vez en `~/.cache/nekowall/videos-de-escenas/` (los que no se usan
+    en un mes se borran). Los **rayos de luz** (capas de forma con el efecto `lightshafts`) se dibujan: su luz se
+    suma a la escena.
+  - **Marionetas** (el «puppet warp» de Wallpaper Engine: pelo que se mece, respiración, parpadeos, colas): la
+    imagen se deforma con su esqueleto y sus animaciones, que se mezclan o se suman según sus capas de animación
+    (con su ritmo, peso y visibilidad, también las ligadas a opciones). Los efectos se aplican a la imagen sin
+    deformar, como en Wallpaper Engine (sus máscaras están pintadas sobre ella), y la malla se pone al final: así
+    se montan también las marionetas hechas como recortables (cara, flequillo y mano repartidos por la imagen).
+    Las capas enganchadas a un punto del esqueleto lo siguen; los huesos con físicas rebotan (un muelle con la masa,
+    rigidez y rozamiento del autor), y los scripts pueden mover huesos (arrastrarlos con el ratón), darles impulsos
+    y manejar las capas de animación (`getAnimationLayer`, `createAnimationLayer`, `playSingleAnimation`).
+  - **Lo que aún no dibuja:** las deformaciones por vértice de algunas marionetas («blend shapes»; la malla se ve
+    sin ellas) y algunos efectos de terceros con código que solo acepta HLSL. Se dibuja sin ello y se avisa:
+    antes de descargar si la escena ya está en el equipo, y al terminar si no.
 - **Fondos web y programas:** no se pueden usar.
 
 ## Gráficas antiguas

@@ -206,10 +206,14 @@ func valueText(v any) string {
 	return fmt.Sprint(v)
 }
 
+// truthy lee un sí/no: true, un número distinto de 0, un texto que no sea «0» ni «false», o {"value": …} (ligado a una
+// opción, con animación…).
 func truthy(v any) bool {
 	switch x := v.(type) {
 	case bool:
 		return x
+	case map[string]any:
+		return truthy(x["value"])
 	case float64:
 		return x != 0
 	case string:
