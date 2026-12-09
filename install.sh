@@ -550,7 +550,10 @@ if [ -x "$BIN/nekowall" ] || [ -d "$CONF/nekowall" ] || [ -d "$DATOS/nekowall" ]
                 hacer "$BIN/nekowall" $e-desktop-icons off --gui "$BIN/nekowall-gui" || true
             fi
         done
-        hacer "$BIN/nekowall" x11-shortcut --remove || true   # XFCE, LXQt, i3, Openbox, sway, labwc…
+        # XFCE, LXQt, i3, Openbox, sway, labwc… (las versiones que no conocen la orden no los ponían: no hay nada que quitar)
+        if "$BIN/nekowall" help 2>&1 | grep -q 'x11-shortcut'; then
+            hacer "$BIN/nekowall" x11-shortcut --remove || true
+        fi
     fi
     # Sus programas instalados (vídeos de fondo, escenas, la ventana; una portable de NekoWall en marcha no se toca). Los
     # patrones empiezan por el programa: no alcanzan a un editor o una terminal que tenga «nekowall» en su orden.
