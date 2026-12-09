@@ -144,6 +144,9 @@ prueba, expulsarlo y qué hacer si no abre).
 
 **Actualizar:** dentro de la carpeta `wlselector`, ejecuta `git pull` y después `./install.sh`.
 
+**Icono propio:** guarda tu imagen como `~/.local/share/icons/hicolor/256x256/apps/wlselector.png` y vuelve a ejecutar
+`./install.sh`: el menú, el escritorio y la barra de tareas usan tu icono en vez del genérico de fondos.
+
 ### Actualizar desde NekoWall
 
 WLSelector se llamaba NekoWall. En la carpeta del código de siempre, `git pull` y `./install.sh` (GitHub redirige
@@ -154,11 +157,14 @@ el repositorio viejo al nuevo). El instalador lo ve y muda lo tuyo:
 - Se quitan el programa `nekowall`, su arranque y sus atajos, y se ponen los de WLSelector (Meta+Alt+W sigue igual;
   en KDE, cierra sesión y vuelve a entrar una vez). En KDE, si tenías NekoWall fijado en la barra de tareas, en su
   sitio queda WLSelector.
-- El fondo de cada pantalla se vuelve a poner, ya con WLSelector.
+- Si te habías puesto un **icono propio** para NekoWall (`nekowall.png` en `~/.local/share/icons`), pasa a llamarse
+  `wlselector.png` y WLSelector lo usa en el menú, en el escritorio y en la barra de tareas.
+- El fondo de cada pantalla se vuelve a poner, ya con WLSelector (en KDE, también el de las pantallas que ahora no
+  están conectadas).
 - **Tu carpeta de fondos sigue siendo `~/Pictures/nekowallpapers`**: no se mueve ni se renombra (las instalaciones
   nuevas usan `~/Pictures/WLSelector`).
 
-La versión portable hace lo mismo con su carpeta `datos` la primera vez que la abres.
+La versión portable muda sus ajustes, su biblioteca y su SteamCMD (la carpeta `datos`) la primera vez que la abres.
 
 **Desinstalar:** en cualquier carpeta,
 

@@ -400,7 +400,8 @@ ln -sf ../applications/wlselector.desktop ~/.local/share/kglobalaccel/wlselector
 ```
 
 **Icono propio:** guarda tu imagen como `~/.local/share/icons/hicolor/256x256/apps/wlselector.png` y vuelve a ejecutar
-`./install.sh` (o pon `Icon=wlselector` en el acceso). El instalador la usa y no la cambia al actualizar.
+`./install.sh` (o pon `Icon=wlselector` en el acceso). El instalador la usa y no la cambia al actualizar. Si te habías
+puesto uno para NekoWall (`nekowall.png`, el nombre de antes), el instalador lo renombra a `wlselector.png`.
 
 ## Versión
 

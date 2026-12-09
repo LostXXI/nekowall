@@ -632,10 +632,29 @@ if [ "$ESCRITORIO" = kde ]; then
 fi
 
 # El icono: si hay uno llamado «wlselector» en los temas (el que se haya puesto el usuario), ese; si no, el genérico de fondos.
-ICONO=preferences-desktop-wallpaper
-for d in "${XDG_DATA_HOME:-$HOME/.local/share}/icons" "$HOME/.icons" /usr/local/share/icons /usr/share/icons; do
+# El que se había puesto para NekoWall, su nombre de antes («nekowall»), pasa a llamarse «wlselector»: en sus carpetas de
+# iconos se renombra (y se rehace la caché de iconos de GTK, si la había); en las del sistema se usa con su nombre.
+ICONO=""
+for d in "${XDG_DATA_HOME:-$HOME/.local/share}/icons" "$HOME/.icons"; do
     if [ -n "$(find "$d" \( -name wlselector.png -o -name wlselector.svg \) 2>/dev/null | head -n 1)" ]; then ICONO=wlselector; break; fi
+    VIEJOS=$(find "$d" \( -name nekowall.png -o -name nekowall.svg \) 2>/dev/null || true)
+    [ -n "$VIEJOS" ] || continue
+    printf '%s\n' "$VIEJOS" | while IFS= read -r f; do hacer mv "$f" "$(dirname "$f")/wlselector.${f##*.}"; done
+    for c in "$d"/*/icon-theme.cache; do
+        if [ -f "$c" ] && command -v gtk-update-icon-cache >/dev/null 2>&1; then
+            hacer gtk-update-icon-cache -f -q -t "$(dirname "$c")" || true
+        fi
+    done
+    ICONO=wlselector
+    break
 done
+for n in wlselector nekowall; do
+    [ -z "$ICONO" ] || break
+    for d in /usr/local/share/icons /usr/share/icons; do
+        if [ -n "$(find "$d" \( -name $n.png -o -name $n.svg \) 2>/dev/null | head -n 1)" ]; then ICONO=$n; break; fi
+    done
+done
+[ -n "$ICONO" ] || ICONO=preferences-desktop-wallpaper
 
 DESKTOP=$(sed "s|^Exec=wlselector-gui|Exec=$BIN/wlselector-gui|; s|^Icon=.*|Icon=$ICONO|" "$DIR/packaging/wlselector.desktop")
 if [ "$SIMULAR" = 1 ]; then
