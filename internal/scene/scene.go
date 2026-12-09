@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package scene dibuja las escenas de Wallpaper Engine sin Wallpaper Engine: lee el scene.json, monta las capas de
 // imágenes con sus efectos (los shaders de la propia escena y de la instalación de WE, que no se distribuyen) y las
@@ -21,7 +21,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/LostXXI/nekowall/internal/audio"
+	"github.com/LostXXI/wlselector/internal/audio"
 )
 
 // Scene es una escena leída.

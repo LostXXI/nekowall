@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package scene
 
@@ -13,8 +13,8 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/LostXXI/nekowall/internal/audio"
-	"github.com/LostXXI/nekowall/internal/wepkg"
+	"github.com/LostXXI/wlselector/internal/audio"
+	"github.com/LostXXI/wlselector/internal/wepkg"
 )
 
 // Convención: en todos los búferes y texturas la fila 0 de memoria es la parte de ARRIBA de la imagen, y la

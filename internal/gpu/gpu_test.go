@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package gpu
 
@@ -51,7 +51,7 @@ func TestReadsCardsAndSetting(t *testing.T) {
 		t.Error("con una moderna al lado no es un equipo antiguo")
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("NEKOWALL_GPU", "")
+	t.Setenv("WLSELECTOR_GPU", "")
 	for _, v := range []string{"old", "normal", "auto"} {
 		if err := Force(v); err != nil {
 			t.Fatal(err)
@@ -61,7 +61,7 @@ func TestReadsCardsAndSetting(t *testing.T) {
 		}
 	}
 	Force("old")
-	t.Setenv("NEKOWALL_GPU", "normal")
+	t.Setenv("WLSELECTOR_GPU", "normal")
 	if Old() {
 		t.Error("la variable manda")
 	}

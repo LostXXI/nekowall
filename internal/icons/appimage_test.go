@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package icons
 
@@ -12,7 +12,7 @@ import (
 
 func TestAppImageThumb(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("NEKOWALL_PORTABLE", "")
+	t.Setenv("WLSELECTOR_PORTABLE", "")
 	if !isAppImage("", "Programa-x86_64.AppImage") || !isAppImage("application/vnd.appimage", "x") || isAppImage("image/png", "a.png") {
 		t.Error("isAppImage")
 	}
@@ -23,11 +23,11 @@ func TestAppImageThumb(t *testing.T) {
 	if appImageThumb(it) != "" {
 		t.Error("sin icono")
 	}
-	if m, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_CACHE_HOME"), "nekowall/iconos-appimage/*.no")); len(m) != 1 {
+	if m, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_CACHE_HOME"), "wlselector/iconos-appimage/*.no")); len(m) != 1 {
 		t.Error("debe recordar que no tiene icono", m)
 	}
-	// Uno de verdad (solo con NEKOWALL_APPIMAGES).
-	dir := os.Getenv("NEKOWALL_APPIMAGES")
+	// Uno de verdad (solo con WLSELECTOR_APPIMAGES).
+	dir := os.Getenv("WLSELECTOR_APPIMAGES")
 	files, _ := filepath.Glob(filepath.Join(dir, "*.AppImage"))
 	if len(files) == 0 {
 		return

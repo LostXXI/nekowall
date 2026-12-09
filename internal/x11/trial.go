@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package x11
 
@@ -9,14 +9,14 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/sys"
-	"github.com/LostXXI/nekowall/internal/wlr"
-	"github.com/LostXXI/nekowall/internal/xvideo"
+	"github.com/LostXXI/wlselector/internal/sys"
+	"github.com/LostXXI/wlselector/internal/wlr"
+	"github.com/LostXXI/wlselector/internal/xvideo"
 )
 
 // Modo prueba de la versión portable (ver sys.Trial).
 
-// xfceTrialProp son las propiedades del fondo de XFCE que cambia NekoWall.
+// xfceTrialProp son las propiedades del fondo de XFCE que cambia WLSelector.
 var xfceTrialProp = regexp.MustCompile(`^/backdrop/screen\d+/monitor[^/]+/workspace\d+/(last-image|image-style)$`)
 
 // RestoreScript: el fondo que guarda el programa del escritorio (xfdesktop o pcmanfm-qt). Sin él, el fondo está en la
@@ -46,7 +46,7 @@ func rootSetterScript() string {
 	return ""
 }
 
-// xfceRestoreScript vuelve a poner esas propiedades como están y quita las que NekoWall cree después.
+// xfceRestoreScript vuelve a poner esas propiedades como están y quita las que WLSelector cree después.
 func xfceRestoreScript() string {
 	var keep, set []string
 	for _, p := range sys.Lines(xfconf("-c", xfceChannel, "-l")) {
@@ -71,7 +71,7 @@ func xfceRestoreScript() string {
 		strings.Join(set, "\n")
 }
 
-// StopAll cierra los vídeos de NekoWall y olvida sus fondos.
+// StopAll cierra los vídeos de WLSelector y olvida sus fondos.
 func (b Backend) StopAll() {
 	b.host().Stop()
 	conf().SaveAssignments(xvideo.Assignments{})

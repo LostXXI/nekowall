@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // «Pegar enlace»: descargar un fondo desde un enlace (YouTube, Reddit, una página con vídeo, un archivo
 // directo, un fondo del Workshop de Wallpaper Engine en Steam…). Vista previa FIJA a la izquierda; los formatos, de menor a mayor, en un carrusel a la
-// derecha que se desplaza por su cuenta. Se descarga a nekowallpapers, sin audio salvo que se marque «Con audio».
+// derecha que se desplaza por su cuenta. Se descarga a la carpeta de fondos, sin audio salvo que se marque «Con audio».
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -71,7 +71,7 @@ Popup {
                 if (formats[i].height <= screenH + 16) best = i
         return best >= 0 ? best : 0
     }
-    // ▶: el enlace tal cual, o una vista previa en H.264 hecha por NekoWall si el códec no se puede
+    // ▶: el enlace tal cual, o una vista previa en H.264 hecha por WLSelector si el códec no se puede
     // reproducir aquí (o si el reproductor falló).
     function startPreview() {
         previewError = ""
@@ -272,7 +272,7 @@ Popup {
                     opacity: 0.7
                     text: dlg.previewError !== "" ? dlg.previewError
                           : dlg.info && dlg.heavyCodec(dlg.info.preview_codec)
-                            ? "Este vídeo es " + dlg.info.preview_codec + ": la vista previa es una copia corta en H.264 que prepara NekoWall."
+                            ? "Este vídeo es " + dlg.info.preview_codec + ": la vista previa es una copia corta en H.264 que prepara WLSelector."
                           : dlg.info && dlg.info.preview ? "La vista previa se reproduce en baja calidad y sin descargar nada." : ""
                 }
             }
@@ -323,7 +323,7 @@ Popup {
                         ToolTip.visible: hovered
                         ToolTip.delay: 400
                         ToolTip.text: "Abre su página en Steam (en el cliente, si lo tienes): pulsa «Suscribirse» allí y queda en tu perfil. "
-                                      + "NekoWall no toca tu cuenta. Si tienes Wallpaper Engine, Steam lo descarga y NekoWall usa esa copia."
+                                      + "WLSelector no toca tu cuenta. Si tienes Wallpaper Engine, Steam lo descarga y WLSelector usa esa copia."
                     }
                     // ── Escenas: se guardan como escenas, con sus opciones ──
                     Texto {
@@ -333,7 +333,7 @@ Popup {
                         wrapMode: Text.Wrap
                         text: !dlg.steam ? ""
                               : "Se guarda como escena, con sus opciones (colores, capas…): las cambias con clic derecho → "
-                                + "«Ajustar escena…». Al ponerla, NekoWall la dibuja con tus opciones (la primera vez tarda un poco). "
+                                + "«Ajustar escena…». Al ponerla, WLSelector la dibuja con tus opciones (la primera vez tarda un poco). "
                                 + (dlg.steam.local
                                    ? (dlg.steam.missing && dlg.steam.missing.length
                                       ? "No se verán: " + dlg.steam.missing.join(", ") + "."
@@ -351,7 +351,7 @@ Popup {
                             id: engineText
                             anchors { fill: parent; margins: 10 }
                             wrapMode: Text.Wrap
-                            text: "Para las escenas hace falta Wallpaper Engine instalado con SteamCMD (unos 770 MB): NekoWall "
+                            text: "Para las escenas hace falta Wallpaper Engine instalado con SteamCMD (unos 770 MB): WLSelector "
                                   + "usa sus shaders, pero no lo abre. Todavía no se puede instalar desde aquí."
                         }
                     }
@@ -436,8 +436,8 @@ Popup {
                                             let t = []
                                             if (index === dlg.recommended()) t.push("✓ el adecuado para tu pantalla")
                                             else if (f.height > dlg.screenH + 16) t.push("más grande que tu pantalla: gasta más batería")
-                                            if (f.reencode) t.push("convertido por NekoWall a " + f.codec + ", que tu gráfica decodifica")
-                                            else if (f.convert_to > 0) t.push("lo crea NekoWall convirtiendo el vídeo")
+                                            if (f.reencode) t.push("convertido por WLSelector a " + f.codec + ", que tu gráfica decodifica")
+                                            else if (f.convert_to > 0) t.push("lo crea WLSelector convirtiendo el vídeo")
                                             if (dlg.heavyCodec(f.codec)) t.push(f.codec + ": tu gráfica no lo decodifica; gasta mucha CPU y puede no reproducirse como fondo en KDE")
                                             else if (f.codec !== "imagen" && Object.keys(Bridge.hardware.decode || {}).length > 0) t.push("tu gráfica lo decodifica")
                                             return t.join(" · ")
@@ -466,18 +466,18 @@ Popup {
                         opacity: 0.7
                         text: dlg.steam && dlg.steam.local
                               ? "Ya está en tu equipo (es una de tus suscripciones): se usa esa copia, sin descargar nada. "
-                                + (dlg.steam.type === "scene" ? "Se copia a la carpeta nekowallpapers y aparece sola en tu biblioteca."
-                                                              : "El vídeo pasa a la carpeta nekowallpapers y aparece solo en tu biblioteca.")
+                                + (dlg.steam.type === "scene" ? "Se copia a la carpeta «" + Bridge.folderName + "» y aparece sola en tu biblioteca."
+                                                              : "El vídeo pasa a la carpeta «" + Bridge.folderName + "» y aparece solo en tu biblioteca.")
                               : dlg.steam
                               ? "Se descarga con SteamCMD (Wallpaper Engine no se abre) y queda "
                                 + (dlg.steam.type === "scene" ? "la escena" : "solo el vídeo") + " en la carpeta "
-                                + "nekowallpapers; aparece en tu biblioteca y funciona sin conexión."
+                                + "«" + Bridge.folderName + "»; aparece en tu biblioteca y funciona sin conexión."
                               : (dlg.info && dlg.info.audio === true && Bridge.linkAudio
-                                 ? "Se descarga con audio a la carpeta nekowallpapers, "
-                                 : "Se descarga sin audio (pesa menos) a la carpeta nekowallpapers, ")
+                                 ? "Se descarga con audio a la carpeta «" + Bridge.folderName + "», "
+                                 : "Se descarga sin audio (pesa menos) a la carpeta «" + Bridge.folderName + "», ")
                               + "y aparece sola en tu biblioteca."
                               + "\n\nMoeWalls: su botón «Download» no se puede usar desde aquí. Descarga el vídeo en su web "
-                              + "y arrástralo a NekoWall, o pega aquí el enlace del archivo."
+                              + "y arrástralo a WLSelector, o pega aquí el enlace del archivo."
                     }
                 }
             }

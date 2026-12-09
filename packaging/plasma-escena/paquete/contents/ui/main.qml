@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
-// Fondo de Plasma «NekoWall · Escena»: una escena de Wallpaper Engine en vivo. La dibuja `nekowall _scene` (lo lanza el
-// módulo NekoScene) y se para según las reglas de NekoWall: ventana maximizada, activa o visible, y batería baja.
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
+// Fondo de Plasma «WLSelector · Escena»: una escena de Wallpaper Engine en vivo. La dibuja `wlselector _scene` (lo lanza el
+// módulo WLScene) y se para según las reglas de WLSelector: ventana maximizada, activa o visible, y batería baja.
 import QtQuick
 import org.kde.plasma.plasmoid
 import org.kde.taskmanager as TaskManager
@@ -63,7 +63,7 @@ WallpaperItem {
 
     Rectangle { anchors.fill: parent; color: "black" }
 
-    NekoScene {
+    WLScene {
         id: scene
         anchors.fill: parent
         scene: root.configuration.Scene
@@ -82,6 +82,6 @@ WallpaperItem {
         wrapMode: Text.Wrap
         horizontalAlignment: Text.AlignHCenter
         color: "white"
-        text: "NekoWall no pudo dibujar la escena: " + scene.error
+        text: "WLSelector no pudo dibujar la escena: " + scene.error
     }
 }

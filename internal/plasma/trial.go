@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package plasma
 
@@ -12,12 +12,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Modo prueba (versión portable): RestoreScript guarda el plugin de fondo de cada escritorio y la configuración del suyo
-// y de los que usa NekoWall (aunque no estén activos, NekoWall escribe en ellos), y devuelve un script que la vuelve a
-// escribir con gdbus (sin NekoWall).
+// y de los que usa WLSelector (aunque no estén activos, WLSelector escribe en ellos), y devuelve un script que la vuelve a
+// escribir con gdbus (sin WLSelector).
 
 // snapshotJS lee de cada escritorio su plugin y las claves de esos grupos. Se devuelve con encodeURIComponent: gdbus
 // escapa las comillas a su manera y así no hay ninguna.

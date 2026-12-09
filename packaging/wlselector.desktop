@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=WLSelector
+GenericName=Gestor de fondos de pantalla
+Comment=Cambia fondos de pantalla estáticos y animados
+Exec=wlselector-gui
+Icon=preferences-desktop-wallpaper
+Terminal=false
+Categories=Settings;DesktopSettings;Qt;
+Actions=hud;
+
+[Desktop Action hud]
+Name=Selector rápido
+Exec=wlselector-gui --hud
+X-KDE-Shortcuts=Meta+Alt+W

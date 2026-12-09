@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package x11
 
 import (
 	"os"
 
-	"github.com/LostXXI/nekowall/internal/sys"
-	"github.com/LostXXI/nekowall/internal/wlr"
-	"github.com/LostXXI/nekowall/internal/xvideo"
+	"github.com/LostXXI/wlselector/internal/sys"
+	"github.com/LostXXI/wlselector/internal/wlr"
+	"github.com/LostXXI/wlselector/internal/xvideo"
 )
 
-// Reset para los vídeos, olvida los fondos de NekoWall y deja la imagen original o la del escritorio: en XFCE la suya,
+// Reset para los vídeos, olvida los fondos de WLSelector y deja la imagen original o la del escritorio: en XFCE la suya,
 // en pcmanfm sin imagen y, sin programa de escritorio, la ventana raíz en negro.
 func (b Backend) Reset(original string) error {
 	b.host().Stop()
@@ -27,7 +27,7 @@ func (b Backend) Reset(original string) error {
 	}
 	switch drawer() {
 	case "xfdesktop":
-		// Quita lo que puso NekoWall: xfdesktop vuelve a su fondo predeterminado.
+		// Quita lo que puso WLSelector: xfdesktop vuelve a su fondo predeterminado.
 		for _, p := range sys.Lines(xfconf("-c", xfceChannel, "-l")) {
 			if xfceImage.MatchString(p) {
 				sys.Run("xfconf-query", "-c", xfceChannel, "-p", p, "-r")

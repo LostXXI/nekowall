@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Biblioteca: búsqueda, orden, filtros con contador y rejilla de miniaturas.
 // Teclado en la rejilla: flechas = mover · Enter = aplicar · F = favorito · Supr = quitar.
 import QtQuick
@@ -262,14 +262,14 @@ Item {
                     opacity: 0.7
                     visible: Bridge.loaded && page.all.length === 0
                     text: (Bridge.defaultFolder !== ""
-                           ? "Copia tus imágenes y vídeos en la carpeta «nekowallpapers» (dentro de tu carpeta de Imágenes) y aparecerán aquí solos. "
+                           ? "Copia tus imágenes y vídeos en tu carpeta «" + Bridge.folderName + "» y aparecerán aquí solos. "
                            : "")
                         + "También puedes añadir otra carpeta o arrastrar archivos a esta ventana. Los archivos no se copian ni se modifican."
                 }
                 Button {
                     anchors.horizontalCenter: parent.horizontalCenter
                     visible: Bridge.loaded && page.all.length === 0 && Bridge.defaultFolder !== ""
-                    text: "Abrir la carpeta nekowallpapers"
+                    text: "Abrir la carpeta " + Bridge.folderName
                     icon.name: "folder-pictures"
                     highlighted: true
                     onClicked: Bridge.openDefaultFolder()
@@ -290,8 +290,8 @@ Item {
             Texto {
                 opacity: 0.8
                 text: trashBox.checked
-                      ? "Los archivos irán a la papelera: si te arrepientes, los recuperas desde ahí y vuelven a aparecer en NekoWall. Los fondos del sistema (los de neko-void) no se pueden borrar: solo se quitan de la biblioteca."
-                      : "Solo se quitan de NekoWall. Los archivos se quedan en su carpeta y no vuelven a aparecer en la biblioteca."
+                      ? "Los archivos irán a la papelera: si te arrepientes, los recuperas desde ahí y vuelven a aparecer en WLSelector. Los fondos del sistema (los de neko-void) no se pueden borrar: solo se quitan de la biblioteca."
+                      : "Solo se quitan de WLSelector. Los archivos se quedan en su carpeta y no vuelven a aparecer en la biblioteca."
             }
         footer: DialogButtonBox {
             Button { text: "Cancelar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }

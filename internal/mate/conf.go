@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package mate
 
@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/pause"
-	"github.com/LostXXI/nekowall/internal/sys"
-	"github.com/LostXXI/nekowall/internal/xvideo"
+	"github.com/LostXXI/wlselector/internal/pause"
+	"github.com/LostXXI/wlselector/internal/sys"
+	"github.com/LostXXI/wlselector/internal/xvideo"
 )
 
 func defaultConf() xvideo.Conf { return xvideo.UserConf("mate.conf") }
@@ -33,11 +33,11 @@ func writeAutostart(file, name, exe, arg, delay string) error {
 		"\nOnlyShowIn=MATE;\nNoDisplay=true\nX-MATE-Autostart-Delay="+delay+"\n"), 0o644)
 }
 
-const videoAutostart = "nekowall-video.desktop"
+const videoAutostart = "wlselector-video.desktop"
 
 // setAutostart arranca los vídeos al iniciar sesión (se leen de mate.conf).
 func setAutostart(exe string) error {
-	return writeAutostart(autostartFile(videoAutostart), "NekoWall (fondo de vídeo)", exe, Watcher, "3")
+	return writeAutostart(autostartFile(videoAutostart), "WLSelector (fondo de vídeo)", exe, Watcher, "3")
 }
 
 func removeAutostart() error {

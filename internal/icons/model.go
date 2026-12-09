@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
-// Package icons son los iconos del escritorio de NekoWall, que se ven encima del fondo animado. Imitan al escritorio que
+// Package icons son los iconos del escritorio de WLSelector, que se ven encima del fondo animado. Imitan al escritorio que
 // sustituyen: a pcmanfm-qt en Wayland (pcmanfm.go) o a Caja en MATE (caja.go), con sus mismos archivos de ajustes y
 // posiciones, para poder cambiar de uno a otro sin perder nada.
 //
@@ -18,10 +18,10 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 
-	"github.com/LostXXI/nekowall/internal/apps"
-	"github.com/LostXXI/nekowall/internal/caja"
-	"github.com/LostXXI/nekowall/internal/qml"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/apps"
+	"github.com/LostXXI/wlselector/internal/caja"
+	"github.com/LostXXI/wlselector/internal/qml"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // item es un icono.
@@ -466,7 +466,7 @@ func (m *Model) connect() {
 	u.Do("openWith", func(a qml.Args) { m.openWith(row(a, 0), a.Str(1)) })
 	do("openFolder", m.openFolder)
 	do("openTerminal", m.openTerminal)
-	do("openNekoWall", func() {
+	do("openWLSelector", func() {
 		if exe, err := os.Executable(); err == nil {
 			apps.Start(m.folder, exe)
 		}

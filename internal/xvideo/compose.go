@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package xvideo
 
@@ -10,10 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/livefeed"
-	"github.com/LostXXI/nekowall/internal/pause"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/livefeed"
+	"github.com/LostXXI/wlselector/internal/pause"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Still es la imagen fija de una pantalla: su fondo, o un fotograma si es un vídeo.
@@ -38,7 +38,7 @@ func Stills(a Assignments, mons []backend.Monitor) []Still {
 }
 
 // Compose crea una imagen del tamaño de todo el escritorio con el fondo de cada pantalla recortado a su sitio
-// (~/.cache/nekowall/span-<hash>.jpg), o "" si falla. Se reutiliza si ya existe la misma combinación.
+// (~/.cache/wlselector/span-<hash>.jpg), o "" si falla. Se reutiliza si ya existe la misma combinación.
 func Compose(stills []Still, mons []backend.Monitor) string {
 	w, h := Size(mons)
 	key := fmt.Sprintf("%dx%d", w, h)

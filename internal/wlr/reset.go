@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package wlr
 
 import (
-	"github.com/LostXXI/nekowall/internal/paper"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/paper"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
-// Reset cierra los vídeos y los swaybg que abrió NekoWall y, si se sabe, vuelve a poner la imagen original (si no, el
-// fondo queda vacío hasta que otro programa ponga uno; el de antes vuelve al iniciar sesión si NekoWall lo desactivó).
+// Reset cierra los vídeos y los swaybg que abrió WLSelector y, si se sabe, vuelve a poner la imagen original (si no, el
+// fondo queda vacío hasta que otro programa ponga uno; el de antes vuelve al iniciar sesión si WLSelector lo desactivó).
 func (b Backend) Reset(original string) error {
 	st := stopAll()
 	switch {
@@ -37,7 +37,7 @@ func PcmanfmNoWallpaper() error {
 	return err
 }
 
-// stopAll cierra los vídeos y los swaybg de NekoWall y olvida sus fondos (sin poner otro). Devuelve el estado.
+// stopAll cierra los vídeos y los swaybg de WLSelector y olvida sus fondos (sin poner otro). Devuelve el estado.
 func stopAll() sys.State {
 	st := sys.ReadState(statePath())
 	for _, m := range st.Keys("pid.") {

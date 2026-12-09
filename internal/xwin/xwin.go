@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package xwin habla directamente con el servidor X11: propiedades, orden de las ventanas y fondo de la pantalla.
 package xwin
@@ -69,8 +69,10 @@ func (d *Desktops) drawn(w uint32, other func([]byte) bool) bool {
 		(other == nil || other(Property(d.c, xproto.Window(w), d.class)))
 }
 
-// Foreign son los escritorios de otros programas: ni el vídeo (xwinwrap no pone WM_CLASS) ni los iconos de NekoWall.
-func Foreign(class []byte) bool { return len(class) > 0 && !bytes.Contains(class, []byte("nekowall")) }
+// Foreign son los escritorios de otros programas: ni el vídeo (xwinwrap no pone WM_CLASS) ni los iconos de WLSelector.
+func Foreign(class []byte) bool {
+	return len(class) > 0 && !bytes.Contains(class, []byte("wlselector"))
+}
 
 // KeepAbove mantiene esas ventanas encima de las demás de tipo «escritorio» (el vídeo de fondo). Se llama al cambiar las
 // ventanas: la lista nueva sustituye a la anterior.
@@ -143,7 +145,7 @@ func Composited() bool {
 	return err == nil && r.Owner != 0
 }
 
-// DesktopDrawn dice si algún programa dibuja el escritorio (que no sea NekoWall).
+// DesktopDrawn dice si algún programa dibuja el escritorio (que no sea WLSelector).
 func DesktopDrawn() bool {
 	c, err := xgb.NewConn()
 	if err != nil {

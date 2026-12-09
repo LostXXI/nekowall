@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package scene
 
 // SceneScript: los scripts de JavaScript que las escenas ponen en propiedades de sus capas (el texto de un reloj, la
 // posición o la visibilidad de una capa…). Se ejecutan con goja. Las clases base (Vec2, Vec3, createScriptProperties…)
 // y los módulos (WEMath, WEColor, WEVector) son los de la instalación de Wallpaper Engine del usuario, como los
-// shaders: NekoWall no los distribuye.
+// shaders: WLSelector no los distribuye.
 //
 // Cada script es un módulo con `export function update(value)` (y quizá `init`): en cada fotograma recibe el valor de
 // su propiedad y devuelve el nuevo. Aquí cada módulo se envuelve en una función con su propio ámbito.
@@ -24,7 +24,7 @@ import (
 
 	"github.com/dop251/goja"
 
-	"github.com/LostXXI/nekowall/internal/audio"
+	"github.com/LostXXI/wlselector/internal/audio"
 )
 
 // scriptDef es un script de una propiedad de una capa, tal como viene en la escena.
@@ -146,12 +146,12 @@ func newScripting(r *renderer) (*scripting, error) {
 }
 
 func (sc *scripting) problem(d *scriptDef, err error) {
-	// Solo se avisa si falla por algo que NekoWall aún no tiene (una función o un objeto de Wallpaper Engine que no
+	// Solo se avisa si falla por algo que WLSelector aún no tiene (una función o un objeto de Wallpaper Engine que no
 	// existe aquí). Los errores de la propia escena (una capa que el autor borró…) también fallan en Wallpaper Engine.
 	msg := err.Error()
 	if strings.Contains(msg, "has no member") || strings.Contains(msg, "is not defined") ||
 		strings.Contains(msg, "is not a function") || strings.Contains(msg, "tardó demasiado") || strings.Contains(msg, "SyntaxError") {
-		sc.r.s.missing("scripts que usan algo que NekoWall aún no tiene")
+		sc.r.s.missing("scripts que usan algo que WLSelector aún no tiene")
 	}
 	if len(sc.r.s.problems) < 200 {
 		sc.r.s.problems = append(sc.r.s.problems, fmt.Sprintf("script de %s.%s: %v", d.obj.name, d.prop, err))

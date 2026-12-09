@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package paper tiene lo que niri y los compositores wlroots hacen igual: imágenes con awww, vídeos con mpvpaper
 // (uno por pantalla) y el estado con los pids de cada uno.
@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/livefeed"
-	"github.com/LostXXI/nekowall/internal/pause"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/livefeed"
+	"github.com/LostXXI/wlselector/internal/pause"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Awww pone una imagen con awww (targets nil = todas las pantallas), arrancando su proceso si hace falta.
@@ -24,7 +24,7 @@ func Awww(path string, targets []string) error {
 	ready := func() bool { _, err := sys.Run("awww", "query"); return err == nil }
 	if !ready() {
 		if pid, err := sys.Detach(exec.Command("awww-daemon")); err == nil {
-			// Lo arrancó NekoWall: al quitar un fondo de prueba se cierra (ver StopOwnAwww).
+			// Lo arrancó WLSelector: al quitar un fondo de prueba se cierra (ver StopOwnAwww).
 			os.MkdirAll(sys.RuntimeDir(), 0o755)
 			os.WriteFile(ownAwww(), []byte(strconv.Itoa(pid)), 0o644)
 		}
@@ -105,7 +105,7 @@ func SavedOn(st sys.State, mons []backend.Monitor) []Saved {
 	return out
 }
 
-// Watch pausa y reanuda cada vídeo según want. Termina cuando ya no queda ningún mpvpaper de NekoWall.
+// Watch pausa y reanuda cada vídeo según want. Termina cuando ya no queda ningún mpvpaper de WLSelector.
 // want recibe las pantallas con vídeo y los ajustes, y devuelve si hay que pausar cada una.
 func Watch(stateFile string, want func(monitors []string, s pause.Settings) map[string]bool) {
 	paused := map[string]bool{}
@@ -142,7 +142,7 @@ func Watch(stateFile string, want func(monitors []string, s pause.Settings) map[
 	}
 }
 
-// SpawnWatcher arranca `nekowall <sub>` en segundo plano si no está ya en marcha.
+// SpawnWatcher arranca `wlselector <sub>` en segundo plano si no está ya en marcha.
 func SpawnWatcher(sub string) {
 	if sys.OtherRunning(sub) {
 		return

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package x11
 
@@ -8,26 +8,26 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/sys"
-	"github.com/LostXXI/nekowall/internal/wlr"
-	"github.com/LostXXI/nekowall/internal/xwin"
+	"github.com/LostXXI/wlselector/internal/sys"
+	"github.com/LostXXI/wlselector/internal/wlr"
+	"github.com/LostXXI/wlselector/internal/xwin"
 )
 
-// Iconos del escritorio de NekoWall: los del escritorio quedan tapados por el vídeo. Se dibujan en una ventana transparente
+// Iconos del escritorio de WLSelector: los del escritorio quedan tapados por el vídeo. Se dibujan en una ventana transparente
 // encima de él, con los ajustes y posiciones de pcmanfm-qt si se usa.
 
 const (
 	iconsOn    = "neko_icons"
 	iconsPrev  = "neko_icons_prev"
 	xfceStyle  = "/desktop-icons/style"
-	tilingText = "los iconos del escritorio de NekoWall no funcionan en gestores de ventanas de mosaico"
+	tilingText = "los iconos del escritorio de WLSelector no funcionan en gestores de ventanas de mosaico"
 )
 
 func DesktopIconsEnabled() bool { v, _ := conf().Get(iconsOn); return v == "true" }
 
-// ourIcons son los procesos que dibujan los iconos de NekoWall.
+// ourIcons son los procesos que dibujan los iconos de WLSelector.
 func ourIcons() (out []int) {
-	for _, p := range sys.PidsOf("nekowall-gui") {
+	for _, p := range sys.PidsOf("wlselector-gui") {
 		if sys.Subcommand(p, "--desktop") {
 			out = append(out, p)
 		}
@@ -35,7 +35,7 @@ func ourIcons() (out []int) {
 	return
 }
 
-// SetDesktopIcons activa o desactiva los iconos de NekoWall (ahora y al iniciar sesión).
+// SetDesktopIcons activa o desactiva los iconos de WLSelector (ahora y al iniciar sesión).
 func SetDesktopIcons(on bool, gui string) (string, error) {
 	b, c := New(""), conf()
 	if on {
@@ -85,12 +85,12 @@ func SetDesktopIcons(on bool, gui string) (string, error) {
 		for _, p := range ourIcons() {
 			sys.Term(p)
 		}
-		return "Iconos del escritorio de NekoWall desactivados", nil
+		return "Iconos del escritorio de WLSelector desactivados", nil
 	}
 	if len(ourIcons()) == 0 {
 		if _, err := sys.Detach(exec.Command(gui, "--desktop")); err != nil {
 			return "", err
 		}
 	}
-	return "Iconos del escritorio de NekoWall activados (encima del fondo animado)", nil
+	return "Iconos del escritorio de WLSelector activados (encima del fondo animado)", nil
 }

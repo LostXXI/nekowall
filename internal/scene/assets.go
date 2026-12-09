@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package scene
 
@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/wepkg"
+	"github.com/LostXXI/wlselector/internal/wepkg"
 )
 
 // assets busca los archivos de una escena: primero en su scene.pkg (o en su carpeta, si viene suelta), luego en la

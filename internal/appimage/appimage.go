@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package appimage saca el icono de un AppImage sin ejecutarlo. Un AppImage (tipo 2) es un programa ELF pequeño con un
 // sistema de archivos squashfs pegado detrás; el icono es el archivo «.DirIcon» de su raíz (a menudo un enlace a otro

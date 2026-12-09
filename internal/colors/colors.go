@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package colors pone los colores del sistema según el fondo (desactivado por defecto).
 //
@@ -12,7 +12,7 @@
 //   - KDE Plasma: el color de énfasis.
 //
 // Los temas propios alternan entre dos nombres: al cambiar el nombre, los programas abiertos lo vuelven a leer.
-// Estado: ~/.config/nekowall/colors.conf, con los temas que había antes para devolverlos al desactivarlo.
+// Estado: ~/.config/wlselector/colors.conf, con los temas que había antes para devolverlos al desactivarlo.
 package colors
 
 import (
@@ -26,15 +26,23 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/pause"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/pause"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Updater es la orden interna que actualiza los colores después de cambiar de fondo.
 const Updater = "_colors"
 
-const themeName = "NekoWall-" // + «a» o «b»
+const themeName = "WLSelector-" // + «a» o «b»
+
+// legacyThemeName es el de los temas de cuando se llamaba NekoWall: también son suyos (no del usuario) y se quitan.
+const legacyThemeName = "NekoWall-"
+
+// ours dice si un tema es de WLSelector (o de NekoWall).
+func ours(theme string) bool {
+	return strings.HasPrefix(theme, themeName) || strings.HasPrefix(theme, legacyThemeName)
+}
 
 // Tones son los tonos que se pueden elegir; «auto» sigue al tema que tenía el usuario.
 var Tones = []string{"auto", "dark", "light"}
@@ -93,7 +101,7 @@ func locked(f func(st sys.State) error) error {
 	if err := errors.Join(os.MkdirAll(filepath.Dir(statePath()), 0o755), os.MkdirAll(sys.RuntimeDir(), 0o700)); err != nil {
 		return err
 	}
-	l, err := os.OpenFile(filepath.Join(sys.RuntimeDir(), "nekowall-colors.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	l, err := os.OpenFile(filepath.Join(sys.RuntimeDir(), "wlselector-colors.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
 	}
@@ -118,7 +126,7 @@ func Save(desktop string, s Settings, current *backend.Wallpaper) error {
 			return fmt.Errorf("falta instalar: %s", strings.Join(needed, " "))
 		}
 		if current == nil {
-			return errors.New("no se sabe qué fondo hay puesto: pon uno con NekoWall y vuelve a probar")
+			return errors.New("no se sabe qué fondo hay puesto: pon uno con WLSelector y vuelve a probar")
 		}
 	}
 	bit := map[bool]string{true: "1", false: "0"}
@@ -208,6 +216,7 @@ func applyThemes(st sys.State, desktop string, p *palette) error {
 			}
 		}
 	}
+	removeLegacyThemes()
 	return nil
 }
 

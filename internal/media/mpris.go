@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package media dice qué suena en los reproductores del escritorio (Spotify, el navegador, Elisa, VLC…), para la
 // «integración multimedia» de las escenas de Wallpaper Engine: el título, el artista, si suena o está en pausa, por

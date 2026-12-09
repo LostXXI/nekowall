@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package apps
 
@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 func TestFoldersOpenWithTheUsersFileManager(t *testing.T) {
@@ -26,7 +26,7 @@ func TestFoldersOpenWithTheUsersFileManager(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", home+"/.local/share")
 	t.Setenv("XDG_DATA_DIRS", home+"/sistema")
 	t.Setenv("XDG_CONFIG_DIRS", home+"/etc")
-	t.Setenv("XDG_CURRENT_DESKTOP", "LXQt") // como arranca NekoWall los iconos cuando sustituye a pcmanfm-qt
+	t.Setenv("XDG_CURRENT_DESKTOP", "LXQt") // como arranca WLSelector los iconos cuando sustituye a pcmanfm-qt
 	for _, fm := range []string{"dolphin", "pcmanfm-qt"} {
 		write("bin/"+fm, "#!/bin/sh\necho "+fm+" \"$@\" > "+home+"/abierto\n")
 		write("sistema/applications/"+fm+".desktop", "[Desktop Entry]\nType=Application\nName=X\nExec="+home+"/bin/"+fm+" %U\n")

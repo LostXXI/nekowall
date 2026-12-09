@@ -1,17 +1,17 @@
 #!/bin/sh
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-# Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
-# install.sh — instala las dependencias de NekoWall en Void Linux / neko-void (xbps), en Arch / Artix
+# Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
+# install.sh — instala las dependencias de WLSelector en Void Linux / neko-void (xbps), en Arch / Artix
 # (pacman; solo con compositores wlroots) o en Debian 13 (apt; solo con KDE Plasma) y, si quieres,
-# compila e instala el programa para tu usuario. En la versión precompilada (con bin/nekowall) no compila:
+# compila e instala el programa para tu usuario. En la versión precompilada (con bin/wlselector) no compila:
 # instala solo lo necesario para ejecutarlo.
 #
 #   ./install.sh                 detecta el escritorio y pregunta en cada paso
 #   ./install.sh --kde | --mate | --xfce | --lxqt | --x11 | --niri | --wlroots  fuerza el escritorio
 #                                (wlroots = Wayfire, sway, labwc, Hyprland, river…; x11 = i3, Openbox, IceWM, JWM, bspwm…)
 #   ./install.sh --deps-only     solo instala las dependencias
-#   ./install.sh --uninstall     desinstala NekoWall y los paquetes que instaló este script (los que ya tenías, no);
-#                                es lo mismo que ./desinstalar.sh o, una vez instalado, nekowall-desinstalar
+#   ./install.sh --uninstall     desinstala WLSelector y los paquetes que instaló este script (los que ya tenías, no);
+#                                es lo mismo que ./desinstalar.sh o, una vez instalado, wlselector-desinstalar
 #   ./install.sh --yes  (-y)     responde «sí» a todo (sin preguntas)
 #   ./install.sh --dry-run       muestra lo que haría, sin instalar ni cambiar nada
 #   ./install.sh --help  (-h)    muestra esta ayuda
@@ -23,15 +23,15 @@ set -eu
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 # Versión precompilada (packaging/release.sh): trae los programas en bin/ y no el código.
 PRECOMPILADO=0
-[ -x "$DIR/bin/nekowall" ] && [ -x "$DIR/bin/nekowall-gui" ] && [ ! -f "$DIR/go.mod" ] && PRECOMPILADO=1
+[ -x "$DIR/bin/wlselector" ] && [ -x "$DIR/bin/wlselector-gui" ] && [ ! -f "$DIR/go.mod" ] && PRECOMPILADO=1
 # Versión portable: los programas junto a este script y el archivo «portable». Aquí solo se instalan las dependencias
 # (la portable no se instala: se usa desde su carpeta).
 PORTABLE=0
-[ -x "$DIR/nekowall" ] && [ -f "$DIR/portable" ] && [ ! -f "$DIR/go.mod" ] && PRECOMPILADO=1 PORTABLE=1
+[ -x "$DIR/wlselector" ] && [ -f "$DIR/portable" ] && [ ! -f "$DIR/go.mod" ] && PRECOMPILADO=1 PORTABLE=1
 
 # ── Paquetes ────────────────────────────────────────────────────────────────
 COMUNES="git go gcc qt6-base-devel qt6-declarative-devel qt6-svg xdg-utils ffmpeg6 glib yt-dlp"
-KDE="qt6-wayland layer-shell-qt kf6-qqc2-desktop-style qt6-multimedia libkf6screen"
+KDE="qt6-wayland layer-shell-qt kf6-qqc2-desktop-style qt6-multimedia libkf6screen mpv"   # mpv: los sonidos de las escenas
 command -v pkg-config >/dev/null 2>&1 || COMUNES="$COMUNES pkg-config"     # o pkgconf, que hace lo mismo
 MATE="mpv xwinwrap xprop xdotool xrandr wmctrl qt6-multimedia"
 X11="$MATE"      # XFCE, LXQt y gestores de ventanas de X11
@@ -46,7 +46,7 @@ DEB_COMUNES="git golang-go build-essential pkgconf qt6-base-dev qt6-declarative-
     qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts qml6-module-qtquick-window
     qml6-module-qtquick-dialogs qml6-module-qtquick-effects qml6-module-qtqml-workerscript qml6-module-qtcore xdg-utils
     ffmpeg libglib2.0-bin yt-dlp"
-DEB_KDE="qt6-wayland qml6-module-org-kde-layershell qml6-module-org-kde-desktop qml6-module-qtmultimedia libkscreen-bin"
+DEB_KDE="qt6-wayland qml6-module-org-kde-layershell qml6-module-org-kde-desktop qml6-module-qtmultimedia libkscreen-bin mpv"
 # Opcional: colores del sistema según el fondo (en KDE basta matugen).
 COLORES="matugen adw-gtk3 papirus-icon-theme"
 ARCH_COLORES="matugen adw-gtk-theme papirus-icon-theme"
@@ -176,8 +176,8 @@ elif command -v apt-get >/dev/null 2>&1 && command -v dpkg-query >/dev/null 2>&1
     DISTRO=$(. /etc/os-release 2>/dev/null && echo "${ID:-}:${VERSION_ID:-}")
     case "$DISTRO" in
         debian:1[3-9]*|debian:[2-9][0-9]*|debian:) ;;          # 13 o posterior (sin número: testing / sid)
-        debian:*) error "hace falta Debian 13 o posterior: tu Debian trae un Qt demasiado antiguo para NekoWall." ;;
-        *) aviso "NekoWall está probado en Debian 13; en ${DISTRO%%:*} algunos paquetes pueden llamarse distinto." ;;
+        debian:*) error "hace falta Debian 13 o posterior: tu Debian trae un Qt demasiado antiguo para WLSelector." ;;
+        *) aviso "WLSelector está probado en Debian 13; en ${DISTRO%%:*} algunos paquetes pueden llamarse distinto." ;;
     esac
 else
     error "este script es para Void Linux (xbps), Arch/Artix (pacman) o Debian 13 (apt). En otro sistema instala a mano lo de docs/DETALLES.md."
@@ -202,7 +202,12 @@ fi
 # ── Registro de paquetes ────────────────────────────────────────────────────
 # Se apuntan los paquetes que aparecen por culpa de este script (con sus dependencias), para que --uninstall quite esos y
 # solo esos: los que ya estaban antes no se tocan nunca.
-REGISTRO="${XDG_DATA_HOME:-$HOME/.local/share}/nekowall/instalador/paquetes"
+REGISTRO="${XDG_DATA_HOME:-$HOME/.local/share}/wlselector/instalador/paquetes"
+# WLSelector se llamaba NekoWall: si hay una instalación suya, se muda en el paso 3 (al instalar). Hasta entonces, el
+# registro sigue en su carpeta, para que se mude con ella (y si no se instala, NekoWall sigue como estaba).
+if [ ! -d "${XDG_DATA_HOME:-$HOME/.local/share}/wlselector" ] && [ -d "${XDG_DATA_HOME:-$HOME/.local/share}/nekowall" ]; then
+    REGISTRO="${XDG_DATA_HOME:-$HOME/.local/share}/nekowall/instalador/paquetes"
+fi
 ANTES=""
 instalados() {
     case "$GESTOR" in
@@ -225,8 +230,8 @@ empezar_registro() {
     trap 'exit 130' INT TERM
 }
 
-# Marca de los gestores de fondos que NekoWall desactiva en wayfire.ini (desinstalar.sh la quita).
-MARCA="# nekowall (desactivado: otro gestor de fondos): "
+# Marca de los gestores de fondos que WLSelector desactiva en wayfire.ini (desinstalar.sh la quita).
+MARCA="# wlselector (desactivado: otro gestor de fondos): "
 
 
 if [ -z "$ESCRITORIO" ]; then
@@ -250,7 +255,7 @@ if [ -z "$ESCRITORIO" ]; then
 fi
 if [ -z "$ESCRITORIO" ]; then
     aviso "no reconozco tu escritorio (XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-vacío})."
-    echo "NekoWall funciona en KDE Plasma, MATE, XFCE, LXQt, gestores de ventanas de X11 (i3, Openbox, IceWM, JWM…), niri y"
+    echo "WLSelector funciona en KDE Plasma, MATE, XFCE, LXQt, gestores de ventanas de X11 (i3, Openbox, IceWM, JWM…), niri y"
     echo "compositores wlroots (Wayfire, sway, labwc…). Elige con --kde, --mate, --xfce, --lxqt, --x11, --niri o --wlroots."
     exit 1
 fi
@@ -263,10 +268,10 @@ case "$ESCRITORIO" in
     wlroots) NOMBRE="wlroots (${XDG_CURRENT_DESKTOP:-Wayfire/sway/labwc…})"; PAQUETES="$COMUNES $WLR" ;;
 esac
 if [ "$GESTOR" = pacman ]; then
-    [ "$ESCRITORIO" = wlroots ] || error "en Arch/Artix, por ahora NekoWall solo se instala con compositores wlroots (Wayfire, sway, labwc…)."
+    [ "$ESCRITORIO" = wlroots ] || error "en Arch/Artix, por ahora WLSelector solo se instala con compositores wlroots (Wayfire, sway, labwc…)."
     PAQUETES="$ARCH_COMUNES $ARCH_WLR"
 elif [ "$GESTOR" = apt ]; then
-    [ "$ESCRITORIO" = kde ] || error "en Debian, por ahora NekoWall solo se instala con KDE Plasma."
+    [ "$ESCRITORIO" = kde ] || error "en Debian, por ahora WLSelector solo se instala con KDE Plasma."
     PAQUETES="$DEB_COMUNES $DEB_KDE"
 fi
 
@@ -293,7 +298,7 @@ if [ "$GESTOR" = pacman ]; then
         paso "Todas las dependencias de los repositorios ya están instaladas."
     else
         paso "Faltan:$FALTAN"
-        preguntar "¿Instalarlas ahora con $ROOT pacman?" || error "sin estas dependencias NekoWall no se puede compilar ni usar."
+        preguntar "¿Instalarlas ahora con $ROOT pacman?" || error "sin estas dependencias WLSelector no se puede compilar ni usar."
         # shellcheck disable=SC2086
         hacer $ROOT pacman -S --needed $( [ "$SI" = 1 ] && echo --noconfirm ) $FALTAN \
             || error "no se pudieron instalar (en Artix, algunos paquetes vienen de los repos de Arch: instala artix-archlinux-support)."
@@ -312,12 +317,12 @@ if [ "$GESTOR" = pacman ]; then
         else
             aviso "faltan$FALTAN_AUR, que están en AUR (mpvpaper = vídeos de fondo; lswt = pausarlos)."
             echo "      Instálalos con tu ayudante de AUR (yay -S$FALTAN_AUR) o a mano con makepkg. Sin ellos,"
-            echo "      NekoWall funciona igual con imágenes."
+            echo "      WLSelector funciona igual con imágenes."
         fi
     fi
 fi
 
-# Tema de iconos: sin ninguno (solo hicolor), los iconos del escritorio de NekoWall saldrían vacíos.
+# Tema de iconos: sin ninguno (solo hicolor), los iconos del escritorio de WLSelector saldrían vacíos.
 if [ "$ESCRITORIO" = wlroots ] || [ "$ESCRITORIO" = niri ] || [ "$ESCRITORIO" = x11 ]; then
     TEMAS=$(for d in /usr/share/icons/* "$HOME/.local/share/icons"/* "$HOME/.icons"/*; do
                 [ -f "$d/index.theme" ] && [ -d "$d/scalable" -o -d "$d/48x48" -o -d "$d/32x32" ] && basename "$d"
@@ -342,7 +347,7 @@ if [ "$GESTOR" = apt ]; then
         paso "Todas las dependencias ya están instaladas."
     else
         paso "Faltan:$FALTAN"
-        preguntar "¿Instalarlas ahora con $ROOT apt-get?" || error "sin estas dependencias NekoWall no se puede compilar ni usar."
+        preguntar "¿Instalarlas ahora con $ROOT apt-get?" || error "sin estas dependencias WLSelector no se puede compilar ni usar."
         # «apt-get update» solo descarga la lista de paquetes al día: no actualiza nada del sistema.
         hacer $ROOT apt-get update || aviso "no se pudo actualizar la lista de paquetes: lo intento con la que hay."
         # shellcheck disable=SC2086
@@ -361,7 +366,7 @@ if [ -z "$FALTAN" ]; then
     paso "Todas las dependencias ya están instaladas."
 else
     paso "Faltan:$FALTAN"
-    preguntar "¿Instalarlas ahora con $ROOT xbps-install?" || error "sin estas dependencias NekoWall no se puede compilar ni usar."
+    preguntar "¿Instalarlas ahora con $ROOT xbps-install?" || error "sin estas dependencias WLSelector no se puede compilar ni usar."
     # shellcheck disable=SC2086
     if ! hacer $ROOT xbps-install -Sy $FALTAN; then
         # Causa típica en Void: el sistema no está al día y los repos ya traen otras versiones
@@ -410,18 +415,18 @@ done
 if [ -n "$FALTAN" ] && preguntar_no "¿Instalar también lo que hace falta para que los colores del sistema sigan al fondo? (opcional:$FALTAN)"; then
     # shellcheck disable=SC2086
     if [ "$GESTOR" = pacman ]; then hacer $ROOT pacman -S --needed $FALTAN; else hacer $ROOT xbps-install -Sy $FALTAN; fi \
-        || aviso "no se pudieron instalar$FALTAN (NekoWall funciona igual sin ellos)."
+        || aviso "no se pudieron instalar$FALTAN (WLSelector funciona igual sin ellos)."
 fi
 if [ "$GESTOR" = apt ] && ! command -v matugen >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/matugen" ]; then
     if [ "$(uname -m)" != x86_64 ]; then
         aviso "los colores del sistema según el fondo necesitan matugen, que no está en Debian y solo tiene binario para x86_64."
     elif preguntar_no "¿Descargar matugen $MATUGEN_VERSION (github.com/InioX/matugen) para que los colores del sistema sigan al fondo? (opcional)"; then
-        instalar_matugen || aviso "no se pudo descargar o comprobar matugen: no se ha instalado (NekoWall funciona igual sin él)."
+        instalar_matugen || aviso "no se pudo descargar o comprobar matugen: no se ha instalado (WLSelector funciona igual sin él)."
     fi
 fi
 
-# Steam (opcional): SteamCMD, el descargador oficial de Valve con el que NekoWall baja fondos del Workshop de Wallpaper
-# Engine, es un programa de 32 bits. NekoWall lo descarga solo al iniciar sesión; aquí van solo sus librerías.
+# Steam (opcional): SteamCMD, el descargador oficial de Valve con el que WLSelector baja fondos del Workshop de Wallpaper
+# Engine, es un programa de 32 bits. WLSelector lo descarga solo al iniciar sesión; aquí van solo sus librerías.
 tiene_32bit() {
     for f in /lib/ld-linux.so.2 /usr/lib32/ld-linux.so.2 /lib32/ld-linux.so.2 /usr/lib/ld-linux.so.2; do [ -e "$f" ] && return 0; done
     return 1
@@ -463,11 +468,15 @@ if [ "$ESCRITORIO" = kde ] && [ ! -d "/usr/share/plasma/wallpapers/$PLUGIN_VIDEO
     fi
     if [ "$SIMULAR" != 1 ] && [ ! -d "${XDG_DATA_HOME:-$HOME/.local/share}/plasma/wallpapers/$PLUGIN_VIDEO" ]; then
         echo "      Para instalarlo a mano: clic derecho en el escritorio → Configurar escritorio y fondo → Obtener nuevos"
-        echo "      complementos… → búscalo. Sin él, NekoWall funciona igual con imágenes."
+        echo "      complementos… → búscalo. Sin él, WLSelector funciona igual con imágenes."
     fi
 fi
 
-[ "$PORTABLE" = 1 ] && { paso "Listo: abre NekoWall con  $DIR/nekowall-gui  (todo se guarda en $DIR/datos)."; exit 0; }
+# Que las escenas reaccionen a la música: el sonido del sistema se lee con pw-record (PipeWire) o parec (PulseAudio).
+if ! command -v pw-record >/dev/null 2>&1 && ! command -v parec >/dev/null 2>&1; then
+    aviso "no encuentro pw-record (PipeWire) ni parec (PulseAudio): las escenas no reaccionarán a la música (lo demás sí funciona)."
+fi
+[ "$PORTABLE" = 1 ] && { paso "Listo: abre WLSelector con  $DIR/wlselector-gui  (todo se guarda en $DIR/datos)."; exit 0; }
 [ "$SOLO_DEPS" = 1 ] && { paso "Listo (solo dependencias)."; exit 0; }
 
 # ── 2. Compilar ─────────────────────────────────────────────────────────────
@@ -476,8 +485,8 @@ if [ "$PRECOMPILADO" = 1 ]; then
     paso "Versión precompilada: no hace falta compilar."
 else
 PROGRAMAS="$DIR/build"
-[ -f "$DIR/go.mod" ] || error "ejecuta el script desde la carpeta del código de NekoWall (o desde la versión precompilada)."
-preguntar "¿Compilar NekoWall ahora? (unos minutos la primera vez)" || { paso "Listo. Para compilar más tarde, mira el README."; exit 0; }
+[ -f "$DIR/go.mod" ] || error "ejecuta el script desde la carpeta del código de WLSelector (o desde la versión precompilada)."
+preguntar "¿Compilar WLSelector ahora? (unos minutos la primera vez)" || { paso "Listo. Para compilar más tarde, mira el README."; exit 0; }
 
 cd "$DIR"
 # Todo lo que descarga y genera Go se queda en build/, no en tu carpeta personal (GOPATH: ahí guarda lo que comprueba en
@@ -497,109 +506,193 @@ if [ -n "$PIDE" ] && [ -n "$TIENE" ] && [ "$(printf '%s\n%s\n' "$PIDE" "$TIENE" 
     ULTIMA=$(bajar https://proxy.golang.org/golang.org/toolchain/@v/list 2>/dev/null \
              | sed -n "s/^v0\.0\.1-\(go$SERIE\.[0-9]*\)\.$(go env GOHOSTOS)-$(go env GOHOSTARCH)\$/\1/p" | sort -V | tail -n 1)
     export GOTOOLCHAIN="${ULTIMA:-auto}"
-    paso "Tu Go es el $TIENE y NekoWall necesita el $PIDE: Go descargará ${ULTIMA:-esa versión} en build/ (solo para compilar)."
+    paso "Tu Go es el $TIENE y WLSelector necesita el $PIDE: Go descargará ${ULTIMA:-esa versión} en build/ (solo para compilar)."
 fi
 paso "Compilando el núcleo…"
-hacer go build -trimpath -ldflags "-s -w" -o build/nekowall ./cmd/nekowall
+hacer go build -trimpath -ldflags "-s -w" -o build/wlselector ./cmd/wlselector
 paso "Compilando la interfaz…"
-hacer go build -trimpath -ldflags "-s -w" -o build/nekowall-gui ./cmd/nekowall-gui
+hacer go build -trimpath -ldflags "-s -w" -o build/wlselector-gui ./cmd/wlselector-gui
 fi
 
 # ── 3. Instalar para tu usuario ─────────────────────────────────────────────
-preguntar "¿Instalar NekoWall en ~/.local/bin y añadirlo al menú?" || { paso "Compilado en $DIR (sin instalar)."; exit 0; }
+preguntar "¿Instalar WLSelector en ~/.local/bin y añadirlo al menú?" || { paso "Compilado en $DIR (sin instalar)."; exit 0; }
 
 BIN="$HOME/.local/bin"
 APPS="$HOME/.local/share/applications"
+
+# ── Mudanza desde NekoWall (el nombre de antes) ─────────────────────────────
+# Si NekoWall está instalado: se apagan sus iconos del escritorio y se quitan sus arranques y atajos (con su propio
+# programa, que sabe dónde los puso), se cierran sus programas, se borran y se mudan sus carpetas: se mueven, no se
+# copian (instantáneo aunque SteamCMD ocupe gigas), y la sesión de Steam sigue abierta. La carpeta de fondos
+# (nekowallpapers) no se toca. Al final, `wlselector _mudanza` vuelve a poner el fondo de cada pantalla.
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
+DATOS="${XDG_DATA_HOME:-$HOME/.local/share}"
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
+MUDANZA=0
+ICONOS_VIEJOS=""
+# mudar_carpeta VIEJA NUEVA: la mueve; si NUEVA ya existe, mueve lo que le falte (lo que tengan las dos se queda).
+mudar_carpeta() {
+    [ -d "$1" ] || return 0
+    if [ ! -e "$2" ]; then hacer mv -T "$1" "$2"; return 0; fi
+    for x in "$1"/* "$1"/.[!.]*; do
+        [ -e "$x" ] || continue
+        [ -e "$2/${x##*/}" ] || hacer mv -T "$x" "$2/${x##*/}"
+    done
+    [ "$SIMULAR" = 1 ] || rmdir "$1" 2>/dev/null || true
+}
+if [ -x "$BIN/nekowall" ] || [ -d "$CONF/nekowall" ] || [ -d "$DATOS/nekowall" ]; then
+    MUDANZA=1
+    paso "WLSelector se llamaba NekoWall: paso lo tuyo al nombre nuevo (ajustes, biblioteca, fondos y sesión de Steam se conservan)…"
+    if [ -x "$BIN/nekowall" ]; then
+        for e in x11 wlr mate; do
+            if [ "$("$BIN/nekowall" $e-desktop-icons status 2>/dev/null)" = on ]; then
+                ICONOS_VIEJOS="$ICONOS_VIEJOS $e"
+                hacer "$BIN/nekowall" $e-desktop-icons off --gui "$BIN/nekowall-gui" || true
+            fi
+        done
+        hacer "$BIN/nekowall" x11-shortcut --remove || true   # XFCE, LXQt, i3, Openbox, sway, labwc…
+    fi
+    # Sus programas instalados (vídeos de fondo, escenas, la ventana; una portable de NekoWall en marcha no se toca). Los
+    # patrones empiezan por el programa: no alcanzan a un editor o una terminal que tenga «nekowall» en su orden.
+    DE_BIN=$(printf '%s' "$BIN" | sed 's/[][\.*^$+?(){}|]/\\&/g')
+    hacer pkill -f "^($DE_BIN/)?nekowall(-gui)?( |\$)" || true
+    hacer pkill -f '^[^ ]*mpvpaper .*input-ipc-server=.*nekowall' || true
+    hacer pkill -f '^[^ ]*xwinwrap .*input-ipc-server=.*nekowall' || true
+    # Lo que queda de su arranque y sus atajos, sus programas y su menú.
+    for f in nekowall-x11 nekowall-fondo nekowall-escritorio nekowall-video nekowall; do hacer rm -f "$CONF/autostart/$f.desktop"; done
+    if grep -qsE '^[[:space:]]*(nekowall|nekowall_desktop|binding_nekowall|command_nekowall)[[:space:]]*=' "$CONF/wayfire.ini"; then
+        hacer sed -i -E '/^[[:space:]]*(nekowall|nekowall_desktop|binding_nekowall|command_nekowall)[[:space:]]*=/d' "$CONF/wayfire.ini"
+    fi
+    if [ -f "$CONF/niri/nekowall.kdl" ]; then
+        hacer sed -i '/^\/\/ NekoWall (fondos y atajo Meta+Alt+W)$/d; /^[[:space:]]*include "nekowall\.kdl"[[:space:]]*$/d' "$CONF/niri/config.kdl"
+        hacer rm -f "$CONF/niri/nekowall.kdl"
+    fi
+    if command -v dconf >/dev/null 2>&1; then
+        for k in nekowall nekowall-peek; do
+            [ -z "$(dconf list "/org/mate/desktop/keybindings/$k/" 2>/dev/null)" ] || hacer dconf reset -f "/org/mate/desktop/keybindings/$k/"
+        done
+    fi
+    for g in "nekowall.desktop" "services][nekowall.desktop"; do    # el atajo de KDE (Plasma 5 y 6)
+        if grep -qsxF "[$g]" "$CONF/kglobalshortcutsrc"; then
+            if [ "$SIMULAR" = 1 ]; then echo "   [simulado] quitar [$g] de $CONF/kglobalshortcutsrc"
+            else awk -v g="[$g]" '/^\[/ { fuera = ($0 == g) } !fuera' "$CONF/kglobalshortcutsrc" > "$CONF/kglobalshortcutsrc.tmp" \
+                 && mv "$CONF/kglobalshortcutsrc.tmp" "$CONF/kglobalshortcutsrc"; fi
+        fi
+    done
+    hacer rm -f "$BIN/nekowall" "$BIN/nekowall-gui" "$BIN/nekowall-desinstalar" "$APPS/nekowall.desktop" \
+        "$DATOS/kglobalaccel/nekowall.desktop" "$DATOS/thumbnailers/nekowall-appimage.thumbnailer"
+    ESC_VIEJO="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")/nekowall.desktop"
+    grep -qs '^Exec=.*nekowall-gui' "$ESC_VIEJO" && hacer rm -f "$ESC_VIEJO"
+    # Las marcas con las que desactivó otros gestores de fondos (para volver a activarlos al desinstalar): con el nombre nuevo.
+    if grep -qsF "# nekowall (desactivado: otro gestor de fondos): " "$CONF/wayfire.ini"; then
+        hacer sed -i "s|^# nekowall (desactivado: otro gestor de fondos): |$MARCA|" "$CONF/wayfire.ini"
+    fi
+    for f in $(grep -ls '^X-NekoWall-Otro-Gestor=true$' "$CONF"/autostart/*.desktop 2>/dev/null); do
+        hacer sed -i 's/^X-NekoWall-Otro-Gestor=true$/X-WLSelector-Otro-Gestor=true/' "$f"
+    done
+    [ ! -f "$CONF/wayfire.ini.antes-de-nekowall" ] || hacer mv "$CONF/wayfire.ini.antes-de-nekowall" "$CONF/wayfire.ini.antes-de-wlselector"
+    # Sus carpetas, con lo de dentro que llevaba el nombre o la ruta de antes.
+    for c in "$CONF" "$DATOS" "$CACHE"; do mudar_carpeta "$c/nekowall" "$c/wlselector"; done
+    [ -f "$CONF/wlselector/nekowall.conf" ] && [ ! -e "$CONF/wlselector/wlselector.conf" ] \
+        && hacer mv "$CONF/wlselector/nekowall.conf" "$CONF/wlselector/wlselector.conf"
+    hacer rm -rf "$CACHE/wlselector/nekowall"       # la caché de Qt: se regenera sola
+    for f in steamapps config; do
+        f="$DATOS/wlselector/steamcmd/home/Steam/$f/libraryfolders.vdf"
+        grep -qsF "$DATOS/nekowall/" "$f" && hacer sed -i "s|$DATOS/nekowall/|$DATOS/wlselector/|g" "$f"
+    done
+    REGISTRO="$DATOS/wlselector/instalador/paquetes"
+fi
+
 hacer mkdir -p "$BIN" "$APPS"
-hacer install -m755 "$PROGRAMAS/nekowall" "$PROGRAMAS/nekowall-gui" "$BIN/"
-hacer install -m755 "$DIR/desinstalar.sh" "$BIN/nekowall-desinstalar"     # para quitarlo aunque ya no tengas el código
+hacer install -m755 "$PROGRAMAS/wlselector" "$PROGRAMAS/wlselector-gui" "$BIN/"
+hacer install -m755 "$DIR/desinstalar.sh" "$BIN/wlselector-desinstalar"     # para quitarlo aunque ya no tengas el código
 # Dónde está el código: el desinstalador borra también lo compilado (build/, con el Go descargado).
 if [ "$SIMULAR" = 0 ] && [ "$PRECOMPILADO" = 0 ]; then mkdir -p "$(dirname "$REGISTRO")" && echo "$DIR" > "$(dirname "$REGISTRO")/codigo"; fi
 
-# Escenas de Wallpaper Engine en vivo en KDE: el fondo «NekoWall · Escena», con un módulo C++ que se compila aquí para
+# Escenas de Wallpaper Engine en vivo en KDE: el fondo «WLSelector · Escena», con un módulo C++ que se compila aquí para
 # tu versión de Qt (el de un paquete ya compilado sirve si tu Qt es igual o más nuevo).
 if [ "$ESCRITORIO" = kde ]; then
     PAQ_ESC=""
-    if [ -d "$DIR/plasma/org.nekowall.escena" ]; then
-        PAQ_ESC="$DIR/plasma/org.nekowall.escena"
+    if [ -d "$DIR/plasma/org.wlselector.escena" ]; then
+        PAQ_ESC="$DIR/plasma/org.wlselector.escena"
     elif [ "$PRECOMPILADO" = 0 ]; then
         paso "Compilando el fondo de escenas en vivo para KDE…"
-        if hacer "$DIR/packaging/plasma-escena/compilar.sh" "$DIR/build/org.nekowall.escena" >/dev/null; then
-            PAQ_ESC="$DIR/build/org.nekowall.escena"
+        if hacer "$DIR/packaging/plasma-escena/compilar.sh" "$DIR/build/org.wlselector.escena" >/dev/null; then
+            PAQ_ESC="$DIR/build/org.wlselector.escena"
         else
             aviso "no se pudo compilar el fondo de escenas en vivo: las escenas se verán como bucle grabado."
         fi
     fi
     if [ -n "$PAQ_ESC" ]; then
-        DEST_ESC="$HOME/.local/share/plasma/wallpapers/org.nekowall.escena"
+        DEST_ESC="$HOME/.local/share/plasma/wallpapers/org.wlselector.escena"
         hacer rm -rf "$DEST_ESC"
         hacer mkdir -p "$(dirname "$DEST_ESC")"
         hacer cp -r "$PAQ_ESC" "$DEST_ESC"
     fi
 fi
 
-# El icono: si hay uno llamado «nekowall» en los temas (el que se haya puesto el usuario), ese; si no, el genérico de fondos.
+# El icono: si hay uno llamado «wlselector» en los temas (el que se haya puesto el usuario), ese; si no, el genérico de fondos.
 ICONO=preferences-desktop-wallpaper
 for d in "${XDG_DATA_HOME:-$HOME/.local/share}/icons" "$HOME/.icons" /usr/local/share/icons /usr/share/icons; do
-    if [ -n "$(find "$d" \( -name nekowall.png -o -name nekowall.svg \) 2>/dev/null | head -n 1)" ]; then ICONO=nekowall; break; fi
+    if [ -n "$(find "$d" \( -name wlselector.png -o -name wlselector.svg \) 2>/dev/null | head -n 1)" ]; then ICONO=wlselector; break; fi
 done
 
-DESKTOP=$(sed "s|^Exec=nekowall-gui|Exec=$BIN/nekowall-gui|; s|^Icon=.*|Icon=$ICONO|" "$DIR/packaging/nekowall.desktop")
+DESKTOP=$(sed "s|^Exec=wlselector-gui|Exec=$BIN/wlselector-gui|; s|^Icon=.*|Icon=$ICONO|" "$DIR/packaging/wlselector.desktop")
 if [ "$SIMULAR" = 1 ]; then
-    echo "   [simulado] escribir $APPS/nekowall.desktop"
+    echo "   [simulado] escribir $APPS/wlselector.desktop"
 else
-    printf '%s\n' "$DESKTOP" > "$APPS/nekowall.desktop"
+    printf '%s\n' "$DESKTOP" > "$APPS/wlselector.desktop"
 fi
 
 # Icono en el escritorio (opcional). La carpeta cambia según el idioma: «Escritorio», «Desktop»…
 CARPETA_ESC=$(xdg-user-dir DESKTOP 2>/dev/null || true)
 { [ -n "$CARPETA_ESC" ] && [ "$CARPETA_ESC" != "$HOME" ]; } || CARPETA_ESC="$HOME/Desktop"
-if [ -d "$CARPETA_ESC" ] && preguntar "¿Poner también un icono de NekoWall en el escritorio ($CARPETA_ESC)?"; then
+if [ -d "$CARPETA_ESC" ] && preguntar "¿Poner también un icono de WLSelector en el escritorio ($CARPETA_ESC)?"; then
     if [ "$SIMULAR" = 1 ]; then
-        echo "   [simulado] escribir $CARPETA_ESC/nekowall.desktop"
+        echo "   [simulado] escribir $CARPETA_ESC/wlselector.desktop"
     else
-        printf '%s\n' "$DESKTOP" > "$CARPETA_ESC/nekowall.desktop"
-        chmod +x "$CARPETA_ESC/nekowall.desktop"   # sin esto MATE y KDE lo tratan como «no confiable»
+        printf '%s\n' "$DESKTOP" > "$CARPETA_ESC/wlselector.desktop"
+        chmod +x "$CARPETA_ESC/wlselector.desktop"   # sin esto MATE y KDE lo tratan como «no confiable»
         # «De confianza»: metadata::trusted (Caja, Nautilus) y metadata::trust (pcmanfm-qt / libfm); necesita gvfs.
         if command -v gio >/dev/null 2>&1; then
-            gio set "$CARPETA_ESC/nekowall.desktop" metadata::trusted true 2>/dev/null || true
-            gio set "$CARPETA_ESC/nekowall.desktop" metadata::trust true 2>/dev/null || true
+            gio set "$CARPETA_ESC/wlselector.desktop" metadata::trusted true 2>/dev/null || true
+            gio set "$CARPETA_ESC/wlselector.desktop" metadata::trust true 2>/dev/null || true
         fi
     fi
 fi
 
-# ── Otros gestores de fondos (se pelearían con NekoWall por el fondo) ──────────
+# ── Otros gestores de fondos (se pelearían con WLSelector por el fondo) ──────────
 # Waywallen, swww/awww, wpaperd, hyprpaper, mpvpaper… arrancados por el usuario: se ofrece desactivarlos
 # (su línea queda comentada con una marca, así se puede volver atrás) y cerrarlos.
 if [ "$ESCRITORIO" = wlroots ] || [ "$ESCRITORIO" = niri ]; then
     OTROS="waywallen swww-daemon wpaperd hyprpaper"
     INI="${XDG_CONFIG_HOME:-$HOME/.config}/wayfire.ini"
     EN_INI=""
-    [ -f "$INI" ] && EN_INI=$(grep -n -i -E "^[^#]*=.*($(echo $OTROS | tr ' ' '|'))" "$INI" | grep -v "_wlr-restore\|nekowall" || true)
+    [ -f "$INI" ] && EN_INI=$(grep -n -i -E "^[^#]*=.*($(echo $OTROS | tr ' ' '|'))" "$INI" | grep -v "_wlr-restore\|wlselector" || true)
     AUTO_XDG=$(grep -l -i -E "^Exec=.*($(echo $OTROS | tr ' ' '|'))" "${XDG_CONFIG_HOME:-$HOME/.config}"/autostart/*.desktop 2>/dev/null | xargs -r grep -L "^Hidden=true" 2>/dev/null || true)
     EN_MARCHA=""
     # Waywallen suele ser una AppImage: se busca en la línea de órdenes, sin distinguir mayúsculas.
     pgrep -i -f waywallen >/dev/null 2>&1 && EN_MARCHA=" waywallen"
     for o in swww-daemon wpaperd hyprpaper; do pgrep -x "$o" >/dev/null 2>&1 && EN_MARCHA="$EN_MARCHA $o"; done
     if [ -n "$EN_INI$AUTO_XDG$EN_MARCHA" ]; then
-        aviso "hay otro gestor de fondos que se pelearía con NekoWall:"
+        aviso "hay otro gestor de fondos que se pelearía con WLSelector:"
         [ -n "$EN_INI" ] && printf '      %s: %s\n' "$INI" "$EN_INI"
         for f in $AUTO_XDG; do echo "      $f"; done
         [ -n "$EN_MARCHA" ] && echo "      en marcha:$EN_MARCHA"
         if preguntar "¿Desactivarlo? (su línea de arranque queda comentada, se puede volver a activar)"; then
             if [ -n "$EN_INI" ] && [ "$SIMULAR" = 0 ]; then
-                cp "$INI" "$INI.antes-de-nekowall"
+                cp "$INI" "$INI.antes-de-wlselector"
                 for n in $(printf '%s\n' "$EN_INI" | cut -d: -f1); do
                     sed -i "${n}s|^|$MARCA|" "$INI"
                 done
             fi
             for f in $AUTO_XDG; do
-                if [ "$SIMULAR" = 1 ]; then echo "   [simulado] Hidden=true en $f"; else printf 'Hidden=true\nX-NekoWall-Otro-Gestor=true\n' >> "$f"; fi
+                if [ "$SIMULAR" = 1 ]; then echo "   [simulado] Hidden=true en $f"; else printf 'Hidden=true\nX-WLSelector-Otro-Gestor=true\n' >> "$f"; fi
             done
             for o in $EN_MARCHA; do
                 if [ "$o" = waywallen ]; then hacer pkill -i -f waywallen || true; else hacer pkill -x "$o" || true; fi
             done
-            paso "Desactivado (copia de wayfire.ini en $INI.antes-de-nekowall)."
+            paso "Desactivado (copia de wayfire.ini en $INI.antes-de-wlselector)."
         fi
     fi
 fi
@@ -607,75 +700,87 @@ fi
 # ── 4. Atajos ───────────────────────────────────────────────────────────────
 if [ "$ESCRITORIO" = mate ]; then
     KB=org.mate.control-center.keybinding
-    hacer gsettings set "$KB:/org/mate/desktop/keybindings/nekowall/" name "'NekoWall · Selector rápido'"
-    hacer gsettings set "$KB:/org/mate/desktop/keybindings/nekowall/" action "'\"$BIN/nekowall-gui\" --hud'"
-    hacer gsettings set "$KB:/org/mate/desktop/keybindings/nekowall/" binding "'<Mod4><Alt>w'"
-    hacer gsettings set "$KB:/org/mate/desktop/keybindings/nekowall-peek/" name "'NekoWall · Mostrar escritorio'"
-    hacer gsettings set "$KB:/org/mate/desktop/keybindings/nekowall-peek/" action "'\"$BIN/nekowall\" peek'"
-    hacer gsettings set "$KB:/org/mate/desktop/keybindings/nekowall-peek/" binding "'<Mod4><Alt>d'"
+    hacer gsettings set "$KB:/org/mate/desktop/keybindings/wlselector/" name "'WLSelector · Selector rápido'"
+    hacer gsettings set "$KB:/org/mate/desktop/keybindings/wlselector/" action "'\"$BIN/wlselector-gui\" --hud'"
+    hacer gsettings set "$KB:/org/mate/desktop/keybindings/wlselector/" binding "'<Mod4><Alt>w'"
+    hacer gsettings set "$KB:/org/mate/desktop/keybindings/wlselector-peek/" name "'WLSelector · Mostrar escritorio'"
+    hacer gsettings set "$KB:/org/mate/desktop/keybindings/wlselector-peek/" action "'\"$BIN/wlselector\" peek'"
+    hacer gsettings set "$KB:/org/mate/desktop/keybindings/wlselector-peek/" binding "'<Mod4><Alt>d'"
     ATAJOS="Meta+Alt+W abre el selector y Meta+Alt+D muestra los iconos con un vídeo de fondo (ya funcionan)."
-    # Caja no puede enseñar sus iconos encima de un vídeo: se ofrecen los de NekoWall. Solo una vez (al actualizar se respeta
+    # Caja no puede enseñar sus iconos encima de un vídeo: se ofrecen los de WLSelector. Solo una vez (al actualizar se respeta
     # lo que el usuario tenga puesto) y solo si tiene iconos en el escritorio.
     PREGUNTADO="$(dirname "$REGISTRO")/iconos-mate"
     if [ ! -f "$PREGUNTADO" ] && [ "$(gsettings get org.mate.background show-desktop-icons 2>/dev/null)" = true ]; then
-        echo "   Con un vídeo de fondo, los iconos de Caja quedan tapados. NekoWall puede dibujarlos encima, iguales y en el mismo sitio."
-        if preguntar "¿Usar los iconos de NekoWall? (se cambia en Ajustes cuando quieras)"; then
-            hacer "$BIN/nekowall" mate-desktop-icons on --gui "$BIN/nekowall-gui" || aviso "no se pudieron activar; puedes hacerlo en Ajustes → Iconos del escritorio."
+        echo "   Con un vídeo de fondo, los iconos de Caja quedan tapados. WLSelector puede dibujarlos encima, iguales y en el mismo sitio."
+        if preguntar "¿Usar los iconos de WLSelector? (se cambia en Ajustes cuando quieras)"; then
+            hacer "$BIN/wlselector" mate-desktop-icons on --gui "$BIN/wlselector-gui" || aviso "no se pudieron activar; puedes hacerlo en Ajustes → Iconos del escritorio."
         fi
         hacer mkdir -p "$(dirname "$PREGUNTADO")"
         hacer touch "$PREGUNTADO"
     fi
 elif [ "$ESCRITORIO" = x11 ]; then
     # Arranque al iniciar sesión y atajos: en los ajustes de XFCE o LXQt, o en el archivo del gestor de ventanas.
-    hacer "$BIN/nekowall" x11-shortcut --gui "$BIN/nekowall-gui" || aviso "no se pudo registrar el atajo; hazlo en Ajustes → «Registrar atajo»."
+    hacer "$BIN/wlselector" x11-shortcut --gui "$BIN/wlselector-gui" || aviso "no se pudo registrar el atajo; hazlo en Ajustes → «Registrar atajo»."
     ATAJOS="Meta+Alt+W abre el selector. En XFCE y LXQt, Meta+Alt+D muestra los iconos con un vídeo de fondo."
 elif [ "$ESCRITORIO" = wlroots ]; then
     # Arranque al iniciar sesión (autostart XDG y, en Wayfire, sway y labwc, su archivo) y atajo Meta+Alt+W.
-    hacer "$BIN/nekowall" wlr-shortcut --gui "$BIN/nekowall-gui"
+    hacer "$BIN/wlselector" wlr-shortcut --gui "$BIN/wlselector-gui"
     ATAJOS="En Wayfire, sway, labwc e Hyprland, Meta+Alt+W abre el selector. En river añade el atajo a mano (docs/DETALLES.md)."
 elif [ "$ESCRITORIO" = niri ]; then
-    # ~/.config/niri/nekowall.kdl: atajo Meta+Alt+W y restaurar el fondo de vídeo al iniciar sesión.
-    hacer "$BIN/nekowall" niri-shortcut --gui "$BIN/nekowall-gui"
+    # ~/.config/niri/wlselector.kdl: atajo Meta+Alt+W y restaurar el fondo de vídeo al iniciar sesión.
+    hacer "$BIN/wlselector" niri-shortcut --gui "$BIN/wlselector-gui"
     ATAJOS="Meta+Alt+W abre el selector (niri ya lo está usando)."
 else
     # El atajo va en el .desktop (X-KDE-Shortcuts). Plasma 6.8 lo lee de applications/; el 6.3 (Debian 13), solo de
     # kglobalaccel/, como hacen las aplicaciones de KDE: un enlace allí sirve para los dos.
     hacer mkdir -p "$(dirname "$APPS")/kglobalaccel"
-    hacer ln -sf ../applications/nekowall.desktop "$(dirname "$APPS")/kglobalaccel/nekowall.desktop"
+    hacer ln -sf ../applications/wlselector.desktop "$(dirname "$APPS")/kglobalaccel/wlselector.desktop"
     command -v kbuildsycoca6 >/dev/null 2>&1 && hacer kbuildsycoca6 >/dev/null 2>&1 || true
     ATAJOS="Cierra sesión y vuelve a entrar una vez para que KDE active Meta+Alt+W (selector)."
 fi
 
+# ── Fin de la mudanza desde NekoWall ────────────────────────────────────────
+# Sus iconos del escritorio vuelven (ya con WLSelector) y el fondo de cada pantalla se pone de nuevo con WLSelector. En
+# KDE, el lanzador de NekoWall fijado en la barra de tareas (si lo había) pasa a ser el de WLSelector, en su sitio.
+if [ "$MUDANZA" = 1 ]; then
+    for e in $ICONOS_VIEJOS; do
+        hacer "$BIN/wlselector" $e-desktop-icons on --gui "$BIN/wlselector-gui" \
+            || aviso "no se pudieron volver a poner los iconos del escritorio: actívalos en Ajustes → Iconos del escritorio."
+    done
+    hacer "$BIN/wlselector" _mudanza $( [ "$ESCRITORIO" = kde ] && echo --pin ) \
+        || aviso "no se pudo volver a poner el fondo de alguna pantalla: elígelo de nuevo en WLSelector."
+fi
+
 # ── Steam (opcional) ────────────────────────────────────────────────────────
 # SteamCMD, el descargador oficial de Valve, para los fondos del Workshop de Wallpaper Engine. Va a
-# ~/.local/share/nekowall/steamcmd (sin permisos de administrador). Si no se descarga ahora, NekoWall lo hace la primera
+# ~/.local/share/wlselector/steamcmd (sin permisos de administrador). Si no se descarga ahora, WLSelector lo hace la primera
 # vez que se inicia sesión en Steam. La contraseña la pide SteamCMD y no se guarda.
-STEAMCMD="${XDG_DATA_HOME:-$HOME/.local/share}/nekowall/steamcmd"
+STEAMCMD="${XDG_DATA_HOME:-$HOME/.local/share}/wlselector/steamcmd"
 if [ "$(uname -m)" = x86_64 ] && { tiene_32bit || [ "$SIMULAR" = 1 ]; } && [ ! -x "$STEAMCMD/linux32/steamcmd" ] \
-   && preguntar_no "¿Descargar SteamCMD (unos 200 MB) para bajar fondos del Workshop de Wallpaper Engine? (opcional; también se puede más tarde desde NekoWall)"; then
-    if hacer "$BIN/nekowall" steam install; then
+   && preguntar_no "¿Descargar SteamCMD (unos 200 MB) para bajar fondos del Workshop de Wallpaper Engine? (opcional; también se puede más tarde desde WLSelector)"; then
+    if hacer "$BIN/wlselector" steam install; then
         if preguntar_no "¿Iniciar sesión en Steam ahora? (hace falta una cuenta con Wallpaper Engine; la contraseña no se guarda)"; then
-            hacer "$BIN/nekowall" steam login \
-                || aviso "no se inició sesión: puedes hacerlo en NekoWall → Ajustes → Cuenta de Steam (o en la pestaña Steam de Workshop)."
+            hacer "$BIN/wlselector" steam login \
+                || aviso "no se inició sesión: puedes hacerlo en WLSelector → Ajustes → Cuenta de Steam (o en la pestaña Steam de Workshop)."
         fi
     else
-        aviso "no se pudo descargar SteamCMD: NekoWall lo intentará de nuevo al iniciar sesión en Steam."
+        aviso "no se pudo descargar SteamCMD: WLSelector lo intentará de nuevo al iniciar sesión en Steam."
     fi
 fi
 
 # ── Fin ─────────────────────────────────────────────────────────────────────
 echo
 if [ "$SIMULAR" = 1 ]; then paso "Simulación terminada: no se ha instalado ni cambiado nada."; exit 0; fi
-paso "NekoWall $("$BIN/nekowall" --version 2>/dev/null | sed 's/^NekoWall //') instalado."
-echo "   • Ábrelo desde el menú (NekoWall) o con:  $BIN/nekowall-gui"
+paso "WLSelector $("$BIN/wlselector" --version 2>/dev/null | sed 's/^WLSelector //') instalado."
+echo "   • Ábrelo desde el menú (WLSelector) o con:  $BIN/wlselector-gui"
 echo "   • $ATAJOS"
 echo "   • Primer paso: «Añadir carpeta…» con tus fondos."
 case ":$PATH:" in
     *":$BIN:"*) ;;
     # (Debian, Ubuntu…: ~/.profile ya lo añade si la carpeta existe, y ahora existe)
     *) if grep -qs '\.local/bin' "$HOME/.profile"; then
-           echo "   • Para usar «nekowall» en la terminal, cierra sesión y vuelve a entrar (o usa $BIN/nekowall)."
+           echo "   • Para usar «wlselector» en la terminal, cierra sesión y vuelve a entrar (o usa $BIN/wlselector)."
        else
-           aviso "$BIN no está en tu PATH: para usar «nekowall» en la terminal, añádelo a tu ~/.bashrc."
+           aviso "$BIN no está en tu PATH: para usar «wlselector» en la terminal, añádelo a tu ~/.bashrc."
        fi ;;
 esac

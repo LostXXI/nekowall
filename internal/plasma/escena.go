@@ -1,28 +1,33 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package plasma
 
 import (
 	"bytes"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/jsonv"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
-// El fondo de escenas en vivo («NekoWall · Escena») lo instala install.sh. La versión portable lo trae compilado a su
-// lado (plasma/org.nekowall.escena) y, como Plasma solo carga fondos de sus carpetas, lo copia a la del usuario la
+// El fondo de escenas en vivo («WLSelector · Escena») lo instala install.sh. La versión portable lo trae compilado a su
+// lado (plasma/org.wlselector.escena) y, como Plasma solo carga fondos de sus carpetas, lo copia a la del usuario la
 // primera vez que pone una escena, con una marca: así el modo prueba y el desinstalador de la portable saben que
 // pueden quitarlo (el que instaló install.sh no se toca).
 
 // copiedMark es el archivo que señala, dentro del fondo de escenas copiado, que lo puso una versión portable (también
 // lo busca desinstalar.sh).
-const copiedMark = ".nekowall-portable"
+const copiedMark = ".wlselector-portable"
 
 // sceneLib es el módulo compilado dentro del paquete del fondo de escenas.
-var sceneLib = filepath.Join("contents", "ui", "escena", "libnekowallescena.so")
+var sceneLib = filepath.Join("contents", "ui", "escena", "libwlselectorescena.so")
 
 // userScenePlugin es donde se copia el fondo de escenas para el usuario.
 func userScenePlugin() string {
@@ -120,11 +125,75 @@ func copyTree(from, to string) error {
 }
 
 // removePortableScenePlugin son las órdenes que quitan el fondo de escenas si lo copió una portable (para el script
-// del modo prueba: se ejecuta sin NekoWall, quizá sin el pendrive).
+// del modo prueba: se ejecuta sin WLSelector, quizá sin el pendrive).
 func removePortableScenePlugin() string {
 	dst := sys.ShellQuote(userScenePlugin())
 	return "# el fondo de escenas que copió la versión portable\n" +
 		"[ -f " + sys.ShellQuote(filepath.Join(userScenePlugin(), copiedMark)) + " ] && rm -rf " + dst + "\n" +
-		"dbus-send --session --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript string:nekowall-raton " +
+		"dbus-send --session --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript string:wlselector-raton " +
 		"2>/dev/null || true"
+}
+
+// DropLegacy quita lo de cuando se llamaba NekoWall que ya no se usa (el fondo de escenas viejo).
+func (b *Backend) DropLegacy() { b.dropLegacyScenePlugin() }
+
+// MigrateLegacyScenes pasa al fondo de escenas de WLSelector los escritorios que siguen con el de NekoWall: la misma
+// escena con los mismos ajustes, ya dibujada por este programa. Sirve también para los escritorios de las pantallas
+// que ahora no están conectadas (Plasma los guarda y los vuelve a usar al conectarlas), que no se pueden volver a
+// poner pantalla por pantalla. Devuelve cuántos cambió.
+func (b *Backend) MigrateLegacyScenes() (int, error) {
+	if err := b.ensureScenePlugin(); err != nil {
+		return 0, err
+	}
+	if !b.ScenePluginInstalled() {
+		return 0, backend.ErrUnsupported("falta el fondo «WLSelector · Escena» (%s)", ScenePlugin)
+	}
+	out, err := b.evaluate(migrateLegacyJS(sceneCLI()))
+	if err != nil {
+		return 0, err
+	}
+	_, rest, ok := strings.Cut(out, "migradas=")
+	n, err := strconv.Atoi(strings.TrimRightFunc(rest, func(r rune) bool { return r < '0' || r > '9' }))
+	if !ok || err != nil {
+		return 0, fmt.Errorf("Plasma no contestó cuántas escenas pasó: %s", strings.TrimSpace(out))
+	}
+	return n, nil
+}
+
+// migrateLegacyJS copia, en cada escritorio con el fondo de escenas de NekoWall, todas sus claves al de WLSelector
+// (Cli pasa a ser cli) y lo activa. (Saltos de línea de verdad: gdbus estropea los «\n».)
+func migrateLegacyJS(cli string) string {
+	return `var n = 0;
+var ds = desktops();
+for (var i = 0; i < ds.length; i++) {
+  var d = ds[i];
+  if (d.wallpaperPlugin != "` + LegacyScenePlugin + `") continue;
+  d.currentConfigGroup = ["Wallpaper", "` + LegacyScenePlugin + `", "General"];
+  var claves = d.configKeys, v = {};
+  for (var j = 0; j < claves.length; j++) v[claves[j]] = d.readConfig(claves[j]);
+  ` + activate(ScenePlugin) + `
+  for (var k in v) d.writeConfig(k, v[k]);
+  d.writeConfig("Cli", ` + jsonv.Text(cli) + `);
+  n++;
+}
+print("migradas=" + n);`
+}
+
+// dropLegacyScenePlugin quita el fondo de escenas de cuando se llamaba NekoWall (org.nekowall.escena, en la carpeta
+// del usuario) en cuanto ya no lo usa ningún escritorio: lo pregunta a Plasma, porque su archivo de configuración se
+// escribe con retraso. Si sigue en uso, se queda hasta el próximo fondo.
+func (b *Backend) dropLegacyScenePlugin() {
+	if len(b.pluginDirs) == 0 {
+		return
+	}
+	dir := filepath.Join(b.pluginDirs[len(b.pluginDirs)-1], LegacyScenePlugin) // la del usuario va la última
+	if !sys.IsDir(dir) {
+		return
+	}
+	out, err := b.evaluate(`print("legacy=" + desktops().filter(function (d) { return d.wallpaperPlugin == "` +
+		LegacyScenePlugin + `"; }).length);`)
+	if err != nil || !strings.Contains(out, "legacy=0") {
+		return
+	}
+	os.RemoveAll(dir)
 }

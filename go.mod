@@ -1,4 +1,4 @@
-module github.com/LostXXI/nekowall
+module github.com/LostXXI/wlselector
 
 go 1.26.0
 

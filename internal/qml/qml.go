@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
-// Package qml abre las ventanas QML de NekoWall y las conecta con Go.
+// Package qml abre las ventanas QML de WLSelector y las conecta con Go.
 //
 // Cada Object es un archivo QML que deriva de Conexion.qml: sus propiedades se cambian desde Go con Set, sus señales se
 // emiten con Emit, y sus funciones llaman a las de Go registradas con Handle. Todo lo de la interfaz ocurre en el hilo
@@ -26,7 +26,7 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/LostXXI/nekowall/internal/jsonv"
+	"github.com/LostXXI/wlselector/internal/jsonv"
 )
 
 // Qt exige que su interfaz viva siempre en el hilo principal del proceso.
@@ -58,7 +58,7 @@ func take(c *C.char) string {
 
 // Init arranca Qt. Antes de esto no se puede usar nada más del paquete, salvo Post y On. widgets: si la ventana usa controles
 // (Qt Quick Controls) y su estilo; sin ellos arranca antes.
-// SettingsHome cambia la carpeta donde Qt guarda los ajustes de las ventanas (<dir>/nekowall/nekowall.conf). Antes de
+// SettingsHome cambia la carpeta donde Qt guarda los ajustes de las ventanas (<dir>/wlselector/wlselector.conf). Antes de
 // Init.
 func SettingsHome(dir string) {
 	with(func(c ...*C.char) { C.nk_settings_home(c[0]) }, dir)

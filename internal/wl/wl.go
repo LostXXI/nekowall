@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package wl es un cliente Wayland mínimo (el protocolo por el socket, sin libwayland) para saber dónde está el ratón
 // sobre el escritorio: Wayland no deja leer la posición del cursor desde fuera, así que se pone en una pantalla una
@@ -117,11 +117,11 @@ func Watch(output string, layer uint32) (*Pointer, error) {
 	p.surface = p.newID("wl_surface")
 	p.send(p.compositor, 0, u32(p.surface)) // create_surface
 	p.layerSurface = p.newID("zwlr_layer_surface_v1")
-	p.send(p.shell, 0, u32(p.layerSurface), u32(p.surface), u32(out), u32(layer), str("nekowall-raton")) // get_layer_surface
-	p.send(p.layerSurface, 1, u32(15))                                                                   // set_anchor: los cuatro bordes
-	p.send(p.layerSurface, 2, u32(math.MaxUint32))                                                       // set_exclusive_zone -1: también bajo los paneles
-	p.send(p.layerSurface, 4, u32(0))                                                                    // set_keyboard_interactivity: ninguna
-	p.send(p.surface, 6)                                                                                 // commit
+	p.send(p.shell, 0, u32(p.layerSurface), u32(p.surface), u32(out), u32(layer), str("wlselector-raton")) // get_layer_surface
+	p.send(p.layerSurface, 1, u32(15))                                                                     // set_anchor: los cuatro bordes
+	p.send(p.layerSurface, 2, u32(math.MaxUint32))                                                         // set_exclusive_zone -1: también bajo los paneles
+	p.send(p.layerSurface, 4, u32(0))                                                                      // set_keyboard_interactivity: ninguna
+	p.send(p.surface, 6)                                                                                   // commit
 	go p.loop()
 	return p, nil
 }
@@ -386,7 +386,7 @@ func (p *Pointer) attach(w, h int32) {
 			p.send(p.pool, 1)   // wl_shm_pool.destroy
 			p.poolFile.Close()
 		}
-		f, err := os.CreateTemp(os.Getenv("XDG_RUNTIME_DIR"), "nekowall-raton-*")
+		f, err := os.CreateTemp(os.Getenv("XDG_RUNTIME_DIR"), "wlselector-raton-*")
 		if err != nil {
 			p.err = err
 			return

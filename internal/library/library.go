@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package library es la biblioteca SQLite: índice de fondos (sin copiar archivos), favoritos y estado.
 // El esquema es el de siempre: una biblioteca creada con la versión en Rust se abre tal cual.
@@ -21,8 +21,8 @@ import (
 
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // ErrNotFound y ErrUnsupported distinguen los fallos de importar un archivo suelto.
@@ -114,7 +114,7 @@ func Open(path string) (*Library, error) {
 		return nil, fmt.Errorf("error de E/S: %w", err)
 	}
 	// Como URI, para que un «?» en la ruta no se tome por opciones. _txlock=immediate: las transacciones piden permiso para
-	// escribir desde el principio; si no, dos NekoWall a la vez (la interfaz lanza varias órdenes) fallan con «database is
+	// escribir desde el principio; si no, dos WLSelector a la vez (la interfaz lanza varias órdenes) fallan con «database is
 	// locked» en vez de esperarse.
 	return open((&url.URL{Scheme: "file", Path: abs}).String() + "?_txlock=immediate")
 }
@@ -686,7 +686,7 @@ func (l *Library) Relocate(oldDir, newDir string) ([]Moved, error) {
 			}
 		}
 		// current_path / previous_path, también los de cada pantalla («current_path@HDMI-1»), la carpeta propia y el fondo
-		// que había antes de NekoWall.
+		// que había antes de WLSelector.
 		keys, err := column(tx, `SELECT key FROM state WHERE key IN ('current_path','previous_path','default_folder','original_path')
 			OR key LIKE 'current\_path@%' ESCAPE '\' OR key LIKE 'previous\_path@%' ESCAPE '\'`)
 		if err != nil {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package colors
 
@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/rcfile"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/rcfile"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // ── Dónde guarda cada escritorio el tema ────────────────────────────────────
@@ -106,13 +106,16 @@ func storesOf(desktop string) []store {
 	return out
 }
 
+// everyStore son los sitios donde puede estar el tema, de todos los escritorios (el usuario puede tener varios).
+func everyStore() []store { return []store{mateStore, xfceStore, gnomeStore, lxqtStore(), gtkStore()} }
+
 func prevKey(s store, k kind) string { return "prev." + s.name + "." + kinds[k] }
 
-// remember apunta el tema que hay, si no es el de NekoWall.
+// remember apunta el tema que hay, si no es el de WLSelector.
 func remember(st sys.State, stores []store) {
 	for _, s := range stores {
 		for k := range kinds {
-			if v := s.get(kind(k)); !strings.HasPrefix(v, themeName) {
+			if v := s.get(kind(k)); !ours(v) {
 				st[prevKey(s, kind(k))] = v
 			}
 		}
@@ -133,12 +136,12 @@ func wasDark(st sys.State, stores []store) bool {
 
 // restoreKind devuelve los temas que había, salvo que el usuario ya haya elegido otro.
 func restoreKind(st sys.State, k kind) {
-	for _, s := range []store{mateStore, xfceStore, gnomeStore, lxqtStore(), gtkStore()} {
+	for _, s := range everyStore() {
 		old, ok := st[prevKey(s, k)]
 		if !ok {
 			continue
 		}
-		if strings.HasPrefix(s.get(k), themeName) {
+		if ours(s.get(k)) {
 			s.set(k, old)
 		}
 		delete(st, prevKey(s, k))

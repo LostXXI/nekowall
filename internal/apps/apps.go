@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package apps lee los programas instalados (archivos .desktop) y abre cosas con el predeterminado del usuario.
 package apps
@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Languages son los idiomas en que buscar un texto: «es_CL», «es» y sin idioma.
@@ -215,11 +215,11 @@ func FileManagers() []FileManager {
 	return out
 }
 
-// PreferredFileManager da el gestor de archivos que eligió el usuario en NekoWall (id de su .desktop), o "" para el
+// PreferredFileManager da el gestor de archivos que eligió el usuario en WLSelector (id de su .desktop), o "" para el
 // predeterminado del sistema. Lo pone la interfaz.
 var PreferredFileManager = func() string { return "" }
 
-// OpenFolder abre una carpeta (o «trash:///») con el gestor de archivos elegido en NekoWall o, si no hay, el que el
+// OpenFolder abre una carpeta (o «trash:///») con el gestor de archivos elegido en WLSelector o, si no hay, el que el
 // usuario tenga por defecto. Se lee directamente de sus ajustes porque xdg-open, según el escritorio que crea que hay,
 // abre otro.
 func OpenFolder(where string) bool {

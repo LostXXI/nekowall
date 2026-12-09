@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package wepkg lee los paquetes de Wallpaper Engine: el contenedor .pkg (scene.pkg) y las texturas .tex. El formato
 // es el que documentó RePKG (github.com/notscuffed/repkg, licencia MIT, © 2019 notscuffed); el código es propio.

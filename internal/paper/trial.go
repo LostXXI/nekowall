@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package paper
 
@@ -10,13 +10,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
-// ownAwww apunta el awww-daemon que arrancó NekoWall (si el usuario ya tenía uno, no se toca).
+// ownAwww apunta el awww-daemon que arrancó WLSelector (si el usuario ya tenía uno, no se toca).
 func ownAwww() string { return filepath.Join(sys.RuntimeDir(), "awww-daemon.pid") }
 
-// StopOwnAwww cierra el awww-daemon que arrancó NekoWall, si sigue en marcha.
+// StopOwnAwww cierra el awww-daemon que arrancó WLSelector, si sigue en marcha.
 func StopOwnAwww() {
 	if pid, err := strconv.Atoi(strings.TrimSpace(sys.ReadText(ownAwww()))); err == nil && sys.IsProgram(pid, "awww-daemon") {
 		sys.Term(pid)

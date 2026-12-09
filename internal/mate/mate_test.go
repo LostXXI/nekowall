@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package mate
 
@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/xvideo"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/xvideo"
 )
 
 // fake simula gsettings (responde a `get` con un valor fijo) y xrandr.
@@ -118,10 +118,10 @@ func TestCurrentReadsPictureFilename(t *testing.T) {
 
 func TestAutostartQuotesPath(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "a/x.desktop")
-	if err := writeAutostart(f, "N", `/mis "cosas"/nekowall`, Watcher, "3"); err != nil {
+	if err := writeAutostart(f, "N", `/mis "cosas"/wlselector`, Watcher, "3"); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(f); !strings.Contains(string(b), `Exec="/mis \"cosas\"/nekowall" _mate-video`+"\n") {
+	if b, _ := os.ReadFile(f); !strings.Contains(string(b), `Exec="/mis \"cosas\"/wlselector" _mate-video`+"\n") {
 		t.Fatal(string(b))
 	}
 }

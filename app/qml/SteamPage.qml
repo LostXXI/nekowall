@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Workshop de Steam: buscar fondos de Wallpaper Engine (solo ese Workshop) y ver tus suscripciones. Al elegir uno se abre
 // «Descargar con enlace» con ese fondo: vista previa, formatos según tu gráfica, sesión de Steam y contenido para adultos.
 // No se conecta a internet hasta abrir esta pestaña.
@@ -75,7 +75,7 @@ Item {
                         text: Bridge.steam.has32bit === false
                               ? "Antes faltan las librerías de 32 bits de SteamCMD: el botón te dice cuáles instalar."
                               : "Hace falta una cuenta de Steam que tenga Wallpaper Engine, pero no hay que abrirlo ni instalar "
-                                + "Steam. Para mirar no hace falta. NekoWall no guarda tu contraseña"
+                                + "Steam. Para mirar no hace falta. WLSelector no guarda tu contraseña"
                                 + (Bridge.steam.installed ? "." : "; la primera vez descarga SteamCMD, el descargador oficial de Valve (unos 200 MB).")
                     }
                 }
@@ -149,7 +149,7 @@ Item {
                     checked: page.type === "scene"
                     onClicked: { page.type = "scene"; page.doSearch() }
                     ToolTip.visible: hovered
-                    ToolTip.text: "NekoWall las dibuja y las graba en un vídeo en bucle (algunos efectos todavía no se ven)"
+                    ToolTip.text: "WLSelector las dibuja y las graba en un vídeo en bucle (algunos efectos todavía no se ven)"
                 }
             }
             Flow {
@@ -185,7 +185,7 @@ Item {
                        ? (SteamWorkshop.searched ? SteamWorkshop.total + " fondos en tu equipo" : "Tus suscripciones")
                        : (SteamWorkshop.searched ? SteamWorkshop.total.toLocaleString(Qt.locale("es_ES"), "f", 0) + " fondos" : "Workshop de Wallpaper Engine"))
                       + " · solo Wallpaper Engine · " + (Bridge.steam.adult ? "contenido para adultos permitido" : "solo contenido apto")
-                      + " · se guardan en nekowallpapers"
+                      + " · se guardan en «" + Bridge.folderName + "»"
             }
             Texto {
                 visible: Bridge.steam.loggedIn === true

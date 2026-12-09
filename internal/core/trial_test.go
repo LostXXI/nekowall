@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package core
 
@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // snapper es un escritorio que guarda el fondo en un archivo (como Plasma o MATE en su configuración).
@@ -40,7 +40,7 @@ func trialEnv(t *testing.T) string {
 	home := t.TempDir()
 	portable := t.TempDir()
 	os.WriteFile(filepath.Join(portable, sys.PortableMark), nil, 0o644)
-	t.Setenv("NEKOWALL_PORTABLE", portable)
+	t.Setenv("WLSELECTOR_PORTABLE", portable)
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(home, "run"))
@@ -195,7 +195,7 @@ func (s *stopOnly) StopAll() { s.stopped++ }
 
 func TestTrialNotForInstalled(t *testing.T) {
 	trialEnv(t)
-	t.Setenv("NEKOWALL_PORTABLE", "")
+	t.Setenv("WLSELECTOR_PORTABLE", "")
 	if sys.Trial() {
 		t.Error("la versión instalada nunca está en modo prueba")
 	}

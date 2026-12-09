@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Sombra de un rectángulo redondeado, como RectangularShadow. Ese tipo solo existe desde Qt 6.9 (Debian 13 trae Qt 6.8):
 // con una versión anterior se dibuja una equivalente con MultiEffect (SombraMulti.qml).
 import QtQuick

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package caja
 
@@ -9,7 +9,7 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 
-	"github.com/LostXXI/nekowall/internal/xwin"
+	"github.com/LostXXI/wlselector/internal/xwin"
 )
 
 // xsettingsDpi es Xft/DPI de XSETTINGS, la resolución exacta que usa GTK (p. ej. 96,246; con 96 los nombres saldrían 1-3 píxeles

@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 · Copyright © 2026 Lost (LostXXI) — NekoWall -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 · Copyright © 2026 Lost (LostXXI) — WLSelector -->
 <kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name=""/>
   <group name="General">
     <entry name="Scene" type="String"><label>project.json de la escena</label><default></default></entry>
-    <entry name="Cli" type="String"><label>Programa nekowall que la dibuja</label><default></default></entry>
+    <entry name="Cli" type="String"><label>Programa wlselector que la dibuja</label><default></default></entry>
     <entry name="Fps" type="Int"><default>30</default></entry>
     <entry name="Quality" type="Double"><default>1</default></entry>
     <entry name="PauseMode" type="Int"><label>0 maximizada · 1 activa · 2 visible · 3 nunca</label><default>0</default></entry>

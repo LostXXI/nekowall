@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package scene
 
@@ -23,7 +23,7 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/LostXXI/nekowall/internal/audio"
+	"github.com/LostXXI/wlselector/internal/audio"
 )
 
 // ── Definición (lo que dice el JSON) ────────────────────────────────────────

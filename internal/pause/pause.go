@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package pause tiene lo común a los vídeos de fondo de MATE, niri y wlroots: ajustes de pausa, batería,
 // órdenes a mpv y el fotograma que va debajo del vídeo.
@@ -14,10 +14,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/gpu"
-	"github.com/LostXXI/nekowall/internal/livefeed"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/gpu"
+	"github.com/LostXXI/wlselector/internal/livefeed"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Modos de pausa (los mismos que el plugin de vídeo de KDE).
@@ -107,7 +107,7 @@ func (s Settings) Save(set func(key, value string)) {
 	set("volume", strconv.Itoa(s.Volume))
 }
 
-// LoadFile y SaveFile son lo mismo sobre un archivo de estado de NekoWall.
+// LoadFile y SaveFile son lo mismo sobre un archivo de estado de WLSelector.
 func LoadFile(path string) Settings {
 	st := sys.ReadState(path)
 	return Load(func(k string) (string, bool) { v, ok := st[k]; return v, ok })
@@ -176,7 +176,7 @@ func VideoOptions() []string {
 		"linear-downscaling=no", "sigmoid-upscaling=no", "vd-lavc-fast=yes", "vd-lavc-skiploopfilter=nonref"}
 }
 
-// StillFrame es un fotograma del vídeo (~/.cache/nekowall/frame-<id>.jpg), para poner debajo de él. Se reutiliza
+// StillFrame es un fotograma del vídeo (~/.cache/wlselector/frame-<id>.jpg), para poner debajo de él. Se reutiliza
 // mientras sea más reciente que el vídeo. "" si no se pudo crear.
 func StillFrame(video string) string {
 	if livefeed.Is(video) { // una escena: un fotograma dibujado

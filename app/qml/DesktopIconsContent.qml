@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
-// Contenido de los iconos del escritorio de NekoWall (lo usan DesktopIcons.qml —Wayland, layer-shell— y
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
+// Contenido de los iconos del escritorio de WLSelector (lo usan DesktopIcons.qml —Wayland, layer-shell— y
 // DesktopIconsX11.qml —MATE—), ENCIMA del vídeo de fondo y debajo de las ventanas.
 // Modo «pcmanfm» (dm.flavor) imita a pcmanfm-qt; modo «caja» imita al escritorio de Caja (MATE): cada icono
 // trae su propia geometría (calculada como Caja, con Pango) y los menús usan los textos de Caja traducidos.
@@ -234,7 +234,7 @@ Item {
                     cache: true
                     opacity: cell.cut || cell.hiddenFile ? 0.5 : 1
                     onStatusChanged: if (status === Image.Error && cell.thumb !== "") source = "image://icono/" + cell.icon
-                    layer.enabled: !nekoSimple && (cell.selected || cell.dropHere)
+                    layer.enabled: !wlSimple && (cell.selected || cell.dropHere)
                     layer.effect: MultiEffect {
                         colorization: 0.45
                         colorizationColor: root.hl
@@ -548,7 +548,7 @@ Item {
         MenuItem { text: "Crear lanzador"; enabled: !dm.hideItems; onTriggered: launcherDialog.open() }
         MenuItem { text: "Preferencias del escritorio"; icon.source: "image://icono/preferences-desktop"; onTriggered: prefsDialog.open() }
         MenuSeparator { }
-        MenuItem { text: "Cambiar el fondo (NekoWall)…"; icon.source: "image://icono/preferences-desktop-wallpaper"; onTriggered: dm.openNekoWall() }
+        MenuItem { text: "Cambiar el fondo (WLSelector)…"; icon.source: "image://icono/preferences-desktop-wallpaper"; onTriggered: dm.openWLSelector() }
     }
 
     // ── Menús de Caja (MATE), con sus textos traducidos ──
@@ -570,7 +570,7 @@ Item {
         MenuItem { text: root.ct("_Paste"); icon.source: "image://icono/edit-paste"; enabled: cajaDesktopMenu.visible && dm.canPaste(); onTriggered: dm.paste(-1) }
         MenuItem { text: root.ct("Select _All"); onTriggered: dm.selectAll() }
         MenuSeparator { }
-        MenuItem { text: root.ct("Change Desktop _Background"); icon.source: "image://icono/preferences-desktop-wallpaper"; onTriggered: dm.openNekoWall() }
+        MenuItem { text: root.ct("Change Desktop _Background"); icon.source: "image://icono/preferences-desktop-wallpaper"; onTriggered: dm.openWLSelector() }
     }
     Menu {
         id: cajaItemMenu
@@ -720,7 +720,7 @@ Item {
     }
 
     // Preferencias del escritorio: las mismas pestañas y opciones (y el mismo archivo) que las de pcmanfm-qt.
-    // «Fondo» y «Presentación» las lleva NekoWall.
+    // «Fondo» y «Presentación» las lleva WLSelector.
     Dialog {
         id: prefsDialog
         anchors.centerIn: Overlay.overlay
@@ -856,15 +856,15 @@ Item {
                 }
             }
 
-            // Fondo: lo pone NekoWall
+            // Fondo: lo pone WLSelector
             ColumnLayout {
                 spacing: 12
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: "El fondo del escritorio (imágenes y vídeos animados) lo pone NekoWall."
+                    text: "El fondo del escritorio (imágenes y vídeos animados) lo pone WLSelector."
                 }
-                Button { text: "Abrir NekoWall"; onClicked: { prefsDialog.close(); dm.openNekoWall() } }
+                Button { text: "Abrir WLSelector"; onClicked: { prefsDialog.close(); dm.openWLSelector() } }
                 Item { Layout.fillHeight: true }
             }
 

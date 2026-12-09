@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package core
 
@@ -11,15 +11,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Modo prueba de la versión portable (ver sys.Trial): antes del primer fondo se guarda cómo estaba el escritorio en un
 // script que lo deja igual. Lo ejecuta un arranque de un solo uso al iniciar la próxima sesión, o EndTrial al cerrar
-// NekoWall con «Quitar el fondo». El script se borra a sí mismo y a su arranque.
+// WLSelector con «Quitar el fondo». El script se borra a sí mismo y a su arranque.
 
-const trialLoginKey = "nekowall_prueba"
+const trialLoginKey = "wlselector_prueba"
 
 // undoTag precede en el script a la orden que quita el arranque de un solo uso del compositor.
 const undoTag = "# quitar el arranque de un solo uso del compositor:"
@@ -29,12 +29,17 @@ func TrialActive() bool { return activeTrialScript() != "" }
 
 // activeTrialScript es el script de la prueba en marcha: el que se ejecuta al iniciar sesión o el de solo esta sesión.
 func activeTrialScript() string {
-	if sys.IsFile(sys.TrialScript()) {
-		return sys.TrialScript()
+	oldScript, oldSession := sys.LegacyTrialScripts() // los de una portable de cuando se llamaba NekoWall
+	for _, f := range []string{sys.TrialScript(), oldScript} {
+		if sys.IsFile(f) {
+			return f
+		}
 	}
 	f := sys.TrialSessionScript()
 	if !sys.IsFile(f) {
-		return ""
+		if f = oldSession; !sys.IsFile(f) {
+			return ""
+		}
 	}
 	// La carpeta de la sesión solo se vacía cuando el usuario no tiene ninguna abierta (una por SSH la mantiene): si el
 	// script es de otra sesión gráfica, esa prueba ya terminó.
@@ -50,7 +55,7 @@ func activeTrialScript() string {
 // sessionTag apunta en el script de solo esta sesión de qué sesión es.
 const sessionTag = "# sesión: "
 
-// trialMark (en la carpeta de la portable) dice que NekoWall apuntó fondos de prueba en su estado. Si está y el script
+// trialMark (en la carpeta de la portable) dice que WLSelector apuntó fondos de prueba en su estado. Si está y el script
 // ya no, el escritorio volvió a como estaba (al iniciar sesión, quizá sin el pendrive): ese estado sobra.
 func trialMark() string { return filepath.Join(sys.ConfigDir(), "prueba-puesta") }
 
@@ -96,7 +101,7 @@ func writeTrialScript(body string, b backend.Backend) error {
 		if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
 			return err
 		}
-		text := "#!/bin/sh\n# NekoWall (versión portable): fondo de prueba de esta sesión; al cerrarla desaparece solo.\n"
+		text := "#!/bin/sh\n# WLSelector (versión portable): fondo de prueba de esta sesión; al cerrarla desaparece solo.\n"
 		if id := os.Getenv("XDG_SESSION_ID"); id != "" {
 			text += sessionTag + id + "\n"
 		}
@@ -116,14 +121,14 @@ func writeTrialScript(body string, b backend.Backend) error {
 	if err := os.MkdirAll(filepath.Dir(auto), 0o755); err != nil {
 		return err
 	}
-	desktop := "[Desktop Entry]\nType=Application\nName=NekoWall (deja el fondo como estaba)\n" +
-		"Comment=Lo creó la versión portable de NekoWall al probar un fondo; se borra solo\n" +
+	desktop := "[Desktop Entry]\nType=Application\nName=WLSelector (deja el fondo como estaba)\n" +
+		"Comment=Lo creó la versión portable de WLSelector al probar un fondo; se borra solo\n" +
 		"Exec=sh " + desktopExecQuote(script) + "\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"
 	if err := os.WriteFile(auto, []byte(desktop), 0o644); err != nil {
 		return err
 	}
 	text := "#!/bin/sh\n" +
-		"# NekoWall (versión portable): deja el fondo del escritorio como estaba antes de probar NekoWall.\n" +
+		"# WLSelector (versión portable): deja el fondo del escritorio como estaba antes de probar WLSelector.\n" +
 		"# Se ejecuta una vez (al iniciar sesión o al quitar el fondo de prueba) y se borra.\n" +
 		"rm -f " + sys.ShellQuote(auto) + "\n"
 	if undo != "" {
@@ -141,7 +146,7 @@ func desktopExecQuote(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "`", "\\`", `$`, `\$`).Replace(s) + `"`
 }
 
-// EndTrial quita el fondo de prueba ahora: cierra los vídeos de NekoWall y deja el escritorio como estaba.
+// EndTrial quita el fondo de prueba ahora: cierra los vídeos de WLSelector y deja el escritorio como estaba.
 func (s *Service) EndTrial() error {
 	if st, ok := s.Backend.(backend.Stopper); ok {
 		st.StopAll()
@@ -178,7 +183,7 @@ func CancelTrial() {
 	os.Remove(trialMark())
 }
 
-// OtherManagers son los otros programas de fondos en marcha (se pelean con NekoWall por el fondo): sus nombres.
+// OtherManagers son los otros programas de fondos en marcha (se pelean con WLSelector por el fondo): sus nombres.
 func OtherManagers() []string {
 	known := []struct{ name, exe string }{
 		{"Waywallen", "waywallen"}, {"swww", "swww-daemon"}, {"wpaperd", "wpaperd"}, {"hyprpaper", "hyprpaper"},
@@ -201,8 +206,9 @@ func OtherManagers() []string {
 				out = append(out, k.name)
 			}
 		}
-		// Un mpvpaper que no abrió NekoWall (los suyos llevan su socket).
-		if base == "mpvpaper" && !strings.Contains(line, own) && !strings.Contains(line, "nekowall") && !seen["mpvpaper"] {
+		// Un mpvpaper que no abrió WLSelector (los suyos llevan su socket).
+		if base == "mpvpaper" && !strings.Contains(line, own) && !strings.Contains(line, sys.Name) &&
+			!strings.Contains(line, sys.LegacyName) && !seen["mpvpaper"] {
 			seen["mpvpaper"] = true
 			out = append(out, "mpvpaper")
 		}
@@ -244,7 +250,7 @@ func (s *Service) SetTrialKeep(on bool) error {
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(file, []byte("NekoWall portable: los fondos se quedan al iniciar sesión\n"), 0o644); err != nil {
+	if err := os.WriteFile(file, []byte("WLSelector portable: los fondos se quedan al iniciar sesión\n"), 0o644); err != nil {
 		return err
 	}
 	if !TrialActive() {

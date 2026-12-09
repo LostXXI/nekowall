@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package scene
 
@@ -283,7 +283,7 @@ void main() {
 
 // ownPass dibuja a pantalla completa en dst un shader propio con esas texturas en u_Tex0, u_Tex1…
 func (r *renderer) ownPass(name, frag string, dst *target, texs []*glTex) error {
-	key := "nekowall|" + name
+	key := "wlselector|" + name
 	p, ok := r.programs[key]
 	if !ok {
 		id, err := link(fullVert, frag)

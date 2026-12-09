@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package icons
 
@@ -13,9 +13,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/jsonv"
-	"github.com/LostXXI/nekowall/internal/qml"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/jsonv"
+	"github.com/LostXXI/wlselector/internal/qml"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // pcmanfm imita al escritorio de pcmanfm-qt 2.4/2.5 (libfm-qt): sus ajustes y posiciones (los mismos archivos de su perfil),
@@ -456,7 +456,7 @@ func (p *pcmanfm) computeGrid() {
 	p.margins = m
 	p.grid = base.Add(m.Mul(2))
 	p.area = image.Rectangle{Min: image.Pt(p.work[0], p.work[1]), Max: p.m.view.Sub(image.Pt(p.work[2], p.work[3]))}
-	if os.Getenv("NEKOWALL_DESKTOP_DEBUG") != "" {
+	if os.Getenv("WLSELECTOR_DESKTOP_DEBUG") != "" {
 		fmt.Fprintf(os.Stderr, "rejilla: vista=%dx%d letra=%s lineSpacing=%d avgChar=%d margen=%dx%d celda=%dx%d\n", p.m.view.X, p.m.view.Y,
 			p.font.Text, p.font.Line, p.font.Average, m.X, m.Y, p.grid.X, p.grid.Y)
 	}

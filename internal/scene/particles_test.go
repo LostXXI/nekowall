@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package scene
 
@@ -113,7 +113,7 @@ func TestParticlesRender(t *testing.T) {
 	if red < 100 {
 		t.Errorf("solo %d píxeles rojos: no se ven las partículas", red)
 	}
-	if out := os.Getenv("NEKOWALL_PARTICLES_OUT"); out != "" {
+	if out := os.Getenv("WLSELECTOR_PARTICLES_OUT"); out != "" {
 		img := &image.NRGBA{Pix: pix, Stride: 480 * 4, Rect: image.Rect(0, 0, 480, 270)}
 		for i := 3; i < len(img.Pix); i += 4 {
 			img.Pix[i] = 255

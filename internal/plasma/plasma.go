@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package plasma pone los fondos en KDE Plasma (Wayland).
 //
@@ -24,17 +24,19 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/jsonv"
-	"github.com/LostXXI/nekowall/internal/pause"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/jsonv"
+	"github.com/LostXXI/wlselector/internal/pause"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 const (
 	VideoPlugin = "luisbocanegra.smart.video.wallpaper.reborn"
-	ScenePlugin = "org.nekowall.escena" // el fondo propio de NekoWall para las escenas en vivo (packaging/plasma-escena)
-	imagePlugin = "org.kde.image"
-	applyTool   = "plasma-apply-wallpaperimage"
+	ScenePlugin = "org.wlselector.escena" // el fondo propio de WLSelector para las escenas en vivo (packaging/plasma-escena)
+	// LegacyScenePlugin es el de cuando se llamaba NekoWall: se reconoce, y se quita cuando ya no lo usa nadie.
+	LegacyScenePlugin = "org.nekowall.escena"
+	imagePlugin       = "org.kde.image"
+	applyTool         = "plasma-apply-wallpaperimage"
 )
 
 // Backend es el escritorio KDE Plasma.
@@ -66,10 +68,10 @@ func (b *Backend) VideoPluginInstalled() bool {
 	return false
 }
 
-// ScenePluginInstalled dice si está el fondo «NekoWall · Escena» con su módulo compilado.
+// ScenePluginInstalled dice si está el fondo «WLSelector · Escena» con su módulo compilado.
 func (b *Backend) ScenePluginInstalled() bool {
 	for _, d := range b.pluginDirs {
-		if sys.IsFile(filepath.Join(d, ScenePlugin, "contents", "ui", "escena", "libnekowallescena.so")) {
+		if sys.IsFile(filepath.Join(d, ScenePlugin, "contents", "ui", "escena", "libwlselectorescena.so")) {
 			return true
 		}
 	}
@@ -129,6 +131,14 @@ func (b *Backend) Monitors() []backend.Monitor {
 }
 
 func (b *Backend) Apply(w *backend.Wallpaper, monitor string) error {
+	err := b.apply(w, monitor)
+	if err == nil {
+		b.dropLegacyScenePlugin()
+	}
+	return err
+}
+
+func (b *Backend) apply(w *backend.Wallpaper, monitor string) error {
 	if !sys.IsFile(w.Path) {
 		return backend.ErrNotFound(w.Path)
 	}
@@ -137,10 +147,10 @@ func (b *Backend) Apply(w *backend.Wallpaper, monitor string) error {
 	}
 	if w.Kind == backend.Scene {
 		if err := b.ensureScenePlugin(); err != nil {
-			return fmt.Errorf("no se pudo copiar el fondo «NekoWall · Escena»: %w", err)
+			return fmt.Errorf("no se pudo copiar el fondo «WLSelector · Escena»: %w", err)
 		}
 		if !b.ScenePluginInstalled() {
-			return backend.ErrUnsupported("falta el fondo «NekoWall · Escena» (%s)", ScenePlugin)
+			return backend.ErrUnsupported("falta el fondo «WLSelector · Escena» (%s)", ScenePlugin)
 		}
 	}
 	if monitor != "" {
@@ -275,22 +285,27 @@ func videoBody(path string) string {
 var SceneSettings = struct {
 	FPS     int
 	Quality float64
-	CLI     string // el programa nekowall que las dibuja ("" = este mismo)
+	CLI     string // el programa wlselector que las dibuja ("" = este mismo)
 }{FPS: 30, Quality: 1}
 
 // sceneBody activa el fondo de escenas en vivo con esa escena, con las mismas pausas que los vídeos.
 func (b *Backend) sceneBody(path string) string {
-	cli := SceneSettings.CLI
-	if cli == "" {
-		cli, _ = os.Executable()
-	}
 	return activate(ScenePlugin) + fmt.Sprintf(`
   d.writeConfig("Scene", %s);
   d.writeConfig("Cli", %s);
   d.writeConfig("Fps", %d);
   d.writeConfig("Quality", %s);
-  %s`, jsonv.Text(path), jsonv.Text(cli), SceneSettings.FPS, strconv.FormatFloat(SceneSettings.Quality, 'f', 2, 64),
-		scenePause(b.PauseSettings()))
+  %s`, jsonv.Text(path), jsonv.Text(sceneCLI()), SceneSettings.FPS,
+		strconv.FormatFloat(SceneSettings.Quality, 'f', 2, 64), scenePause(b.PauseSettings()))
+}
+
+// sceneCLI es el programa wlselector que dibuja las escenas.
+func sceneCLI() string {
+	if SceneSettings.CLI != "" {
+		return SceneSettings.CLI
+	}
+	cli, _ := os.Executable()
+	return cli
 }
 
 // scenePause escribe las pausas en el grupo del fondo de escenas del escritorio `d`.
@@ -348,6 +363,7 @@ const (
 	image
 	video
 	sceneSec
+	legacyScene
 )
 
 // header interpreta el título de una sección ([Containments][N]…): el escritorio y qué parte es.
@@ -365,6 +381,8 @@ func header(line string) (id string, s section) {
 		return parts[1], video
 	case len(parts) == 5 && parts[2] == "Wallpaper" && parts[4] == "General" && parts[3] == ScenePlugin:
 		return parts[1], sceneSec
+	case len(parts) == 5 && parts[2] == "Wallpaper" && parts[4] == "General" && parts[3] == LegacyScenePlugin:
+		return parts[1], legacyScene
 	}
 	return "", other
 }
@@ -372,9 +390,10 @@ func header(line string) (id string, s section) {
 func isHeader(line string) bool { return strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") }
 
 type containment struct {
-	plugin, image, videos, scene string
-	screen                       int
-	hasPlugin, hasImage          bool
+	plugin, image, videos string
+	scene, legacyScene    string // Plasma guarda la configuración de los dos: cuenta la del plugin activo
+	screen                int
+	hasPlugin, hasImage   bool
 }
 
 // parseCurrent determina el fondo activo de la pantalla screen (o del primer escritorio, con −1). Plasma
@@ -414,6 +433,8 @@ func parseCurrent(text string, screen int) *backend.Wallpaper {
 			c.videos = v
 		case sec == sceneSec && k == "Scene":
 			c.scene = v
+		case sec == legacyScene && k == "Scene":
+			c.legacyScene = v
 		}
 	}
 	// Primer contenedor de escritorio (los paneles no tienen wallpaperplugin) de esa pantalla.
@@ -437,11 +458,15 @@ func parseCurrent(text string, screen int) *backend.Wallpaper {
 		return nil
 	case chosen.plugin == VideoPlugin:
 		return firstEnabledVideo(chosen.videos)
-	case chosen.plugin == ScenePlugin:
-		if chosen.scene == "" {
+	case chosen.plugin == ScenePlugin || chosen.plugin == LegacyScenePlugin:
+		scene := chosen.scene
+		if chosen.plugin == LegacyScenePlugin {
+			scene = chosen.legacyScene
+		}
+		if scene == "" {
 			return nil
 		}
-		return &backend.Wallpaper{ID: backend.IDForPath(chosen.scene), Path: chosen.scene, Kind: backend.Scene}
+		return &backend.Wallpaper{ID: backend.IDForPath(scene), Path: scene, Kind: backend.Scene}
 	case !chosen.hasImage:
 		return nil
 	}

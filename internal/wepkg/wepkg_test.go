@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package wepkg
 
@@ -187,11 +187,11 @@ func TestDXT1(t *testing.T) {
 }
 
 // TestRealScenes abre todas las escenas de una carpeta del Workshop y decodifica todas sus texturas. Solo se ejecuta con
-// NEKOWALL_WE_CONTENT=<…/workshop/content/431960>.
+// WLSELECTOR_WE_CONTENT=<…/workshop/content/431960>.
 func TestRealScenes(t *testing.T) {
-	root := os.Getenv("NEKOWALL_WE_CONTENT")
+	root := os.Getenv("WLSELECTOR_WE_CONTENT")
 	if root == "" {
-		t.Skip("sin NEKOWALL_WE_CONTENT")
+		t.Skip("sin WLSELECTOR_WE_CONTENT")
 	}
 	dirs, _ := os.ReadDir(root)
 	pkgs, texs, frames := 0, 0, 0

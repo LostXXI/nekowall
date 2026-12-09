@@ -2,13 +2,13 @@
     "KPackageStructure": "Plasma/Wallpaper",
     "KPlugin": {
         "Authors": [{ "Name": "Lost (LostXXI)" }],
-        "Description": "Escenas de Wallpaper Engine en vivo, dibujadas por NekoWall",
+        "Description": "Escenas de Wallpaper Engine en vivo, dibujadas por WLSelector",
         "Icon": "preferences-desktop-wallpaper",
-        "Id": "org.nekowall.escena",
+        "Id": "org.wlselector.escena",
         "License": "PolyForm-Noncommercial-1.0.0",
-        "Name": "NekoWall · Escena",
+        "Name": "WLSelector · Escena",
         "Version": "0.2.0",
-        "Website": "https://github.com/LostXXI/nekowall"
+        "Website": "https://github.com/LostXXI/wlselector"
     },
     "X-Plasma-API-Minimum-Version": "6.0"
 }

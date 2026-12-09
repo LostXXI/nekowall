@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package colors
 
@@ -8,10 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/rcfile"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/rcfile"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // ── Dónde están los temas ───────────────────────────────────────────────────
@@ -39,6 +40,23 @@ func ownTheme(sort, slot string) string { return filepath.Join(sys.DataHome(), s
 func removeThemes(sort string) {
 	for _, s := range []string{"a", "b"} {
 		os.RemoveAll(ownTheme(sort, s))
+	}
+	removeLegacyThemes()
+}
+
+// removeLegacyThemes quita los temas de cuando se llamaba NekoWall, si ya no los usa ningún escritorio.
+func removeLegacyThemes() {
+	for k, sort := range map[kind]string{gtk: "themes", icons: "icons"} {
+		if !sys.IsDir(filepath.Join(sys.DataHome(), sort, legacyThemeName+"a")) &&
+			!sys.IsDir(filepath.Join(sys.DataHome(), sort, legacyThemeName+"b")) {
+			continue
+		}
+		if slices.ContainsFunc(everyStore(), func(s store) bool { return strings.HasPrefix(s.get(k), legacyThemeName) }) {
+			continue
+		}
+		for _, s := range []string{"a", "b"} {
+			os.RemoveAll(filepath.Join(sys.DataHome(), sort, legacyThemeName+s))
+		}
 	}
 }
 
@@ -90,7 +108,7 @@ func writeGtk(slot string, dark bool, p *palette) error {
 	dir := ownTheme("themes", slot)
 	css := `@import url("` + (&url.URL{Scheme: "file", Path: filepath.Join(base, "gtk-3.0/gtk.css")}).String() + "\");\n" + defines(dark, p)
 	for name, text := range map[string]string{
-		"index.theme":          "[Desktop Entry]\nType=X-GNOME-Metatheme\nName=" + themeName + slot + "\nComment=Colores según el fondo (lo crea NekoWall)\n",
+		"index.theme":          "[Desktop Entry]\nType=X-GNOME-Metatheme\nName=" + themeName + slot + "\nComment=Colores según el fondo (lo crea WLSelector)\n",
 		"gtk-3.0/gtk.css":      css,
 		"gtk-3.0/gtk-dark.css": css,
 	} {
@@ -178,6 +196,6 @@ func writeFolders(slot string, dark bool, p *palette) error {
 		parent = "Papirus-Dark"
 	}
 	return sys.WriteAtomic(filepath.Join(dir, "index.theme"), "[Icon Theme]\nName="+themeName+slot+
-		"\nComment=Carpetas con el color del fondo (lo crea NekoWall)\nInherits="+parent+",Papirus,hicolor\nExample=folder\nDirectories="+
+		"\nComment=Carpetas con el color del fondo (lo crea WLSelector)\nInherits="+parent+",Papirus,hicolor\nExample=folder\nDirectories="+
 		strings.Join(dirs, ",")+"\n"+index)
 }

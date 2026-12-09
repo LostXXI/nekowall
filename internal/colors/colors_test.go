@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package colors
 
@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // sample es una respuesta de Matugen 4 con un color distinto para cada papel.
@@ -61,11 +61,11 @@ func TestPaintsTheFolders(t *testing.T) {
 	// Aunque papirus-folders haya puesto las rojas, se parte de las azules, y los demás nombres las siguen.
 	for name, want := range map[string]string{"folder": "blue #606060 #505050", "inode-directory": "blue #606060 #505050",
 		"folder-documents": "blue #606060 #202020", "library": "blue #606060 #202020"} {
-		if got := sys.ReadText(h + "/share/icons/NekoWall-a/48x48/places/" + name + ".svg"); got != want {
+		if got := sys.ReadText(h + "/share/icons/WLSelector-a/48x48/places/" + name + ".svg"); got != want {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
-	index := sys.ReadText(h + "/share/icons/NekoWall-a/index.theme")
+	index := sys.ReadText(h + "/share/icons/WLSelector-a/index.theme")
 	if !strings.Contains(index, "Inherits=Papirus-Dark,") || !strings.Contains(index, "Directories=48x48/places\n") {
 		t.Error(index)
 	}
@@ -85,7 +85,7 @@ func TestGtkThemeAndWayBack(t *testing.T) {
 		if got := gtkStore().get(gtk) + gtkStore().get(icons); got != themeName+slot+themeName+slot {
 			t.Fatal(got)
 		}
-		css := sys.ReadText(h + "/share/themes/NekoWall-" + slot + "/gtk-3.0/gtk.css")
+		css := sys.ReadText(h + "/share/themes/WLSelector-" + slot + "/gtk-3.0/gtk.css")
 		if !strings.Contains(css, "sys/themes/adw-gtk3-dark/gtk-3.0/gtk.css\");\n@define-color accent_color #0000") {
 			t.Fatal(css)
 		}
@@ -99,7 +99,7 @@ func TestGtkThemeAndWayBack(t *testing.T) {
 	if got := sys.ReadText(settings); got != own {
 		t.Error(got)
 	}
-	if sys.Exists(h+"/share/themes/NekoWall-a") || sys.Exists(h+"/share/icons/NekoWall-a") || sys.Exists(h+"/.config/gtk-4.0/gtk.css") {
+	if sys.Exists(h+"/share/themes/WLSelector-a") || sys.Exists(h+"/share/icons/WLSelector-a") || sys.Exists(h+"/.config/gtk-4.0/gtk.css") {
 		t.Error("queda algo del tema")
 	}
 	if len(st.Keys("prev.")) > 0 {
