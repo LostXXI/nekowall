@@ -247,11 +247,13 @@ func writeConfig(cli, gui string) (string, error) {
 			return file, nil
 		}
 	}
-	sep := "\n"
-	if strings.HasSuffix(string(text), "\n") {
-		sep = ""
+	// Las líneas en blanco del final (las deja quitar el bloque de NekoWall o de una instalación anterior) se cambian
+	// por una sola: así no se acumulan.
+	body := strings.TrimRight(string(text), "\n")
+	if body != "" {
+		body += "\n\n"
 	}
-	return file, os.WriteFile(main, []byte(string(text)+sep+"\n// WLSelector (fondos y atajo Meta+Alt+W)\n"+includeLine+"\n"), 0o644)
+	return file, os.WriteFile(main, []byte(body+"// WLSelector (fondos y atajo Meta+Alt+W)\n"+includeLine+"\n"), 0o644)
 }
 
 // RegisterShortcut guarda la ruta de wlselector-gui (para el atajo) y regenera wlselector.kdl.

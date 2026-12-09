@@ -81,3 +81,27 @@ func TestWritesNiriConfigOnce(t *testing.T) {
 		}
 	}
 }
+
+// Quitar el bloque (desinstalar, mudarse desde NekoWall) deja la línea en blanco de antes: al volver a ponerlo no se
+// acumulan.
+func TestNiriConfigKeepsOneBlankLine(t *testing.T) {
+	d := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", d)
+	main := filepath.Join(d, "niri/config.kdl")
+	os.MkdirAll(filepath.Dir(main), 0o755)
+	want := "input {}\n\n// WLSelector (fondos y atajo Meta+Alt+W)\n" + includeLine + "\n"
+	for _, before := range []string{"input {}", "input {}\n", "input {}\n\n\n"} {
+		os.WriteFile(main, []byte(before), 0o644)
+		if _, err := writeConfig("/usr/bin/wlselector", ""); err != nil {
+			t.Fatal(err)
+		}
+		if text, _ := os.ReadFile(main); string(text) != want {
+			t.Errorf("%q → %q", before, text)
+		}
+	}
+	os.WriteFile(main, nil, 0o644)
+	writeConfig("/usr/bin/wlselector", "")
+	if text, _ := os.ReadFile(main); !strings.HasPrefix(string(text), "// WLSelector") {
+		t.Errorf("archivo vacío → %q", text)
+	}
+}
