@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package rcfile
 
 import (
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Edición de archivos .ini conservando el resto tal cual (comentarios y orden del usuario).

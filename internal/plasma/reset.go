@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package plasma
 
@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/jsonv"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/jsonv"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Reset pone en todos los escritorios la imagen original (o la predeterminada del tema de Plasma) con el plugin de
@@ -31,18 +31,40 @@ func (b *Backend) Reset(original string) error {
 	return err
 }
 
-// Unpin quita NekoWall de los lanzadores fijados en las barras de tareas (al desinstalar: si no, queda un icono roto).
-func (b *Backend) Unpin() error {
-	_, err := b.evaluate(`panels().forEach(function (p) {
+// launchers recorre los lanzadores fijados en las barras de tareas del usuario: change recibe la lista (l) y la
+// cambia; solo se guarda si cambió. Lo demás de la barra no se toca.
+func launchers(change string) string {
+	return `panels().forEach(function (p) {
   p.widgets().forEach(function (w) {
     if (w.type != "org.kde.plasma.icontasks" && w.type != "org.kde.plasma.taskmanager") return;
     w.currentConfigGroup = ["General"];
     var l = w.readConfig("launchers", []);
     if (typeof l == "string") l = l == "" ? [] : l.split(",");
-    var keep = l.filter(function (x) { return String(x).indexOf("nekowall.desktop") < 0; });
-    if (keep.length != l.length) w.writeConfig("launchers", keep);
+    var antes = l.join(",");
+    function suyo(x, nombre) { return String(x).indexOf(nombre + ".desktop") >= 0; }
+    ` + change + `
+    if (l.join(",") != antes) w.writeConfig("launchers", l);
   });
-});`)
+});`
+}
+
+// Unpin quita WLSelector (y NekoWall, su nombre de antes) de los lanzadores fijados en las barras de tareas (al
+// desinstalar: si no, queda un icono roto).
+func (b *Backend) Unpin() error {
+	_, err := b.evaluate(launchers(`l = l.filter(function (x) { return !suyo(x, "` + sys.Name + `") && !suyo(x, "` +
+		sys.LegacyName + `"); });`))
+	return err
+}
+
+// RenamePin cambia el lanzador de NekoWall, si el usuario lo había fijado en una barra de tareas, por el de WLSelector
+// en el mismo sitio (al instalar sobre NekoWall: si no, queda un icono roto).
+func (b *Backend) RenamePin() error {
+	_, err := b.evaluate(launchers(`var hay = l.some(function (x) { return suyo(x, "` + sys.Name + `"); });
+    l = l.reduce(function (r, x) {
+      if (!suyo(x, "` + sys.LegacyName + `")) r.push(x);
+      else if (!hay) { r.push("applications:` + sys.Name + `.desktop"); hay = true; }
+      return r;
+    }, []);`))
 	return err
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package appimage
 
@@ -22,11 +22,11 @@ func TestNotAppImage(t *testing.T) {
 }
 
 // TestRealAppImages lee el icono de los AppImage de una carpeta y prueba que un AppImage estropeado no tumba el
-// programa. Solo con NEKOWALL_APPIMAGES=<carpeta>.
+// programa. Solo con WLSELECTOR_APPIMAGES=<carpeta>.
 func TestRealAppImages(t *testing.T) {
-	dir := os.Getenv("NEKOWALL_APPIMAGES")
+	dir := os.Getenv("WLSELECTOR_APPIMAGES")
 	if dir == "" {
-		t.Skip("sin NEKOWALL_APPIMAGES")
+		t.Skip("sin WLSELECTOR_APPIMAGES")
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*.AppImage"))
 	if len(files) == 0 {
@@ -39,7 +39,7 @@ func TestRealAppImages(t *testing.T) {
 			continue
 		}
 		t.Logf("%s: %s, %d bytes", filepath.Base(f), kind, len(data))
-		if out := os.Getenv("NEKOWALL_APPIMAGES_OUT"); out != "" {
+		if out := os.Getenv("WLSELECTOR_APPIMAGES_OUT"); out != "" {
 			os.WriteFile(filepath.Join(out, filepath.Base(f)+"."+kind), data, 0o644)
 		}
 	}

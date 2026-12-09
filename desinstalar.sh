@@ -1,18 +1,18 @@
 #!/bin/sh
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-# Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
-# desinstalar.sh — quita NekoWall sin dejar restos: el fondo que dejó puesto (vuelve el que tenía el escritorio antes o,
+# Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
+# desinstalar.sh — quita WLSelector sin dejar restos: el fondo que dejó puesto (vuelve el que tenía el escritorio antes o,
 # si no se sabe, el predeterminado), el programa, el arranque y los atajos, sus ajustes, la biblioteca, las cachés,
 # SteamCMD con tu sesión de Steam y los paquetes que instaló install.sh (los que ya tenías, no). Tus fondos (la carpeta
-# nekowallpapers y las que añadiste) no se tocan.
+# Imágenes/WLSelector o nekowallpapers, y las que añadiste) no se tocan.
 #
-#   ./desinstalar.sh                 (o nekowall-desinstalar, si lo instalaste) pregunta antes de empezar
+#   ./desinstalar.sh                 (o wlselector-desinstalar, si lo instalaste) pregunta antes de empezar
 #   ./desinstalar.sh --keep-packages deja los paquetes que instaló install.sh
 #   ./desinstalar.sh --yes  (-y)     sin preguntas
 #   ./desinstalar.sh --dry-run       muestra lo que haría, sin quitar ni cambiar nada
 #   ./desinstalar.sh --help  (-h)    muestra esta ayuda
 #
-# Sirve para NekoWall instalado con install.sh, la versión precompilada y la portable (en esta solo quita lo que dejó
+# Sirve para WLSelector instalado con install.sh, la versión precompilada y la portable (en esta solo quita lo que dejó
 # en el escritorio y su carpeta «datos»).
 
 set -eu
@@ -63,37 +63,42 @@ preguntar_no() { # como preguntar, pero por defecto NO (también con --yes)
 borrar_seccion() {
     [ -f "$1" ] && grep -qxF "[$2]" "$1" || return 0
     if [ "$SIMULAR" = 1 ]; then echo "   [simulado] quitar [$2] de $1"; return 0; fi
-    awk -v g="[$2]" '/^\[/ { fuera = ($0 == g) } !fuera' "$1" > "$1.nekowall-tmp" && mv "$1.nekowall-tmp" "$1"
+    awk -v g="[$2]" '/^\[/ { fuera = ($0 == g) } !fuera' "$1" > "$1.wlselector-tmp" && mv "$1.wlselector-tmp" "$1"
 }
 
 # borrar_grupos ARCHIVO TEXTO: quita de un .ini los grupos cuyo nombre contiene TEXTO.
 borrar_grupos() {
     [ -f "$1" ] && grep -qF "$2" "$1" || return 0
     if [ "$SIMULAR" = 1 ]; then echo "   [simulado] quitar los grupos $2 de $1"; return 0; fi
-    awk -v t="$2" '/^\[/ { fuera = (index($0, t) > 0) } !fuera' "$1" > "$1.nekowall-tmp" && mv "$1.nekowall-tmp" "$1"
+    awk -v t="$2" '/^\[/ { fuera = (index($0, t) > 0) } !fuera' "$1" > "$1.wlselector-tmp" && mv "$1.wlselector-tmp" "$1"
 }
 
-# limpiar_wayfire ARCHIVO: deja wayfire.ini como estaba antes de NekoWall, sin ningún comentario suyo:
+# limpiar_wayfire ARCHIVO: deja wayfire.ini como estaba antes de WLSelector, sin ningún comentario suyo:
 #  - quita sus claves (arranque, iconos del escritorio y atajo);
 #  - las líneas que comentó: el escritorio de pcmanfm-qt (iconos) vuelve siempre; otro gestor de fondos, si el usuario
-#    quiere; si no, se queda desactivado con un «#» normal, sin el texto de NekoWall;
+#    quiere; si no, se queda desactivado con un «#» normal, sin el texto de WLSelector;
 #  - las secciones que quedaron vacías ([autostart], [command]) y las líneas en blanco del final;
-#  - la copia «wayfire.ini.antes-de-nekowall» que hizo install.sh.
+#  - la copia «wayfire.ini.antes-de-wlselector» que hizo install.sh.
 limpiar_wayfire() {
     [ -f "$1" ] || return 0
+    # Las marcas de cuando se llamaba NekoWall, con el nombre de ahora (así se tratan igual).
+    if grep -qF "# nekowall (desactivado" "$1"; then
+        hacer sed -i "s|^# nekowall (desactivado: otro gestor de fondos): |$MARCA|; s|^# nekowall (desactivado mientras se usan los iconos de NekoWall): |$MARCA_ICONOS|" "$1"
+    fi
+    [ -f "$1.antes-de-nekowall" ] && hacer rm -f "$1.antes-de-nekowall"
     if grep -qF "$MARCA" "$1"; then
-        if preguntar "NekoWall desactivó otro gestor de fondos en wayfire.ini. ¿Volver a activarlo?"; then
+        if preguntar "WLSelector desactivó otro gestor de fondos en wayfire.ini. ¿Volver a activarlo?"; then
             hacer sed -i "s|^$MARCA||" "$1"
         else
             hacer sed -i "s|^$MARCA|# |" "$1"
         fi
     fi
     if [ "$SIMULAR" = 1 ]; then
-        echo "   [simulado] quitar de $1 las claves y los comentarios de NekoWall y las secciones vacías"
+        echo "   [simulado] quitar de $1 las claves y los comentarios de WLSelector y las secciones vacías"
     else
         awk -v marca="$MARCA_ICONOS" '
             index($0, marca) == 1 { $0 = substr($0, length(marca) + 1) }
-            /^[[:space:]]*(nekowall|nekowall_desktop|binding_nekowall|command_nekowall)[[:space:]]*=/ { next }
+            /^[[:space:]]*(wlselector|wlselector_desktop|binding_wlselector|command_wlselector|nekowall|nekowall_desktop|binding_nekowall|command_nekowall)[[:space:]]*=/ { next }
             /^[[:space:]]*\[/ { soltar(); cab = $0; hay = 1; n = 0; next }
             hay { buf[++n] = $0; next }
             { blancos($0) }
@@ -105,30 +110,34 @@ limpiar_wayfire() {
                 hay = 0
             }
             END { soltar() }
-        ' "$1" > "$1.nekowall-tmp" && cat "$1.nekowall-tmp" > "$1" && rm -f "$1.nekowall-tmp"
+        ' "$1" > "$1.wlselector-tmp" && cat "$1.wlselector-tmp" > "$1" && rm -f "$1.wlselector-tmp"
     fi
-    [ -f "$1.antes-de-nekowall" ] && hacer rm -f "$1.antes-de-nekowall"
+    [ -f "$1.antes-de-wlselector" ] && hacer rm -f "$1.antes-de-wlselector"
     return 0
 }
 
-[ "$(id -u)" = 0 ] && error "no lo ejecutes como root: NekoWall está instalado para tu usuario (se pedirá sudo/doas para quitar paquetes)."
+[ "$(id -u)" = 0 ] && error "no lo ejecutes como root: WLSelector está instalado para tu usuario (se pedirá sudo/doas para quitar paquetes)."
 
 BIN="$HOME/.local/bin"
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
 DATOS="${XDG_DATA_HOME:-$HOME/.local/share}"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
-REGISTRO="$DATOS/nekowall/instalador/paquetes"
-MARCA="# nekowall (desactivado: otro gestor de fondos): "
-MARCA_ICONOS="# nekowall (desactivado mientras se usan los iconos de NekoWall): "   # internal/wlr/pcmanfm.go (offMark)
+REGISTRO="$DATOS/wlselector/instalador/paquetes"
+# (si WLSelector no llegó a instalarse sobre NekoWall, su nombre de antes, el registro sigue en la carpeta de NekoWall)
+[ -d "$DATOS/wlselector" ] || [ ! -d "$DATOS/nekowall" ] || REGISTRO="$DATOS/nekowall/instalador/paquetes"
+MARCA="# wlselector (desactivado: otro gestor de fondos): "
+MARCA_ICONOS="# wlselector (desactivado mientras se usan los iconos de WLSelector): "   # internal/wlr/pcmanfm.go (offMark)
 PLUGIN_VIDEO=luisbocanegra.smart.video.wallpaper.reborn
 
 # Los programas: junto a este script (precompilada, portable o código) o en ~/.local/bin.
 CLI=""
 GUI=""
 for d in "$DIR/bin" "$DIR" "$BIN" "$DIR/build"; do
-    [ -z "$CLI" ] && [ -x "$d/nekowall" ] && CLI="$d/nekowall"
-    [ -z "$GUI" ] && [ -x "$d/nekowall-gui" ] && GUI="$d/nekowall-gui"
+    [ -z "$CLI" ] && [ -x "$d/wlselector" ] && CLI="$d/wlselector"
+    [ -z "$GUI" ] && [ -x "$d/wlselector-gui" ] && GUI="$d/wlselector-gui"
 done
+# (si solo está NekoWall, su nombre de antes: sabe hacer lo mismo con lo suyo)
+if [ -z "$CLI" ] && [ -x "$BIN/nekowall" ]; then CLI="$BIN/nekowall"; [ ! -x "$BIN/nekowall-gui" ] || GUI="$BIN/nekowall-gui"; fi
 
 # La versión portable (un archivo «portable» junto a los programas) guarda lo suyo en su carpeta «datos».
 PORTABLE=""
@@ -153,7 +162,7 @@ instalados() {
 # ── Paquetes ────────────────────────────────────────────────────────────────
 # Lo que instaló una versión antigua de este script, que no llevaba registro: se deduce del registro de pacman. Ante la duda,
 # el paquete se queda: «pacman -S --needed git base-devel» lo escribe cualquiera para instalar yay, así que una orden solo
-# cuenta si todo lo que pide es de NekoWall y además incluye algo que casi nadie instala por su cuenta (marca). Los de AUR, solo
+# cuenta si todo lo que pide es de WLSelector y además incluye algo que casi nadie instala por su cuenta (marca). Los de AUR, solo
 # si van después de una de esas órdenes; y lo necesario para compilarlos, solo si va justo antes de ellos.
 segun_pacman_log() {
     LC_ALL=C awk -v lista=" git base-devel rust cmake go qt6-base qt6-declarative qt6-svg xdg-utils ffmpeg glib2 yt-dlp swaybg wlr-randr layer-shell-qt qt6-wayland qt6-multimedia " \
@@ -233,7 +242,7 @@ desinstalar_paquetes() {
     instalados | LC_ALL=C comm -12 - "$T/lista" > "$T/estan"     # los que siguen instalados
     if [ ! -s "$T/estan" ]; then
         paso "No hay paquetes que quitar: ninguno consta como instalado por este script."
-        [ -s "$REGISTRO" ] || [ "$GESTOR" != xbps ] || aviso "si instalaste NekoWall con una versión anterior, no quedó apuntado qué paquetes añadió: quítalos a mano si quieres."
+        [ -s "$REGISTRO" ] || [ "$GESTOR" != xbps ] || aviso "si instalaste WLSelector con una versión anterior, no quedó apuntado qué paquetes añadió: quítalos a mano si quieres."
         rm -rf "$T"; return 0
     fi
     while :; do
@@ -241,7 +250,7 @@ desinstalar_paquetes() {
         LC_ALL=C comm -23 "$T/estan" "$T/quitar" > "$T/quedan"
         [ ! -s "$T/quedan" ] || { paso "Se quedan, porque otros programas los necesitan (o los elegiste tú):"; tr '\n' ' ' < "$T/quedan" | fold -s -w 90 | sed 's/^/      /'; echo; }
         [ -s "$T/quitar" ] || { paso "No queda ningún paquete por quitar."; rm -rf "$T"; return 0; }
-        paso "Paquetes que instaló NekoWall y ya no necesita nadie ($(wc -l < "$T/quitar")):"
+        paso "Paquetes que instaló WLSelector y ya no necesita nadie ($(wc -l < "$T/quitar")):"
         tr '\n' ' ' < "$T/quitar" | fold -s -w 90 | sed 's/^/      /'; echo
         [ "$SI" = 1 ] || [ "$SIMULAR" = 1 ] && break
         printf 'Escribe los que quieras CONSERVAR (separados por espacios), o pulsa Intro para seguir: '
@@ -258,7 +267,7 @@ desinstalar_paquetes() {
             FUERA=$(LC_ALL=C apt-get -s remove $LISTA 2>/dev/null | awk '/^Remv /{print $2}' | sed 's/:.*//' \
                     | LC_ALL=C sort -u | LC_ALL=C comm -23 - "$T/quitar")
             if [ -n "$FUERA" ]; then
-                aviso "apt quitaría también paquetes que no instaló NekoWall ($(echo $FUERA)): no se ha borrado ninguno."
+                aviso "apt quitaría también paquetes que no instaló WLSelector ($(echo $FUERA)): no se ha borrado ninguno."
                 rm -rf "$T"; return 0
             fi
             # shellcheck disable=SC2086
@@ -289,117 +298,131 @@ desinstalar_paquetes() {
 
 # ── Desinstalar ─────────────────────────────────────────────────────────────
 if [ -n "$PORTABLE" ]; then
-    preguntar "¿Quitar NekoWall portable? Se quita lo que dejó en el escritorio y se borran su carpeta «datos» (ajustes, biblioteca, cachés, SteamCMD y tu sesión de Steam). Tus fondos se quedan." || exit 0
+    preguntar "¿Quitar WLSelector portable? Se quita lo que dejó en el escritorio y se borran su carpeta «datos» (ajustes, biblioteca, cachés, SteamCMD y tu sesión de Steam). Tus fondos se quedan." || exit 0
 else
-    preguntar "¿Desinstalar NekoWall? Se borran el programa, sus ajustes, la biblioteca, las cachés, SteamCMD y tu sesión de Steam. Tus fondos se quedan." || exit 0
+    preguntar "¿Desinstalar WLSelector? Se borran el programa, sus ajustes, la biblioteca, las cachés, SteamCMD y tu sesión de Steam. Tus fondos se quedan." || exit 0
 fi
 
 # 1. El fondo que dejó puesto, los vídeos y los iconos del escritorio.
-paso "Quitando el fondo de NekoWall…"
+paso "Quitando el fondo de WLSelector…"
 if [ -n "$CLI" ]; then
     hacer "$CLI" desktop-reset --uninstall || aviso "no se pudo quitar el fondo: elige otro en los ajustes de tu escritorio."
 else
-    aviso "no encuentro el programa nekowall: el fondo que puso se queda (cámbialo en los ajustes de tu escritorio)."
+    aviso "no encuentro el programa wlselector: el fondo que puso se queda (cámbialo en los ajustes de tu escritorio)."
 fi
-paso "Deteniendo NekoWall…"
-# (Los patrones empiezan por el programa: no alcanzan a un editor o una terminal que tenga «nekowall» en su orden.)
+paso "Deteniendo WLSelector…"
+# (Los patrones empiezan por el programa: no alcanzan a un editor o una terminal que tenga «wlselector» en su orden.)
 # Versión portable: solo los programas de su carpeta (si también está instalado, el instalado sigue en marcha).
 if [ -n "$PORTABLE" ]; then
     DE_AQUI=$(printf '%s' "$PORTABLE" | sed 's/[][\.*^$+?(){}|]/\\&/g')
-    hacer pkill -f "^$DE_AQUI/nekowall(-gui)?( |\$)" || true
+    hacer pkill -f "^$DE_AQUI/wlselector(-gui)?( |\$)" || true
 else
-    hacer pkill -f '^[^ ]*nekowall _(wlr|niri|mate|x11)-video' || true
-    hacer pkill -f '^[^ ]*nekowall-gui( |$)' || true
+    hacer pkill -f '^[^ ]*wlselector _(wlr|niri|mate|x11)-video' || true
+    hacer pkill -f '^[^ ]*wlselector-gui( |$)' || true
+    hacer pkill -f '^([^ ]*/)?nekowall(-gui)?( |$)' || true        # NekoWall, su nombre de antes
 fi
-hacer pkill -f '^[^ ]*mpvpaper .*input-ipc-server=.*nekowall' || true
-hacer pkill -f '^[^ ]*xwinwrap .*input-ipc-server=.*nekowall' || true
+hacer pkill -f '^[^ ]*mpvpaper .*input-ipc-server=.*(wlselector|nekowall)' || true
+hacer pkill -f '^[^ ]*xwinwrap .*input-ipc-server=.*(wlselector|nekowall)' || true
 hacer pkill -f '^[^ ]*steamcmd' -U "$(id -u)" 2>/dev/null || true
+# (si el paso 1 mudó las carpetas de NekoWall al nombre nuevo, el registro se fue con ellas)
+case "$REGISTRO" in "$DATOS/nekowall/"*) [ -d "$DATOS/nekowall" ] || REGISTRO="$DATOS/wlselector/instalador/paquetes" ;; esac
 for f in "$CONF"/pcmanfm-qt/*/settings.conf; do
-    if grep -q '^Wallpaper=.*nekowall/transparente\.svg' "$f" 2>/dev/null; then
-        hacer sed -i 's|^Wallpaper=.*nekowall/transparente\.svg.*|Wallpaper=|; s|^WallpaperMode=.*|WallpaperMode=none|' "$f"
+    if grep -qE '^Wallpaper=.*(wlselector|nekowall)/transparente\.svg' "$f" 2>/dev/null; then
+        hacer sed -i -E 's#^Wallpaper=.*(wlselector|nekowall)/transparente\.svg.*#Wallpaper=#; s#^WallpaperMode=.*#WallpaperMode=none#' "$f"
         pgrep -f 'pcmanfm-qt.*--desktop' >/dev/null 2>&1 && hacer pcmanfm-qt --wallpaper-mode none || true
     fi
 done
 if [ -n "$CLI" ]; then
     # Si los colores del sistema siguen al fondo, vuelven el tema y los iconos de antes.
-    ! grep -q '^on=1' "$CONF/nekowall/colors.conf" 2>/dev/null || hacer "$CLI" colors off \
+    ! grep -q '^on=1' "$CONF/wlselector/colors.conf" 2>/dev/null || hacer "$CLI" colors off \
         || aviso "no se pudo volver al tema anterior: elígelo en los ajustes de tu escritorio."
     # (los de XFCE y LXQt devuelven los iconos del escritorio; si hay algún aviso, no importa)
     for e in x11 wlr mate; do
-        [ "$("$CLI" $e-desktop-icons status 2>/dev/null)" = on ] && hacer "$CLI" $e-desktop-icons off --gui "${GUI:-nekowall-gui}" || true
+        [ "$("$CLI" $e-desktop-icons status 2>/dev/null)" = on ] && hacer "$CLI" $e-desktop-icons off --gui "${GUI:-wlselector-gui}" || true
     done
 fi
 
 # 2. Arranque y atajos.
 paso "Quitando el arranque y los atajos…"
 [ -z "$CLI" ] || hacer "$CLI" x11-shortcut --remove || true      # XFCE, LXQt, i3, Openbox, sway, labwc…
-for f in nekowall-x11 nekowall-fondo nekowall-escritorio nekowall-video nekowall; do
+for f in wlselector-x11 wlselector-fondo wlselector-escritorio wlselector-video wlselector \
+         nekowall-x11 nekowall-fondo nekowall-escritorio nekowall-video nekowall; do     # (y los de NekoWall)
     f="$CONF/autostart/$f.desktop"
     [ -f "$f" ] || continue
-    # La portable solo quita los suyos (los que apuntan a su carpeta), no los de un NekoWall instalado.
+    # La portable solo quita los suyos (los que apuntan a su carpeta), no los de un WLSelector instalado.
     if [ -z "$PORTABLE" ] || grep -qF "$PORTABLE/" "$f"; then hacer rm -f "$f"; fi
 done
 limpiar_wayfire "$CONF/wayfire.ini"
 # El miniaturizador de los AppImage (iconos en el gestor de archivos). La portable, solo si es el suyo.
-MINI="$DATOS/thumbnailers/nekowall-appimage.thumbnailer"
-if [ -f "$MINI" ] && { [ -z "$PORTABLE" ] || grep -qF "$PORTABLE/" "$MINI"; }; then
-    hacer rm -f "$MINI"
-    [ "$SIMULAR" = 1 ] || rmdir "$DATOS/thumbnailers" 2>/dev/null || true
-fi
-if [ -f "$CONF/niri/nekowall.kdl" ]; then
-    hacer sed -i '/^\/\/ NekoWall (fondos y atajo Meta+Alt+W)$/d; /^[[:space:]]*include "nekowall\.kdl"[[:space:]]*$/d' "$CONF/niri/config.kdl"
-    hacer rm -f "$CONF/niri/nekowall.kdl"
-fi
+for MINI in "$DATOS/thumbnailers/wlselector-appimage.thumbnailer" "$DATOS/thumbnailers/nekowall-appimage.thumbnailer"; do
+    if [ -f "$MINI" ] && { [ -z "$PORTABLE" ] || grep -qF "$PORTABLE/" "$MINI"; }; then
+        hacer rm -f "$MINI"
+        [ "$SIMULAR" = 1 ] || rmdir "$DATOS/thumbnailers" 2>/dev/null || true
+    fi
+done
+for n in WLSelector:wlselector NekoWall:nekowall; do
+    if [ -f "$CONF/niri/${n#*:}.kdl" ]; then
+        hacer sed -i "/^\/\/ ${n%%:*} (fondos y atajo Meta+Alt+W)\$/d; /^[[:space:]]*include \"${n#*:}\.kdl\"[[:space:]]*\$/d" "$CONF/niri/config.kdl"
+        hacer rm -f "$CONF/niri/${n#*:}.kdl"
+    fi
+done
 for f in "$CONF"/autostart/*.desktop; do
-    if grep -q '^X-NekoWall-Otro-Gestor=true' "$f" 2>/dev/null && preguntar "¿Volver a activar $(basename "$f" .desktop) al iniciar sesión?"; then
-        hacer sed -i '/^X-NekoWall-Otro-Gestor=true$/d; /^Hidden=true$/d' "$f"
+    if grep -qE '^X-(WLSelector|NekoWall)-Otro-Gestor=true' "$f" 2>/dev/null && preguntar "¿Volver a activar $(basename "$f" .desktop) al iniciar sesión?"; then
+        hacer sed -i -E '/^X-(WLSelector|NekoWall)-Otro-Gestor=true$/d; /^Hidden=true$/d' "$f"
     fi
 done
 if command -v dconf >/dev/null 2>&1; then
-    for k in nekowall nekowall-peek; do
+    for k in wlselector wlselector-peek nekowall nekowall-peek; do
         [ -z "$(dconf list "/org/mate/desktop/keybindings/$k/" 2>/dev/null)" ] || hacer dconf reset -f "/org/mate/desktop/keybindings/$k/"
     done
 fi
-borrar_seccion "$CONF/kglobalshortcutsrc" nekowall.desktop      # el atajo de KDE (Plasma 5 y 6)
-borrar_seccion "$CONF/kglobalshortcutsrc" "services][nekowall.desktop"
+for n in wlselector nekowall; do                                   # el atajo de KDE (Plasma 5 y 6)
+    borrar_seccion "$CONF/kglobalshortcutsrc" "$n.desktop"
+    borrar_seccion "$CONF/kglobalshortcutsrc" "services][$n.desktop"
+done
 
 # Versión portable: no instaló nada fuera de su carpeta (ni programas ni paquetes); sus datos están dentro. En KDE,
 # solo el fondo de escenas en vivo, que copia a la carpeta de Plasma al poner una escena (con la marca
-# .nekowall-portable: el que instaló install.sh no se toca).
+# .wlselector-portable: el que instaló install.sh no se toca).
 if [ -n "$PORTABLE" ]; then
-    ESC_DIR="$HOME/.local/share/plasma/wallpapers/org.nekowall.escena"
-    if [ -f "$ESC_DIR/.nekowall-portable" ]; then
-        if ! grep -qs "^wallpaperplugin=org.nekowall.escena\$" "$CONF/plasma-org.kde.plasma.desktop-appletsrc" \
-           || preguntar_no "Tu fondo de KDE sigue siendo una escena de NekoWall: si lo quitas, el escritorio se queda sin fondo hasta que elijas otro. ¿Quitarlo igualmente?"; then
+    for n in wlselector nekowall; do      # (nekowall: el que copiaba la portable cuando se llamaba NekoWall)
+        ESC_DIR="$HOME/.local/share/plasma/wallpapers/org.$n.escena"
+        [ -f "$ESC_DIR/.$n-portable" ] || continue
+        if ! grep -qs "^wallpaperplugin=org.$n.escena\$" "$CONF/plasma-org.kde.plasma.desktop-appletsrc" \
+           || preguntar_no "Tu fondo de KDE sigue siendo una escena de WLSelector: si lo quitas, el escritorio se queda sin fondo hasta que elijas otro. ¿Quitarlo igualmente?"; then
             hacer rm -rf "$ESC_DIR"
-            borrar_grupos "$CONF/plasma-org.kde.plasma.desktop-appletsrc" "[Wallpaper][org.nekowall.escena]"
+            borrar_grupos "$CONF/plasma-org.kde.plasma.desktop-appletsrc" "[Wallpaper][org.$n.escena]"
             if command -v dbus-send >/dev/null 2>&1; then
                 hacer dbus-send --session --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript \
-                    string:nekowall-raton 2>/dev/null || true
+                    string:$n-raton 2>/dev/null || true
             fi
         fi
-    fi
+    done
     paso "Borrando los ajustes, la biblioteca, las cachés y SteamCMD de la versión portable…"
     if [ -d "$PORTABLE/datos" ]; then hacer chmod -R u+w "$PORTABLE/datos"; hacer rm -rf "$PORTABLE/datos"; fi
-    hacer rm -rf "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/nekowall"
+    hacer rm -rf "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/wlselector"
     echo
     if [ "$SIMULAR" = 1 ]; then paso "Simulación terminada: no se ha quitado ni cambiado nada."; exit 0; fi
-    paso "NekoWall portable quitado. Tus fondos siguen en $PORTABLE/nekowallpapers."
-    echo "   Ya puedes borrar la carpeta $PORTABLE (guarda antes nekowallpapers si quieres conservar los fondos)."
+    FONDOS=fondos      # (la de las portables de cuando se llamaba NekoWall: nekowallpapers)
+    [ -d "$PORTABLE/fondos" ] || [ ! -d "$PORTABLE/nekowallpapers" ] || FONDOS=nekowallpapers
+    paso "WLSelector portable quitado. Tus fondos siguen en $PORTABLE/$FONDOS."
+    echo "   Ya puedes borrar la carpeta $PORTABLE (guarda antes $FONDOS si quieres conservar los fondos)."
     exit 0
 fi
 
 # 3. El programa.
 paso "Borrando el programa…"
-hacer rm -f "$BIN/nekowall" "$BIN/nekowall-gui" "$BIN/nekowall-desinstalar" "$DATOS/applications/nekowall.desktop" "$DATOS/kglobalaccel/nekowall.desktop"
-[ "$SIMULAR" = 1 ] || rmdir "$DATOS/kglobalaccel" 2>/dev/null || true
 ESC=$(xdg-user-dir DESKTOP 2>/dev/null || true)
 { [ -n "$ESC" ] && [ "$ESC" != "$HOME" ]; } || ESC="$HOME/Desktop"
-grep -q '^Exec=.*nekowall-gui' "$ESC/nekowall.desktop" 2>/dev/null && hacer rm -f "$ESC/nekowall.desktop"
+for n in wlselector nekowall; do       # (y lo de NekoWall, su nombre de antes, si quedaba)
+    hacer rm -f "$BIN/$n" "$BIN/$n-gui" "$BIN/$n-desinstalar" "$DATOS/applications/$n.desktop" "$DATOS/kglobalaccel/$n.desktop"
+    grep -q "^Exec=.*$n-gui" "$ESC/$n.desktop" 2>/dev/null && hacer rm -f "$ESC/$n.desktop"
+done
+[ "$SIMULAR" = 1 ] || rmdir "$DATOS/kglobalaccel" 2>/dev/null || true
 command -v kbuildsycoca6 >/dev/null 2>&1 && hacer kbuildsycoca6 >/dev/null 2>&1 || true
 # Lo compilado en la carpeta del código: esta, si es la del código, y la que apuntó install.sh al instalar.
 for c in "$DIR" "$(cat "$(dirname "$REGISTRO")/codigo" 2>/dev/null || true)"; do
-    [ -n "$c" ] && [ -f "$c/go.mod" ] && grep -q '^module github.com/LostXXI/nekowall' "$c/go.mod" || continue
+    [ -n "$c" ] && [ -f "$c/go.mod" ] && grep -qE '^module github.com/LostXXI/(wlselector|nekowall)' "$c/go.mod" || continue
     for d in build target app/build; do
         # (la versión de Go que se descarga para compilar queda de solo lectura: sin chmod, rm no puede borrarla)
         [ ! -d "$c/$d" ] || { hacer chmod -R u+w "$c/$d"; hacer rm -rf "$c/$d"; }
@@ -414,20 +437,22 @@ if [ -f "$(dirname "$REGISTRO")/matugen" ]; then      # el matugen que descargó
 fi
 # El fondo de escenas en vivo de KDE (lo instala install.sh). Si es el fondo puesto, Plasma se quedaría sin fondo: el
 # paso 1 ya lo cambió por el original (desktop-reset); si no pudo, se pregunta.
-ESC_DIR="$HOME/.local/share/plasma/wallpapers/org.nekowall.escena"
-if [ -d "$ESC_DIR" ]; then
-    if ! grep -qs "^wallpaperplugin=org.nekowall.escena\$" "$CONF/plasma-org.kde.plasma.desktop-appletsrc" \
-       || preguntar_no "Tu fondo de KDE sigue siendo una escena de NekoWall: si lo quitas, el escritorio se queda sin fondo hasta que elijas otro. ¿Quitarlo igualmente?"; then
+# (org.nekowall.escena es el de cuando se llamaba NekoWall.)
+for n in wlselector nekowall; do
+    ESC_DIR="$HOME/.local/share/plasma/wallpapers/org.$n.escena"
+    [ -d "$ESC_DIR" ] || continue
+    if ! grep -qs "^wallpaperplugin=org.$n.escena\$" "$CONF/plasma-org.kde.plasma.desktop-appletsrc" \
+       || preguntar_no "Tu fondo de KDE sigue siendo una escena de WLSelector: si lo quitas, el escritorio se queda sin fondo hasta que elijas otro. ¿Quitarlo igualmente?"; then
         hacer rm -rf "$ESC_DIR"
-        borrar_grupos "$CONF/plasma-org.kde.plasma.desktop-appletsrc" "[Wallpaper][org.nekowall.escena]"
+        borrar_grupos "$CONF/plasma-org.kde.plasma.desktop-appletsrc" "[Wallpaper][org.$n.escena]"
         # El script que le cuenta el ratón al fondo se va con la última escena; por si plasmashell se cerró de golpe y
         # quedó cargado en KWin (no está en su configuración: solo en marcha).
         if command -v dbus-send >/dev/null 2>&1; then
             hacer dbus-send --session --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript \
-                string:nekowall-raton 2>/dev/null || true
+                string:$n-raton 2>/dev/null || true
         fi
     fi
-fi
+done
 if [ -f "$(dirname "$REGISTRO")/plugin-video" ]; then  # el plugin de vídeo de KDE que instaló install.sh
     PLUGIN_DIR=$(cat "$(dirname "$REGISTRO")/plugin-video")
     # Si el fondo de KDE lo sigue usando (no se pudo cambiar), al quitarlo el escritorio se quedaría sin fondo.
@@ -452,21 +477,22 @@ fi
 
 # 5. Sus datos: ajustes, biblioteca, cachés (miniaturas, Workshop, Steam), SteamCMD y la sesión de Steam.
 paso "Borrando ajustes, biblioteca, cachés y SteamCMD…"
-RUNTIME="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/nekowall"
-hacer rm -rf "$CONF/nekowall" "$CACHE/nekowall" "$RUNTIME"
-if [ -d "$DATOS/nekowall" ]; then
-    hacer chmod -R u+w "$DATOS/nekowall"       # (SteamCMD deja archivos de solo lectura)
+RUNTIME="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
+hacer rm -rf "$CONF/wlselector" "$CACHE/wlselector" "$RUNTIME/wlselector" "$CONF/nekowall" "$CACHE/nekowall" "$RUNTIME/nekowall"
+for d in "$DATOS/wlselector" "$DATOS/nekowall"; do      # (nekowall: la de cuando se llamaba NekoWall, si quedaba)
+    [ -d "$d" ] || continue
+    hacer chmod -R u+w "$d"       # (SteamCMD deja archivos de solo lectura)
     # Si quedó un paquete o el plugin de vídeo, su registro hace falta para quitarlos otro día.
-    if [ -f "$REGISTRO" ] || [ -f "$(dirname "$REGISTRO")/plugin-video" ]; then
-        hacer find "$DATOS/nekowall" -mindepth 1 -maxdepth 1 ! -name instalador -exec rm -rf {} +
+    if [ "$(dirname "$(dirname "$REGISTRO")")" = "$d" ] && { [ -f "$REGISTRO" ] || [ -f "$(dirname "$REGISTRO")/plugin-video" ]; }; then
+        hacer find "$d" -mindepth 1 -maxdepth 1 ! -name instalador -exec rm -rf {} +
     else
-        hacer rm -rf "$DATOS/nekowall"
+        hacer rm -rf "$d"
     fi
-fi
+done
 
 echo
 if [ "$SIMULAR" = 1 ]; then paso "Simulación terminada: no se ha quitado ni cambiado nada."; exit 0; fi
-paso "NekoWall desinstalado. Tus fondos siguen en su sitio."
+paso "WLSelector desinstalado. Tus fondos siguen en su sitio."
 [ ! -f "$DIR/go.mod" ] || echo "   El código sigue en $DIR: bórralo cuando quieras."
 [ -z "${CODIGO:-}" ] || echo "   El código sigue en $CODIGO: bórralo cuando quieras."
 exit 0

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package mate
 
@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/xvideo"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/xvideo"
 )
 
 // Watcher es el subcomando interno del vigilante de los vídeos.
@@ -23,7 +23,7 @@ func host() *xvideo.Host {
 		Window:    videoWindow,
 		KeepAbove: keepAboveCaja,
 		Restacked: func(own []string) {
-			// Con los iconos de NekoWall no: su ventana va encima del vídeo y se sube sola; subir el vídeo cada vez que
+			// Con los iconos de WLSelector no: su ventana va encima del vídeo y se sube sola; subir el vídeo cada vez que
 			// cambia el orden haría que se turnaran sin fin.
 			if !DesktopIconsEnabled() {
 				// Subir los vídeos YA (sin comprobar antes): si ya estaban arriba no cambia nada.
@@ -40,7 +40,7 @@ func host() *xvideo.Host {
 
 // videoWindow: normalmente la ventana del vídeo NO es de tipo «escritorio» sino una ventana normal en la capa «debajo», que
 // Marco pone siempre por encima del escritorio. Si las dos fueran de tipo escritorio, un clic en el escritorio subiría Caja
-// y sus iconos se verían un instante. Con los iconos de NekoWall (sin escritorio de Caja) sí lo es: la ventana de los
+// y sus iconos se verían un instante. Con los iconos de WLSelector (sin escritorio de Caja) sí lo es: la ventana de los
 // iconos también lo es y va justo encima; así «Mostrar escritorio» de Marco no oculta ninguna.
 func videoWindow() []string {
 	if DesktopIconsEnabled() {
@@ -49,7 +49,7 @@ func videoWindow() []string {
 	return []string{"-b"}
 }
 
-// RunWatcher es `nekowall _mate-video`. legacy: ruta que pasaban las versiones de una sola pantalla, o "".
+// RunWatcher es `wlselector _mate-video`. legacy: ruta que pasaban las versiones de una sola pantalla, o "".
 func RunWatcher(legacy string) error { return host().Run(legacy) }
 
 // TogglePeek alterna «mostrar escritorio».

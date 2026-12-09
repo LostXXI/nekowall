@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package caja sabe lo que hace falta para imitar al escritorio de Caja (MATE): dónde coloca cada icono, cómo mide y dibuja los
 // nombres, sus ajustes y sus posiciones guardadas. Pango, cairo, GIO y AT-SPI se cargan al ejecutar (gtk.go).

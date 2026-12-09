@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Ventana «Ajustar»: encuadrar una imagen o un vídeo en la pantalla con vista previa (de un vídeo, un fotograma).
 // La vista previa (izquierda) queda fija; las opciones van a la derecha en un panel con su propia barra.
 // Arrastrar = mover · rueda = zoom (sobre el punto del ratón) · flechas = mover · +/− = zoom.
@@ -145,12 +145,12 @@ Popup {
                         fillMode: Image.PreserveAspectCrop
                         sourceSize.width: 480
                         asynchronous: true
-                        visible: nekoSimple && dlg.fill === "blur"   // sin efectos se ve nítido; la copia sí sale desenfocada
+                        visible: wlSimple && dlg.fill === "blur"   // sin efectos se ve nítido; la copia sí sale desenfocada
                         opacity: 0.6
                     }
                     Loader {
                         anchors.fill: parent
-                        active: !nekoSimple
+                        active: !wlSimple
                         sourceComponent: MultiEffect {
                             source: bgImg
                             visible: dlg.fill === "blur" && bgImg.status === Image.Ready

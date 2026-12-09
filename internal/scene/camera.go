@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package scene
 
 import "math"
 
-// Cámara que sigue al ratón (opción de NekoWall; Wallpaper Engine no la tiene): la escena se ve ampliada y la vista se
+// Cámara que sigue al ratón (opción de WLSelector; Wallpaper Engine no la tiene): la escena se ve ampliada y la vista se
 // desliza, suave, hacia donde va el ratón, sin salirse nunca de lo que se ve sin cámara (no aparecen bordes vacíos).
 // Va en la proyección: todo se sigue dibujando a la resolución de la pantalla (nítido), y el ratón de los scripts, los
 // efectos, las partículas y los clics se mide con la misma vista. Se suma al paralaje del autor, si lo hay.

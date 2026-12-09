@@ -1,11 +1,14 @@
 # ── Compilación ─────────────────────────────────────────────
 build/
+# (lo que deja «go build ./cmd/…» en la raíz)
+/wlselector
+/wlselector-gui
 # Restos de las versiones en Rust y C++ (./install.sh --uninstall los borra)
 target/
 app/build/
 
 # ── Datos personales del usuario (nunca al repositorio) ─────
-# Biblioteca SQLite (por defecto vive en ~/.local/share/nekowall/, pero NEKOWALL_DB puede apuntar aquí)
+# Biblioteca SQLite (por defecto vive en ~/.local/share/wlselector/, pero WLSELECTOR_DB puede apuntar aquí)
 *.db
 *.db-journal
 *.db-wal

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package niri
 
@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/pause"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/pause"
 )
 
 func TestParsesNiriOutputs(t *testing.T) {
@@ -66,7 +66,7 @@ func TestWritesNiriConfigOnce(t *testing.T) {
 	var file string
 	for range 2 {
 		var err error
-		if file, err = writeConfig("/usr/bin/nekowall", "/usr/bin/nekowall-gui"); err != nil {
+		if file, err = writeConfig("/usr/bin/wlselector", "/usr/bin/wlselector-gui"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -75,7 +75,7 @@ func TestWritesNiriConfigOnce(t *testing.T) {
 		t.Fatal(string(text))
 	}
 	kdl, _ := os.ReadFile(file)
-	for _, want := range []string{`spawn-at-startup "/usr/bin/nekowall" "_niri-restore"`, "Mod+Alt+W", "open-maximized true"} {
+	for _, want := range []string{`spawn-at-startup "/usr/bin/wlselector" "_niri-restore"`, "Mod+Alt+W", "open-maximized true"} {
 		if !strings.Contains(string(kdl), want) {
 			t.Errorf("falta %s", want)
 		}

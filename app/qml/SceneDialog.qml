@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Ventana «Ajustar escena»: las opciones que el autor de una escena de Wallpaper Engine deja cambiar (colores, capas,
-// velocidades…), con vista previa. La vista previa (izquierda) queda fija y es un fotograma que dibuja NekoWall con
+// velocidades…), con vista previa. La vista previa (izquierda) queda fija y es un fotograma que dibuja WLSelector con
 // las opciones elegidas; las opciones van a la derecha en un panel con su propia barra.
 import QtQuick
 import QtQuick.Controls
@@ -274,7 +274,7 @@ Popup {
                             // Opciones que aún no se pueden cambiar (una imagen propia…)
                             Texto {
                                 visible: !row.p.editable && row.p.type !== "group" && row.p.type !== "text"
-                                text: row.p.label + " — aún no se puede cambiar desde NekoWall"
+                                text: row.p.label + " — aún no se puede cambiar desde WLSelector"
                                 size: 0.9
                                 opacity: 0.6
                             }
@@ -356,7 +356,7 @@ Popup {
                         Layout.topMargin: 12
                         size: 0.9
                         opacity: 0.7
-                        text: "• = cambiada (no es la del autor).\n\nCada escena guarda sus opciones. Al ponerla, NekoWall la "
+                        text: "• = cambiada (no es la del autor).\n\nCada escena guarda sus opciones. Al ponerla, WLSelector la "
                               + "dibuja con ellas y la graba en un bucle de 30 s; la primera vez con unas opciones nuevas tarda "
                               + "un poco (el avance se ve abajo)."
                     }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package hw averigua qué tarjetas gráficas hay (integrada y dedicada), qué formatos de vídeo decodifica cada una por
 // hardware y, con eso, a qué formato conviene convertir un vídeo para que el fondo se reproduzca bien y gaste poco.
@@ -19,8 +19,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/gpu"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/gpu"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Info es el resultado del análisis.
@@ -65,7 +65,7 @@ func (i Info) Suits(codec string, bits int) bool {
 	return i.HWDecodes(codec, bits)
 }
 
-// Format es un formato al que NekoWall puede convertir.
+// Format es un formato al que WLSelector puede convertir.
 type Format struct {
 	ID          string `json:"id"`   // códec de ffprobe: h264, hevc, vp9, mpeg2video
 	Name        string `json:"name"` // «H.264»
@@ -182,8 +182,8 @@ func key(cards []Card) string {
 	return b.String()
 }
 
-// Detect hace el análisis o lo lee de la caché (~/.cache/nekowall/hardware.json) si nada ha cambiado. self es el
-// programa `nekowall`: VA-API se consulta con `nekowall _va-probe <nodo>` en un proceso aparte, porque un controlador de
+// Detect hace el análisis o lo lee de la caché (~/.cache/wlselector/hardware.json) si nada ha cambiado. self es el
+// programa `wlselector`: VA-API se consulta con `wlselector _va-probe <nodo>` en un proceso aparte, porque un controlador de
 // vídeo defectuoso podría cerrar el proceso que lo carga.
 func Detect(self string, refresh bool) Info {
 	cards := readCards("/sys/class/drm", pciIDsFile())
@@ -285,13 +285,13 @@ func advice(i Info) string {
 	case p.Vendor == "AMD":
 		kind = "amd"
 	case p.Driver == "nvidia":
-		return "Para que NekoWall sepa exactamente qué formatos decodifica tu NVIDIA (y el fondo de KDE pueda usarla), instala " +
+		return "Para que WLSelector sepa exactamente qué formatos decodifica tu NVIDIA (y el fondo de KDE pueda usarla), instala " +
 			pkgs["nvidia"][mgr] + ":  " + install + pkgs["nvidia"][mgr]
 	default:
 		return ""
 	}
 	return "Tu gráfica puede decodificar vídeo, pero falta su controlador de vídeo y ahora lo hace el procesador. " +
-		"Instálalo y reinicia NekoWall:  " + install + pkgs[kind][mgr]
+		"Instálalo y reinicia WLSelector:  " + install + pkgs[kind][mgr]
 }
 
 // intelModern: Intel de 2014 (Broadwell) en adelante, las que usa intel-media-driver; las anteriores usan el antiguo i965.

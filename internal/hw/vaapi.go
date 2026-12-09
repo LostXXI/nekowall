@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package hw
 
@@ -76,7 +76,7 @@ func loadVA() error {
 }
 
 // ProbeVA pregunta a la tarjeta de ese nodo (/dev/dri/renderD128) qué decodifica. Carga el controlador de vídeo dentro
-// del proceso: si es defectuoso puede cerrarlo, así que NekoWall lo llama desde un proceso aparte (ver Detect).
+// del proceso: si es defectuoso puede cerrarlo, así que WLSelector lo llama desde un proceso aparte (ver Detect).
 func ProbeVA(render string) VA {
 	if err := loadVA(); err != nil {
 		return VA{Error: err.Error()}

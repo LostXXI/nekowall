@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package x11
 
@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LostXXI/nekowall/internal/rcfile"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/rcfile"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 func userHome(t *testing.T) string {
@@ -23,7 +23,7 @@ func userHome(t *testing.T) string {
 
 // Cada gestor: se pone el arranque y el atajo, repetirlo no lo duplica y al quitarlo queda el archivo del usuario.
 func TestManagersLeaveNoTrace(t *testing.T) {
-	const cli, hud = "/opt/mi app/nekowall", "/opt/mi app/nekowall-gui"
+	const cli, hud = "/opt/mi app/wlselector", "/opt/mi app/wlselector-gui"
 	own := map[string]string{ // los archivos que tenía el usuario, con el sitio donde entra cada bloque
 		".config/i3/config": "set $mod Mod4\n", ".config/openbox/autostart": "tint2 &\n", ".icewm/startup": "#!/bin/sh\nconky &\n",
 		".config/openbox/rc.xml": "<openbox_config>\n  <keyboard>\n  </keyboard>\n</openbox_config>\n", ".icewm/keys": "key \"Alt+F1\" xterm\n",
@@ -44,7 +44,7 @@ func TestManagersLeaveNoTrace(t *testing.T) {
 				}
 				all += sys.ReadText(e.File)
 			}
-			if strings.Count(all, restoreArg) != 1 || strings.Count(all, "nekowall-gui") != 1 {
+			if strings.Count(all, restoreArg) != 1 || strings.Count(all, "wlselector-gui") != 1 {
 				t.Errorf("%s:\n%s", m.Process, all)
 			}
 		}
@@ -71,7 +71,7 @@ func TestRemovesOnlyOurLxqtShortcuts(t *testing.T) {
 	const others = "[Control%2BAlt%2BT.1]\nComment=Terminal\nExec=qterminal\n\n"
 	f := h + "/.config/lxqt/globalkeyshortcuts.conf"
 	os.MkdirAll(filepath.Dir(f), 0o755)
-	os.WriteFile(f, []byte(others+"[Meta%2BAlt%2BW.42]\nComment=NekoWall\nExec=/usr/bin/nekowall-gui, --hud\n"), 0o644)
+	os.WriteFile(f, []byte(others+"[Meta%2BAlt%2BW.42]\nComment=WLSelector\nExec=/usr/bin/wlselector-gui, --hud\n"), 0o644)
 	lxqtRemove()
 	if got := sys.ReadText(f); got != others {
 		t.Errorf("%q", got)

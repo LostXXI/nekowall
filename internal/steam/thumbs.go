@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package steam
 
@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Miniaturas fijas para la cuadrícula. Muchas vistas previas de Wallpaper Engine son GIF animados, y muchos empiezan con

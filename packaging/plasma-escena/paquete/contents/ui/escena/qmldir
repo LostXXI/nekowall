@@ -1,2 +1,2 @@
-module NekoWallEscena
-plugin nekowallescena
+module WLSelectorEscena
+plugin wlselectorescena

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
-// «Bridge»: lo que ven las ventanas de NekoWall. Aquí no hay lógica: las propiedades las pone Go (cmd/nekowall-gui) y las
+// «Bridge»: lo que ven las ventanas de WLSelector. Aquí no hay lógica: las propiedades las pone Go (cmd/wlselector-gui) y las
 // funciones lo llaman. No se llama Bridge.qml porque taparía el nombre «Bridge» en esta carpeta.
 import QtQuick
 
@@ -65,7 +65,8 @@ Conexion {
     property bool busy: false
     property string currentId: ""         // fondo de la pantalla de destino
     property int thumbVersion: 0          // cambia al regenerar las miniaturas, para volver a cargarlas
-    property string defaultFolder: ""     // Imágenes/nekowallpapers: lo que se copia ahí aparece solo
+    property string defaultFolder: ""     // Imágenes/WLSelector (o la que ya tenía): lo que se copia ahí aparece solo
+    readonly property string folderName: defaultFolder !== "" ? defaultFolder.replace(/\/+$/, "").split("/").pop() : "WLSelector"
     signal wallpapersAboutToChange()      // la ventana congela su selección para restaurarla después
     signal applied(bool ok, string id, string message)
     signal notice(string text, bool isError)
@@ -117,7 +118,7 @@ Conexion {
     property string largeVideoPolicy: "ask"   // vídeos más grandes que la pantalla al importar: ask | 30 | 60 | keep
     onLargeVideoPolicyChanged: call("setLargeVideoPolicy", largeVideoPolicy)
     property string codecPolicy: "auto"       // formato de las conversiones: auto | h264 | hevc | vp9 | mpeg2video
-    // Análisis de las gráficas (`nekowall hw --json`): cards (label, role, driver, vaDriver, error, primary, decodes,
+    // Análisis de las gráficas (`wlselector hw --json`): cards (label, role, driver, vaDriver, error, primary, decodes,
     // missing), decode (códec → bits que decodifica la principal), old, formats (id, name, hw, detail, recommended), advice.
     property var hardware: ({ cards: [], decode: {}, formats: [], old: false, advice: "" })
     function setCodecPolicy(codec) { call("setCodecPolicy", codec) }

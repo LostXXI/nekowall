@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Ventana principal: cabecera con acciones, barra lateral, páginas y barra de estado.
 import QtQuick
 import QtQuick.Controls
@@ -17,29 +17,29 @@ ApplicationWindow {
     readonly property real em: Math.max(12, metrics.height)
     readonly property bool narrow: width < em * 50
     visible: true
-    title: "NekoWall"
+    title: "WLSelector"
     // Modo oscuro fuera de KDE cuando el sistema no da una paleta oscura (p. ej. niri): ver main.cpp.
-    palette.window: nekoDark ? "#1c2026" : undefined
-    palette.windowText: nekoDark ? "#e6e9ed" : undefined
-    palette.base: nekoDark ? "#14171c" : undefined
-    palette.alternateBase: nekoDark ? "#1c2026" : undefined
-    palette.text: nekoDark ? "#e6e9ed" : undefined
-    palette.placeholderText: nekoDark ? "#8a919a" : undefined
-    palette.button: nekoDark ? "#262b33" : undefined
-    palette.buttonText: nekoDark ? "#e6e9ed" : undefined
-    palette.toolTipBase: nekoDark ? "#262b33" : undefined
-    palette.toolTipText: nekoDark ? "#e6e9ed" : undefined
-    palette.highlight: nekoDark ? "#39c5bb" : undefined
-    palette.highlightedText: nekoDark ? "#0b0f14" : undefined
-    palette.link: nekoDark ? "#39c5bb" : undefined
-    palette.light: nekoDark ? "#343a44" : undefined
-    palette.midlight: nekoDark ? "#2c323b" : undefined
-    palette.mid: nekoDark ? "#22272e" : undefined
-    palette.dark: nekoDark ? "#101216" : undefined
-    palette.shadow: nekoDark ? "#000000" : undefined
-    palette.disabled.windowText: nekoDark ? "#6b727c" : undefined
-    palette.disabled.text: nekoDark ? "#6b727c" : undefined
-    palette.disabled.buttonText: nekoDark ? "#6b727c" : undefined
+    palette.window: wlDark ? "#1c2026" : undefined
+    palette.windowText: wlDark ? "#e6e9ed" : undefined
+    palette.base: wlDark ? "#14171c" : undefined
+    palette.alternateBase: wlDark ? "#1c2026" : undefined
+    palette.text: wlDark ? "#e6e9ed" : undefined
+    palette.placeholderText: wlDark ? "#8a919a" : undefined
+    palette.button: wlDark ? "#262b33" : undefined
+    palette.buttonText: wlDark ? "#e6e9ed" : undefined
+    palette.toolTipBase: wlDark ? "#262b33" : undefined
+    palette.toolTipText: wlDark ? "#e6e9ed" : undefined
+    palette.highlight: wlDark ? "#39c5bb" : undefined
+    palette.highlightedText: wlDark ? "#0b0f14" : undefined
+    palette.link: wlDark ? "#39c5bb" : undefined
+    palette.light: wlDark ? "#343a44" : undefined
+    palette.midlight: wlDark ? "#2c323b" : undefined
+    palette.mid: wlDark ? "#22272e" : undefined
+    palette.dark: wlDark ? "#101216" : undefined
+    palette.shadow: wlDark ? "#000000" : undefined
+    palette.disabled.windowText: wlDark ? "#6b727c" : undefined
+    palette.disabled.text: wlDark ? "#6b727c" : undefined
+    palette.disabled.buttonText: wlDark ? "#6b727c" : undefined
     // La pantalla de la ventana es el destino por defecto de «Aplicar» («donde está el ratón»).
     onScreenChanged: Bridge.hostScreen = screen ? screen.name : ""
     Component.onCompleted: Bridge.hostScreen = screen ? screen.name : ""
@@ -140,8 +140,8 @@ ApplicationWindow {
         wanted: 520
         title: "¿Quitar el fondo de prueba?"
         Texto {
-            text: "Estás probando NekoWall desde la versión portable: el fondo que pusiste es solo para esta sesión.<br><br>"
-                  + "<b>Quitar el fondo</b>: el escritorio queda ahora mismo como estaba antes de probar NekoWall.<br><br>"
+            text: "Estás probando WLSelector desde la versión portable: el fondo que pusiste es solo para esta sesión.<br><br>"
+                  + "<b>Quitar el fondo</b>: el escritorio queda ahora mismo como estaba antes de probar WLSelector.<br><br>"
                   + "<b>Dejarlo hasta cerrar sesión</b>: se queda hasta que cierres la sesión o reinicies; al volver a entrar, "
                   + "el escritorio estará como antes (aunque el pendrive ya no esté conectado)."
                   + (Bridge.otherManagers.length
@@ -174,7 +174,7 @@ ApplicationWindow {
         title: "Contenido para adultos"
             Texto {
                 text: "Algunos fondos del Workshop de Wallpaper Engine están clasificados como <b>Questionable</b> "
-                      + "(sugerente) o <b>Mature</b> (solo para adultos). Al activarlo, NekoWall te dejará verlos y descargarlos."
+                      + "(sugerente) o <b>Mature</b> (solo para adultos). Al activarlo, WLSelector te dejará verlos y descargarlos."
             }
             Casilla { id: adultAge; text: "Confirmo que soy mayor de edad" }
         footer: DialogButtonBox {
@@ -350,7 +350,7 @@ ApplicationWindow {
         title: "¿Quitar de la biblioteca?"
         Texto {
             text: removeDialog.target
-                  ? "«" + removeDialog.target.name + "» dejará de aparecer en NekoWall.\n\nEl archivo no se borra: sigue en su carpeta y puedes deshacerlo con Ctrl+Z."
+                  ? "«" + removeDialog.target.name + "» dejará de aparecer en WLSelector.\n\nEl archivo no se borra: sigue en su carpeta y puedes deshacerlo con Ctrl+Z."
                   : ""
         }
         footer: DialogButtonBox {
@@ -385,7 +385,7 @@ ApplicationWindow {
             anchors.leftMargin: 16
             anchors.rightMargin: 12
             spacing: 8
-            Texto { text: "NekoWall" + (Bridge.portable ? " (portable)" : ""); size: 1.65; font.weight: Font.DemiBold; wrapMode: Text.NoWrap; Layout.fillWidth: false; visible: win.width > win.em * 25 || win.pageIndex !== 0 }
+            Texto { text: "WLSelector" + (Bridge.portable ? " (portable)" : ""); size: 1.65; font.weight: Font.DemiBold; wrapMode: Text.NoWrap; Layout.fillWidth: false; visible: win.width > win.em * 25 || win.pageIndex !== 0 }
             Label {
                 visible: !win.narrow
                 text: Bridge.loaded ? "(" + Bridge.wallpapers.length + " fondos)" : ""
@@ -406,7 +406,7 @@ ApplicationWindow {
                     MenuItem { text: "Carpeta…   (Ctrl+Mayús+O)"; icon.name: "folder-add"; onTriggered: folderDialog.open() }
                     MenuSeparator { visible: Bridge.defaultFolder !== "" }
                     MenuItem {
-                        text: "Abrir «Mis fondos» (nekowallpapers)"
+                        text: "Abrir «Mis fondos» (" + Bridge.folderName + ")"
                         icon.name: "folder-pictures"
                         visible: Bridge.defaultFolder !== ""
                         height: visible ? implicitHeight : 0
@@ -526,11 +526,11 @@ ApplicationWindow {
                         text: {
                             const who = "<b>" + Bridge.otherManagers.join(", ") + "</b>"
                             if (trialBanner.others && Bridge.trialMode)
-                                return who + " está activo: el fondo de NekoWall se pondrá encima mientras pruebas. "
-                                       + "Al cerrar NekoWall (eligiendo «Quitar el fondo») o la sesión vuelve el tuyo. No se desactiva nada."
+                                return who + " está activo: el fondo de WLSelector se pondrá encima mientras pruebas. "
+                                       + "Al cerrar WLSelector (eligiendo «Quitar el fondo») o la sesión vuelve el tuyo. No se desactiva nada."
                             if (trialBanner.others)
-                                return who + " también pone fondos: al iniciar sesión puede verse uno u otro. NekoWall no lo desactiva; "
-                                       + "si quieres usar solo NekoWall, ciérralo o quítalo de tu arranque."
+                                return who + " también pone fondos: al iniciar sesión puede verse uno u otro. WLSelector no lo desactiva; "
+                                       + "si quieres usar solo WLSelector, ciérralo o quítalo de tu arranque."
                             return "<b>Modo prueba:</b> los fondos que pongas son solo para esta sesión y el escritorio volverá a como estaba. "
                                    + "Para que se queden, activa «Mantener el fondo al iniciar sesión» en Ajustes."
                         }
@@ -584,10 +584,10 @@ ApplicationWindow {
                     ColumnLayout {
                         width: about.availableWidth
                         spacing: 8
-                        Texto { text: "NekoWall"; size: 1.95; font.weight: Font.DemiBold }
+                        Texto { text: "WLSelector"; size: 1.95; font.weight: Font.DemiBold }
                         Texto { text: "Gestor de fondos de pantalla estáticos y animados para Linux." }
-                        Texto { text: "Versión " + (typeof nekoVersion === "undefined" ? "?" : nekoVersion); opacity: 0.7 }
-                        Texto { text: "© 2026 Lost (LostXXI) · github.com/LostXXI/nekowall"; font.weight: Font.DemiBold }
+                        Texto { text: "Versión " + (typeof wlVersion === "undefined" ? "?" : wlVersion); opacity: 0.7 }
+                        Texto { text: "© 2026 Lost (LostXXI) · github.com/LostXXI/wlselector"; font.weight: Font.DemiBold }
                         Texto {
                             text: "Licencia PolyForm Noncommercial 1.0.0: puedes usarlo, estudiarlo y modificarlo libremente para "
                                   + "uso personal y sin ánimo de lucro. Venderlo o usarlo para ganar dinero requiere permiso del autor."

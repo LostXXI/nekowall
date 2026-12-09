@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package media
 
@@ -24,7 +24,7 @@ func TestMessageRoundTrip(t *testing.T) {
 			"Rate":           1.5,
 			"CanPlay":        true,
 			"Metadata": map[string]any{
-				"mpris:trackid": objectPath("/org/nekowall/1"),
+				"mpris:trackid": objectPath("/org/wlselector/1"),
 				"xesam:artist":  []string{"Uno", "Dos"},
 				"mpris:length":  int64(215_000_000),
 			},
@@ -51,7 +51,7 @@ func TestMessageRoundTrip(t *testing.T) {
 			"Rate":           1.5,
 			"CanPlay":        true,
 			"Metadata": map[string]any{
-				"mpris:trackid": "/org/nekowall/1",
+				"mpris:trackid": "/org/wlselector/1",
 				"xesam:artist":  []string{"Uno", "Dos"},
 				"mpris:length":  int64(215_000_000),
 			},
@@ -156,7 +156,7 @@ func TestWatcher(t *testing.T) {
 			"Rate":           1.0,
 			"Position":       int64(42_000_000),
 			"Metadata": map[string]any{
-				"mpris:trackid": objectPath("/org/nekowall/pista/1"),
+				"mpris:trackid": objectPath("/org/wlselector/pista/1"),
 				"xesam:title":   "Canción de prueba",
 				"xesam:artist":  []string{"Neko", "Wall"},
 				"xesam:album":   "Disco",

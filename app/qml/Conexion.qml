@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Base de los objetos que se manejan desde Go (internal/qml): Go cambia sus propiedades y emite sus señales con receive(),
 // y sus funciones llaman a Go con call().

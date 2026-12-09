@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package x11
 
@@ -13,13 +13,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/rcfile"
-	"github.com/LostXXI/nekowall/internal/sys"
-	"github.com/LostXXI/nekowall/internal/xwin"
+	"github.com/LostXXI/wlselector/internal/rcfile"
+	"github.com/LostXXI/wlselector/internal/sys"
+	"github.com/LostXXI/wlselector/internal/xwin"
 )
 
 // Inicio de sesión y atajo Meta+Alt+W. XFCE y LXQt tienen autostart y atajos propios; cada gestor de ventanas, sus archivos
-// de texto: NekoWall añade un bloque con su nombre y no toca nada más.
+// de texto: WLSelector añade un bloque con su nombre y no toca nada más.
 
 const restoreArg = "_x11-restore"
 
@@ -88,7 +88,7 @@ func (b Backend) current() *rcfile.Manager {
 	return rcfile.Running(managers)
 }
 
-func autostart() string { return filepath.Join(sys.ConfigHome(), "autostart/nekowall-x11.desktop") }
+func autostart() string { return filepath.Join(sys.ConfigHome(), "autostart/wlselector-x11.desktop") }
 
 // startup hace que los fondos vuelvan al iniciar sesión.
 func (b Backend) startup(cli string) error {
@@ -98,7 +98,7 @@ func (b Backend) startup(cli string) error {
 			return err
 		}
 		// (Restore comprueba que la sesión sea la suya.)
-		return sys.WriteIfChanged(autostart(), "[Desktop Entry]\nType=Application\nName=NekoWall (fondo de pantalla)\nExec=\""+cli+"\" "+restoreArg+
+		return sys.WriteIfChanged(autostart(), "[Desktop Entry]\nType=Application\nName=WLSelector (fondo de pantalla)\nExec=\""+cli+"\" "+restoreArg+
 			"\nNotShowIn=KDE;MATE;GNOME;\nNoDisplay=true\n")
 	}
 	gui, _ := conf().Get("gui")
@@ -109,7 +109,7 @@ func (b Backend) startup(cli string) error {
 	return m.Ensure(rcfile.Quote(cli)+" "+restoreArg, hud)
 }
 
-// RegisterShortcut es `nekowall x11-shortcut`: el atajo Meta+Alt+W y el inicio de sesión.
+// RegisterShortcut es `wlselector x11-shortcut`: el atajo Meta+Alt+W y el inicio de sesión.
 func RegisterShortcut(cli, gui string) (string, error) {
 	if !IsCurrentDesktop() {
 		return "", errors.New("esta orden es para XFCE, LXQt y gestores de ventanas de X11")
@@ -129,7 +129,7 @@ func RegisterShortcut(cli, gui string) (string, error) {
 		return "Atajos registrados: Meta+Alt+W (selector) y Meta+Alt+D (mostrar escritorio)", b.startup(cli)
 	case b.name == "lxqt":
 		lxqtRemove()
-		for _, k := range [][4]string{{"Meta+Alt+W", gui, "--hud", "NekoWall · Selector rápido"}, {"Meta+Alt+D", cli, "peek", "NekoWall · Mostrar escritorio"}} {
+		for _, k := range [][4]string{{"Meta+Alt+W", gui, "--hud", "WLSelector · Selector rápido"}, {"Meta+Alt+D", cli, "peek", "WLSelector · Mostrar escritorio"}} {
 			if _, err := lxqtCall("addCommandAction", k[0], k[1], "['"+k[2]+"']", k[3]); err != nil {
 				return "", fmt.Errorf("LXQt no aceptó el atajo (¿está en marcha lxqt-globalkeysd?): %w", err)
 			}
@@ -166,7 +166,7 @@ func Unregister() error {
 	}
 	if sys.Has("xfconf-query") {
 		for _, key := range []string{"<Super><Alt>w", "<Super><Alt>d"} {
-			if strings.Contains(xfconf("-c", xfceKeys, "-p", "/commands/custom/"+key), "nekowall") {
+			if strings.Contains(xfconf("-c", xfceKeys, "-p", "/commands/custom/"+key), "wlselector") {
 				sys.OK("xfconf-query", "-c", xfceKeys, "-p", "/commands/custom/"+key, "-r")
 			}
 		}
@@ -185,12 +185,12 @@ func lxqtCall(method string, args ...string) (string, error) {
 // «[Meta%2BAlt%2BW.42]» → 42
 var lxqtSection = regexp.MustCompile(`^\[.*\.(\d+)\]$`)
 
-// lxqtRemove quita los atajos de NekoWall de LXQt: se lo pide a su programa o, si no está en marcha, los borra del archivo.
+// lxqtRemove quita los atajos de WLSelector de LXQt: se lo pide a su programa o, si no está en marcha, los borra del archivo.
 func lxqtRemove() {
 	file := filepath.Join(sys.ConfigHome(), "lxqt/globalkeyshortcuts.conf")
 	var kept, section []string
 	flush := func() {
-		ours := slices.ContainsFunc(section, func(l string) bool { return strings.HasPrefix(l, "Exec=") && strings.Contains(l, "nekowall") })
+		ours := slices.ContainsFunc(section, func(l string) bool { return strings.HasPrefix(l, "Exec=") && strings.Contains(l, "wlselector") })
 		if ours {
 			if m := lxqtSection.FindStringSubmatch(section[0]); m != nil {
 				lxqtCall("removeAction", m[1])

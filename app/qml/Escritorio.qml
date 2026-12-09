@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // «dm»: los iconos del escritorio de una pantalla. La lógica está en Go (internal/icons).
 import QtQuick
@@ -61,7 +61,7 @@ Conexion {
     function openWith(row, app) { call("openWith", row, app) }
     function openFolder() { call("openFolder") }
     function openTerminal() { call("openTerminal") }
-    function openNekoWall() { call("openNekoWall") }
+    function openWLSelector() { call("openWLSelector") }
 
     // ── Archivos ──
     function trashSelected() { call("trashSelected") }

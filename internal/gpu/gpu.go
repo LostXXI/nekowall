@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
-// Package gpu reconoce las gráficas antiguas (OpenGL 2.1 o menos). Con ellas NekoWall evita todo lo que puede colgarlas o que no
+// Package gpu reconoce las gráficas antiguas (OpenGL 2.1 o menos). Con ellas WLSelector evita todo lo que puede colgarlas o que no
 // saben hacer: la interfaz se dibuja con el procesador y los vídeos se decodifican sin ellas y se escalan de la forma más simple.
 package gpu
 
@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Lo que un procesador de esa época decodifica con soltura.
@@ -63,12 +63,12 @@ func cards(root string) []card {
 	return out
 }
 
-// settingFile guarda «old» o «normal» si el usuario lo fuerza (nekowall gpu old|normal|auto).
+// settingFile guarda «old» o «normal» si el usuario lo fuerza (wlselector gpu old|normal|auto).
 func settingFile() string { return filepath.Join(sys.ConfigDir(), "gpu") }
 
-// Forced es lo que eligió el usuario: "old", "normal" o "" (automático). NEKOWALL_GPU manda sobre lo guardado.
+// Forced es lo que eligió el usuario: "old", "normal" o "" (automático). WLSELECTOR_GPU manda sobre lo guardado.
 func Forced() string {
-	for _, v := range []string{os.Getenv("NEKOWALL_GPU"), strings.TrimSpace(sys.ReadText(settingFile()))} {
+	for _, v := range []string{os.Getenv("WLSELECTOR_GPU"), strings.TrimSpace(sys.ReadText(settingFile()))} {
 		if v == "old" || v == "normal" {
 			return v
 		}

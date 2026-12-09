@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Selector rápido (HUD cinemático) con dos carruseles en cruz que comparten el centro:
 //   · vídeos en horizontal (←/→)   · imágenes estáticas en vertical (↑/↓)
 // La flecha que pulses activa su carrusel; Tab alterna. El activo va delante, nítido y con halo
@@ -13,7 +13,7 @@ import QtQuick.Effects
 Window {
     id: root
 
-    title: "NekoWall"
+    title: "WLSelector"
     // Cristal si el compositor desenfoca (KWin). En Wayland sin cristal (niri) la ventana también es
     // transparente y el fondo oscuro va dentro del contenido, para que aparezca con él (si fuera el color
     // de la ventana se vería un fotograma negro antes de la animación). En X11 (MATE) la transparencia
@@ -532,7 +532,7 @@ Window {
             font.pixelSize: 18 * root.u
             visible: Bridge.wallpapers.length === 0
             text: Bridge.loaded
-                  ? "La biblioteca está vacía.\nImporta fondos desde la ventana de NekoWall."
+                  ? "La biblioteca está vacía.\nImporta fondos desde la ventana de WLSelector."
                   : "Cargando biblioteca…"
         }
 

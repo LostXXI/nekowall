@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package wlr
 
@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/jsonv"
-	"github.com/LostXXI/nekowall/internal/pause"
-	"github.com/LostXXI/nekowall/internal/rcfile"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/jsonv"
+	"github.com/LostXXI/wlselector/internal/pause"
+	"github.com/LostXXI/wlselector/internal/rcfile"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Convivencia con pcmanfm-qt, que en estos escritorios suele dibujar los iconos.
@@ -107,7 +107,7 @@ func isDesktopCommand(c string) bool {
 	return strings.Contains(c, "--desktop") || strings.Contains(" "+strings.Join(strings.Fields(c), " ")+" ", " -d ")
 }
 
-// autostartCommand es la línea que arranca el escritorio de pcmanfm-qt, activa o comentada por NekoWall, en el
+// autostartCommand es la línea que arranca el escritorio de pcmanfm-qt, activa o comentada por WLSelector, en el
 // `[autostart]` de Wayfire o en un autostart XDG ("" si no hay).
 func autostartCommand() string {
 	for _, line := range sys.Lines(sys.ReadText(wayfireIni())) {
@@ -269,7 +269,7 @@ func pcmanfmHasWindows() bool {
 	return false
 }
 
-// restartPcmanfm cierra pcmanfm-qt y lo vuelve a abrir con su misma línea de arranque, aparte de NekoWall.
+// restartPcmanfm cierra pcmanfm-qt y lo vuelve a abrir con su misma línea de arranque, aparte de WLSelector.
 func restartPcmanfm(pids []int, l launch) {
 	cmd := autostartCommand()
 	if cmd == "" {
@@ -305,20 +305,20 @@ func restartPcmanfm(pids []int, l launch) {
 	}
 }
 
-// ── Iconos del escritorio de NekoWall ───────────────────────────────────────
+// ── Iconos del escritorio de WLSelector ───────────────────────────────────────
 
 const (
-	offMark = "# nekowall (desactivado mientras se usan los iconos de NekoWall): "
-	xdgMark = "X-NekoWall-Disabled=true"
+	offMark = "# wlselector (desactivado mientras se usan los iconos de WLSelector): "
+	xdgMark = "X-WLSelector-Disabled=true"
 )
 
-// DesktopIconsEnabled dice si están activados los iconos de NekoWall.
+// DesktopIconsEnabled dice si están activados los iconos de WLSelector.
 func DesktopIconsEnabled() bool { return sys.ReadState(statePath())["desktop_icons"] == "true" }
 
-// SetDesktopIcons activa o desactiva los iconos del escritorio de NekoWall (ahora y al iniciar sesión). Con on, el
+// SetDesktopIcons activa o desactiva los iconos del escritorio de WLSelector (ahora y al iniciar sesión). Con on, el
 // escritorio de pcmanfm-qt se desactiva (su línea queda comentada y se restaura al desactivarlos).
 func SetDesktopIcons(on bool, gui string) (string, error) {
-	// Mismo entorno y perfil con que arranca el escritorio de pcmanfm-qt: así los iconos de NekoWall usan el mismo
+	// Mismo entorno y perfil con que arranca el escritorio de pcmanfm-qt: así los iconos de WLSelector usan el mismo
 	// tema, los mismos ajustes y posiciones.
 	l := currentLaunch()
 	st := sys.ReadState(statePath())
@@ -332,9 +332,9 @@ func SetDesktopIcons(on bool, gui string) (string, error) {
 	if err := os.MkdirAll(userAutostart(), 0o755); err != nil {
 		return "", err
 	}
-	f := filepath.Join(userAutostart(), "nekowall-escritorio.desktop")
+	f := filepath.Join(userAutostart(), "wlselector-escritorio.desktop")
 	if on {
-		text := "[Desktop Entry]\nType=Application\nName=NekoWall (iconos del escritorio)\nExec=" + l.prefix() +
+		text := "[Desktop Entry]\nType=Application\nName=WLSelector (iconos del escritorio)\nExec=" + l.prefix() +
 			"\"" + gui + "\" " + args + "\nNotShowIn=KDE;MATE;GNOME;XFCE;\nNoDisplay=true\n"
 		if err := os.WriteFile(f, []byte(text), 0o644); err != nil {
 			return "", err
@@ -349,9 +349,9 @@ func SetDesktopIcons(on bool, gui string) (string, error) {
 	if ini := wayfireIni(); sys.IsFile(ini) {
 		text := toggleWayfire(sys.ReadText(ini), on)
 		if on {
-			text = rcfile.IniSet(text, "autostart", "nekowall_desktop", l.prefix()+gui+" "+args)
+			text = rcfile.IniSet(text, "autostart", "wlselector_desktop", l.prefix()+gui+" "+args)
 		} else {
-			text = rcfile.IniRemove(text, "autostart", "nekowall_desktop")
+			text = rcfile.IniRemove(text, "autostart", "wlselector_desktop")
 		}
 		if err := sys.WriteIfChanged(ini, text); err != nil {
 			return "", err
@@ -363,9 +363,9 @@ func SetDesktopIcons(on bool, gui string) (string, error) {
 			sys.Term(p)
 		}
 		sys.Detach(l.command(gui, "--desktop"))
-		return "Iconos del escritorio de NekoWall activados (encima del fondo animado)", nil
+		return "Iconos del escritorio de WLSelector activados (encima del fondo animado)", nil
 	}
-	for _, p := range sys.PidsOf("nekowall-gui") {
+	for _, p := range sys.PidsOf("wlselector-gui") {
 		if sys.Subcommand(p, "--desktop") {
 			sys.Term(p)
 		}
@@ -380,7 +380,7 @@ func SetDesktopIcons(on bool, gui string) (string, error) {
 		}
 		sys.Detach(l.command("pcmanfm-qt", "--desktop"))
 	}
-	return "Iconos del escritorio de NekoWall desactivados: vuelve el escritorio de pcmanfm-qt", nil
+	return "Iconos del escritorio de WLSelector desactivados: vuelve el escritorio de pcmanfm-qt", nil
 }
 
 // toggleWayfire comenta las líneas de `[autostart]` que arrancan el escritorio de pcmanfm-qt (on) o las restaura.
@@ -404,7 +404,7 @@ func toggleWayfire(text string, on bool) string {
 }
 
 // toggleXDG desactiva el autostart XDG del escritorio de pcmanfm-qt con Hidden=true (en ~/.config/autostart, con
-// una copia si el original es de /etc/xdg/autostart) y lo restaura al desactivar los iconos de NekoWall.
+// una copia si el original es de /etc/xdg/autostart) y lo restaura al desactivar los iconos de WLSelector.
 func toggleXDG(on bool) error {
 	for _, f := range autostartFiles() {
 		text := sys.ReadText(f)
@@ -442,7 +442,7 @@ func toggleXDG(on bool) error {
 }
 
 // PcmanfmRestoreScript (modo prueba): si pcmanfm-qt dibuja el escritorio, las órdenes que le devuelven su fondo de
-// ahora (NekoWall lo cambia: la imagen, o un SVG transparente para ver el vídeo debajo). "" si no lo dibuja.
+// ahora (WLSelector lo cambia: la imagen, o un SVG transparente para ver el vídeo debajo). "" si no lo dibuja.
 func PcmanfmRestoreScript() string {
 	if !PcmanfmDesktop() {
 		return ""

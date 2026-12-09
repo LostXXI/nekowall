@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package xvideo
 
@@ -17,11 +17,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/jsonv"
-	"github.com/LostXXI/nekowall/internal/livefeed"
-	"github.com/LostXXI/nekowall/internal/pause"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/jsonv"
+	"github.com/LostXXI/wlselector/internal/livefeed"
+	"github.com/LostXXI/wlselector/internal/pause"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Vídeo de fondo en X11.
@@ -29,7 +29,7 @@ import (
 // Lo reproduce mpv dentro de una ventana creada por xwinwrap, debajo de las ventanas normales pero ENCIMA del
 // escritorio (Caja, xfdesktop, pcmanfm-qt…), y sin recibir clics (-ni): los clics llegan al escritorio, así que su menú
 // y sus iconos siguen funcionando aunque no se vean. Esos escritorios no pueden ser transparentes, por eso sus iconos
-// quedan tapados: o se usan los de NekoWall, o `nekowall peek` (Meta+Alt+D) oculta y pausa el vídeo para verlos.
+// quedan tapados: o se usan los de WLSelector, o `wlselector peek` (Meta+Alt+D) oculta y pausa el vídeo para verlos.
 //
 // Un proceso propio (el «vigilante») lleva un reproductor por cada pantalla que tiene un vídeo asignado: los crea,
 // cambia o cierra cuando cambia ese archivo, y pausa cada vídeo según las ventanas de SU pantalla y la batería,
@@ -51,7 +51,7 @@ type Host struct {
 
 func trim(s string) string { return strings.TrimSpace(s) }
 
-// runtimeFile es un archivo de la carpeta de sockets de NekoWall.
+// runtimeFile es un archivo de la carpeta de sockets de WLSelector.
 func runtimeFile(name string) string { return filepath.Join(sys.RuntimeDir(), name) }
 
 func (h *Host) pidFile() string { return runtimeFile(strings.TrimPrefix(h.Watcher, "_") + ".pid") }

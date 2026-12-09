@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package livefeed muestra las escenas en vivo en los escritorios que ponen los vídeos con mpv (X11 con xwinwrap,
-// Wayland con mpvpaper): por cada pantalla, una tubería (FIFO) en la que `nekowall _scene --fifo` escribe la escena
+// Wayland con mpvpaper): por cada pantalla, una tubería (FIFO) en la que `wlselector _scene --fifo` escribe la escena
 // como vídeo y4m, y mpv la reproduce como si fuera un vídeo. Así las escenas tienen todo lo de los vídeos: pausas
 // (mpv deja de leer y la escena deja de dibujarse), varias pantallas, «mostrar escritorio»…
 package livefeed
@@ -18,8 +18,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Is dice si el fondo es una escena.
@@ -78,7 +78,7 @@ func Start(scene string, m backend.Monitor, mouseLayer string) (string, error) {
 func Stop(monitor string) {
 	pidFile := file(monitor, ".pid")
 	if b, err := os.ReadFile(pidFile); err == nil {
-		if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && sys.IsProgram(pid, "nekowall") &&
+		if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && sys.IsProgram(pid, "wlselector") &&
 			slices.Contains(sys.Cmdline(pid), "_scene") {
 			sys.Term(pid)
 		}
@@ -93,7 +93,7 @@ func MpvOptions() []string {
 	return []string{"untimed", "cache=no", "demuxer-readahead-secs=0", "demuxer-max-bytes=32MiB", "hwdec=no"}
 }
 
-// Still es una imagen fija de la escena para poner debajo de ella (~/.cache/nekowall/frame-<id>.png), dibujada con
+// Still es una imagen fija de la escena para poner debajo de ella (~/.cache/wlselector/frame-<id>.png), dibujada con
 // las opciones elegidas. "" si no se pudo.
 func Still(scene string) string {
 	out := filepath.Join(sys.CacheDir(), "frame-"+backend.IDForPath(scene)+".png")

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package core une la biblioteca y el escritorio. Sin dependencias de Qt ni del compositor.
 package core
@@ -11,15 +11,15 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/library"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/library"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 const (
 	keyCurrent  = "current_path"
 	keyPrevious = "previous_path"
-	keyOriginal = "original_path" // el fondo que tenía el escritorio antes de que NekoWall pusiera el primero
+	keyOriginal = "original_path" // el fondo que tenía el escritorio antes de que WLSelector pusiera el primero
 )
 
 var (
@@ -64,9 +64,16 @@ func SceneVideoPath(scene, version string) string {
 	return filepath.Join(SceneVideos(), backend.IDForPath(scene)+"-"+version+".mp4")
 }
 
-// sceneOf traduce lo que dice el escritorio: si es el bucle grabado de una escena de la biblioteca, la escena.
+// sceneOf traduce lo que dice el escritorio: si es el bucle grabado de una escena de la biblioteca, la escena. (El
+// escritorio puede guardar la ruta de la carpeta de cuando se llamaba NekoWall: cuenta como la de ahora.)
 func (s *Service) sceneOf(w *backend.Wallpaper) *backend.Wallpaper {
-	if w == nil || filepath.Dir(w.Path) != SceneVideos() {
+	if w == nil {
+		return w
+	}
+	if p, ok := sys.LegacyPath(w.Path); ok {
+		w = &backend.Wallpaper{ID: backend.IDForPath(p), Path: p, Kind: w.Kind}
+	}
+	if filepath.Dir(w.Path) != SceneVideos() {
 		return w
 	}
 	id, _, _ := strings.Cut(filepath.Base(w.Path), "-")
@@ -228,8 +235,8 @@ func (s *Service) Step(delta int, monitor string) (*backend.Wallpaper, error) {
 	return list[idx], s.Apply(list[idx], monitor)
 }
 
-// rememberOriginal apunta, la primera vez, el fondo que tenía el escritorio antes de NekoWall: el que se vuelve a poner al
-// desinstalar. Solo si no es de la biblioteca ni una imagen que compuso NekoWall (si no, ya no es el original).
+// rememberOriginal apunta, la primera vez, el fondo que tenía el escritorio antes de WLSelector: el que se vuelve a poner al
+// desinstalar. Solo si no es de la biblioteca ni una imagen que compuso WLSelector (si no, ya no es el original).
 func (s *Service) rememberOriginal(before *backend.Wallpaper) {
 	if before == nil || before.Path == "" || !sys.Exists(before.Path) || strings.HasPrefix(before.Path, sys.CacheDir()+"/") {
 		return
@@ -243,7 +250,7 @@ func (s *Service) rememberOriginal(before *backend.Wallpaper) {
 	s.Library.SetState(originalKey(), before.Path)
 }
 
-// Original es el fondo que tenía el escritorio antes de NekoWall ("" si no se sabe o ya no existe).
+// Original es el fondo que tenía el escritorio antes de WLSelector ("" si no se sabe o ya no existe).
 func (s *Service) Original() string {
 	p, ok, err := s.Library.State(originalKey())
 	if !ok || err != nil || !sys.Exists(p) {
@@ -252,12 +259,12 @@ func (s *Service) Original() string {
 	return p
 }
 
-// ResetDesktop quita el fondo que puso NekoWall: vuelve al original o, si no se sabe, al predeterminado del escritorio.
+// ResetDesktop quita el fondo que puso WLSelector: vuelve al original o, si no se sabe, al predeterminado del escritorio.
 // Devuelve a cuál volvió ("" = el predeterminado).
 func (s *Service) ResetDesktop() (string, error) {
 	r, ok := s.Backend.(backend.Resetter)
 	if !ok {
-		return "", fmt.Errorf("en este escritorio (%s) NekoWall no sabe quitar el fondo: elige otro en sus ajustes", s.Backend.Name())
+		return "", fmt.Errorf("en este escritorio (%s) WLSelector no sabe quitar el fondo: elige otro en sus ajustes", s.Backend.Name())
 	}
 	orig := s.Original()
 	if err := r.Reset(orig); err != nil {

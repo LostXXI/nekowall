@@ -1,0 +1,27 @@
+# Template file for 'wlselector'
+pkgname=wlselector
+version=0.1.0
+revision=1
+build_style=go
+go_import_path="github.com/LostXXI/wlselector"
+go_package="${go_import_path}/cmd/wlselector ${go_import_path}/cmd/wlselector-gui"
+hostmakedepends="pkg-config qt6-base"
+makedepends="qt6-base-devel qt6-declarative-devel"
+depends="ffmpeg6 glib layer-shell-qt qt6-multimedia qt6-svg qt6-wayland xdg-utils yt-dlp"
+replaces="nekowall>=0" # se llamaba NekoWall: este paquete sustituye al viejo
+short_desc="Wallpaper manager for images and videos"
+maintainer="Orphaned <orphan@voidlinux.org>"
+license="custom:PolyForm-Noncommercial-1.0.0"
+homepage="https://github.com/LostXXI/wlselector"
+distfiles="https://github.com/LostXXI/wlselector/archive/refs/tags/v${version}.tar.gz"
+checksum=0000000000000000000000000000000000000000000000000000000000000000
+
+post_install() {
+	vinstall packaging/wlselector.desktop 644 usr/share/applications
+	# Atajo Meta+Alt+W en KDE: algunas versiones de Plasma solo leen X-KDE-Shortcuts desde aquí.
+	vmkdir usr/share/kglobalaccel
+	ln -s ../applications/wlselector.desktop ${DESTDIR}/usr/share/kglobalaccel/wlselector.desktop
+	vdoc README.md
+	vdoc docs/DETALLES.md
+	vlicense LICENSE
+}

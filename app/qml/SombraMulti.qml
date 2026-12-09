@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Sombra para Qt anterior a 6.9, con MultiEffect: un rectángulo del color de la sombra (agrandado «spread» y desplazado
 // «offsetY») y difuminado, que es lo que dibuja RectangularShadow. Se usa a través de Sombra.qml.
 import QtQuick

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package workshop busca y descarga fondos de Wallhaven (wallhaven.cc, API pública sin clave).
 //
 //   - Siempre contenido apto (purity=100, SFW): no hay opción para cambiarlo.
-//   - Las descargas van a la carpeta propia (nekowallpapers) como «wallhaven-<id>.<ext>»; como esa carpeta está
+//   - Las descargas van a la carpeta propia (Imágenes/WLSelector) como «wallhaven-<id>.<ext>»; como esa carpeta está
 //     vigilada, aparecen solas en la biblioteca.
 //   - No se conecta a nada hasta que el usuario abre la página Workshop.
 package workshop
@@ -25,8 +25,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/jsonv"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/jsonv"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // UI es la página Workshop. Se usa solo desde el hilo principal.
@@ -256,7 +256,7 @@ func open(address string) (body io.Reader, size int64, close func(), err error) 
 		cancel()
 		return nil, 0, nil, err
 	}
-	req.Header.Set("User-Agent", "NekoWall/0.1")
+	req.Header.Set("User-Agent", "WLSelector/0.1")
 	res, err := http.DefaultClient.Do(req)
 	if err == nil && res.StatusCode != http.StatusOK {
 		res.Body.Close()
@@ -399,7 +399,7 @@ func (w *Workshop) Download(id, address string, applyAfter bool) {
 		return
 	}
 	if w.folder == "" || os.MkdirAll(w.folder, 0o755) != nil {
-		fail("no encuentro la carpeta nekowallpapers")
+		fail("no encuentro tu carpeta de fondos")
 		return
 	}
 	if p := w.FileFor(id); p != "" { // ya está en la biblioteca: no se descarga dos veces
@@ -471,7 +471,7 @@ func fetchFile(address, dest string, progress func(pct int)) error {
 }
 
 // ── Caché ───────────────────────────────────────────────────────────────────
-// Cada página de resultados se guarda en ~/.cache/nekowall/busquedas: repetir una búsqueda del día es instantáneo y no gasta
+// Cada página de resultados se guarda en ~/.cache/wlselector/busquedas: repetir una búsqueda del día es instantáneo y no gasta
 // red. «Recientes» caduca a los 15 min (cambia a menudo); «Aleatorio» no se guarda.
 
 // ThumbsDir es donde Qt guarda las miniaturas: volver a ver una búsqueda no gasta red ni el límite de Wallhaven.
@@ -505,7 +505,7 @@ func lastMark(now time.Time) time.Time {
 	return mark
 }
 
-// cleanup borra cada día a las 23:59 las búsquedas y miniaturas guardadas. Si NekoWall estaba cerrado a esa hora, al
+// cleanup borra cada día a las 23:59 las búsquedas y miniaturas guardadas. Si WLSelector estaba cerrado a esa hora, al
 // abrirlo. Las descargas no se tocan nunca.
 func (w *Workshop) cleanup() {
 	stamp := filepath.Join(sys.CacheDir(), "workshop-limpieza")

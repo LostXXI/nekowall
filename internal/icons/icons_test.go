@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package icons
 
@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/apps"
-	"github.com/LostXXI/nekowall/internal/qml"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/apps"
+	"github.com/LostXXI/wlselector/internal/qml"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Las pruebas usan Qt de verdad, sin pantalla, con una carpeta personal de mentira.
 func TestMain(m *testing.M) {
-	home, err := os.MkdirTemp("", "nekowall-iconos-")
+	home, err := os.MkdirTemp("", "wlselector-iconos-")
 	if err != nil {
 		panic(err)
 	}
@@ -29,7 +29,7 @@ func TestMain(m *testing.M) {
 		os.Setenv(k, v)
 	}
 	qml.Init(true)
-	qml.Context("nekoSimple", false)
+	qml.Context("wlSimple", false)
 	qml.Dir, _ = filepath.Abs("../../app/qml")
 	go func() {
 		code := m.Run()
@@ -63,7 +63,7 @@ func desk(t *testing.T, files ...string) *Model {
 	t.Helper()
 	dir := desktopDir()
 	os.RemoveAll(dir)
-	os.RemoveAll(filepath.Join(sys.ConfigHome(), "nekowall"))
+	os.RemoveAll(filepath.Join(sys.ConfigHome(), "wlselector"))
 	os.RemoveAll(trashDir())
 	for _, f := range files {
 		p := filepath.Join(dir, f)

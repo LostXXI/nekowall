@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package jsonv lee JSON de otros programas (niri, kscreen-doctor, yt-dlp…) sin definir sus tipos: lo que
 // falte o tenga otro tipo da el valor por defecto en lugar de un error.

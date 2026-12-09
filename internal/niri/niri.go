@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package niri pone los fondos en niri (compositor Wayland en mosaico).
 //
@@ -9,10 +9,10 @@
 //   - Vídeos: un mpvpaper por pantalla en la capa «bottom» (encima del fondo de Noctalia/awww y debajo de las
 //     ventanas). Debajo se pone un fotograma del vídeo como imagen, para que los colores del sistema sigan al
 //     vídeo y no haya parpadeo.
-//   - Pausa: el vigilante `nekowall _niri-video` mira las ventanas del escritorio activo de cada pantalla y pausa
+//   - Pausa: el vigilante `wlselector _niri-video` mira las ventanas del escritorio activo de cada pantalla y pausa
 //     ese vídeo según los Ajustes. niri no avisa a mpvpaper de que está tapado.
-//   - Estado: ~/.config/nekowall/niri.conf (`mon.<pantalla>=ruta`, `pid.<pantalla>=pid de mpvpaper`).
-//   - Al iniciar sesión: ~/.config/niri/nekowall.kdl (incluido desde config.kdl) lanza `nekowall _niri-restore`,
+//   - Estado: ~/.config/wlselector/niri.conf (`mon.<pantalla>=ruta`, `pid.<pantalla>=pid de mpvpaper`).
+//   - Al iniciar sesión: ~/.config/niri/wlselector.kdl (incluido desde config.kdl) lanza `wlselector _niri-restore`,
 //     que vuelve a poner los vídeos; y guarda el atajo Meta+Alt+W.
 package niri
 
@@ -23,12 +23,12 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/jsonv"
-	"github.com/LostXXI/nekowall/internal/livefeed"
-	"github.com/LostXXI/nekowall/internal/paper"
-	"github.com/LostXXI/nekowall/internal/pause"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/jsonv"
+	"github.com/LostXXI/wlselector/internal/livefeed"
+	"github.com/LostXXI/wlselector/internal/paper"
+	"github.com/LostXXI/wlselector/internal/pause"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Watcher es el subcomando interno del vigilante.
@@ -215,10 +215,10 @@ func (b Backend) Current(monitor string) (*backend.Wallpaper, error) {
 
 // ── Configuración de niri: arranque y atajo ─────────────────────────────────
 
-const includeLine = `include "nekowall.kdl"`
+const includeLine = `include "wlselector.kdl"`
 
-// writeConfig escribe ~/.config/niri/nekowall.kdl (arranque y atajo) y lo incluye desde config.kdl. cli es la ruta
-// de nekowall y gui la de nekowall-gui (si se conoce, añade Meta+Alt+W). niri recarga su configuración solo.
+// writeConfig escribe ~/.config/niri/wlselector.kdl (arranque y atajo) y lo incluye desde config.kdl. cli es la ruta
+// de wlselector y gui la de wlselector-gui (si se conoce, añade Meta+Alt+W). niri recarga su configuración solo.
 func writeConfig(cli, gui string) (string, error) {
 	dir := filepath.Join(sys.ConfigHome(), "niri")
 	main := filepath.Join(dir, "config.kdl")
@@ -227,14 +227,14 @@ func writeConfig(cli, gui string) (string, error) {
 	}
 	// La ventana principal se abre maximizada (ancho completo; la barra de Noctalia sigue visible). Solo esa: el
 	// selector rápido es una capa aparte y los diálogos de archivos son del portal.
-	kdl := "// NekoWall: generado automáticamente. Para quitarlo, borra este archivo y la línea\n" +
+	kdl := "// WLSelector: generado automáticamente. Para quitarlo, borra este archivo y la línea\n" +
 		"// `" + includeLine + "` de config.kdl.\n\n" +
 		"spawn-at-startup \"" + cli + "\" \"_niri-restore\"\n" +
-		"\nwindow-rule {\n    match app-id=\"^nekowall$\" title=\"^NekoWall$\"\n    open-maximized true\n}\n"
+		"\nwindow-rule {\n    match app-id=\"^wlselector$\" title=\"^WLSelector$\"\n    open-maximized true\n}\n"
 	if gui != "" {
-		kdl += "\nbinds {\n    Mod+Alt+W hotkey-overlay-title=\"NekoWall: selector rápido\" { spawn \"" + gui + "\" \"--hud\"; }\n}\n"
+		kdl += "\nbinds {\n    Mod+Alt+W hotkey-overlay-title=\"WLSelector: selector rápido\" { spawn \"" + gui + "\" \"--hud\"; }\n}\n"
 	}
-	file := filepath.Join(dir, "nekowall.kdl")
+	file := filepath.Join(dir, "wlselector.kdl")
 	if err := sys.WriteIfChanged(file, kdl); err != nil {
 		return "", err
 	}
@@ -251,10 +251,10 @@ func writeConfig(cli, gui string) (string, error) {
 	if strings.HasSuffix(string(text), "\n") {
 		sep = ""
 	}
-	return file, os.WriteFile(main, []byte(string(text)+sep+"\n// NekoWall (fondos y atajo Meta+Alt+W)\n"+includeLine+"\n"), 0o644)
+	return file, os.WriteFile(main, []byte(string(text)+sep+"\n// WLSelector (fondos y atajo Meta+Alt+W)\n"+includeLine+"\n"), 0o644)
 }
 
-// RegisterShortcut guarda la ruta de nekowall-gui (para el atajo) y regenera nekowall.kdl.
+// RegisterShortcut guarda la ruta de wlselector-gui (para el atajo) y regenera wlselector.kdl.
 func RegisterShortcut(cli, gui string) (string, error) {
 	st := sys.ReadState(statePath())
 	st["gui"] = gui
@@ -291,7 +291,7 @@ func shouldPause(mode int, wins []win, ow, oh float64) bool {
 	return false
 }
 
-// RunWatcher es `nekowall _niri-video`: pausa y reanuda cada vídeo según lo que lo tapa.
+// RunWatcher es `wlselector _niri-video`: pausa y reanuda cada vídeo según lo que lo tapa.
 func RunWatcher() {
 	query := func(what string) jsonv.V {
 		out, _ := sys.Run("niri", "msg", "-j", what)

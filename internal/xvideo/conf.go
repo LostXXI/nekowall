@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package xvideo
 
@@ -9,13 +9,13 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/livefeed"
-	"github.com/LostXXI/nekowall/internal/pause"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/livefeed"
+	"github.com/LostXXI/wlselector/internal/pause"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
-// Conf es el estado de un escritorio (~/.config/nekowall/<nombre>.conf): líneas «clave=valor» con el fondo de cada
+// Conf es el estado de un escritorio (~/.config/wlselector/<nombre>.conf): líneas «clave=valor» con el fondo de cada
 // pantalla y los ajustes. La lee también el vigilante, que reacciona cuando cambia.
 type Conf struct{ Path string }
 

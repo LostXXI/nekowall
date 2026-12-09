@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 //
-// Módulo QML «NekoWallEscena» del fondo de Plasma «NekoWall · Escena»: muestra una escena de Wallpaper Engine que
-// dibuja en vivo `nekowall _scene`. Ese proceso deja cada fotograma en memoria compartida (ver internal/scene/live.go);
+// Módulo QML «WLSelectorEscena» del fondo de Plasma «WLSelector · Escena»: muestra una escena de Wallpaper Engine que
+// dibuja en vivo `wlselector _scene`. Ese proceso deja cada fotograma en memoria compartida (ver internal/scene/live.go);
 // aquí se sube a la gráfica tal cual, y se le cuentan el ratón y si debe pararse.
 
 #include <QDBusConnection>
@@ -50,12 +50,12 @@ struct Mapping {
 
 // CursorHub sabe dónde está el ratón en todo el escritorio, también encima de las ventanas (para el paralaje y los
 // efectos que lo siguen, como en X11). En Wayland ningún programa puede leerlo, salvo el compositor: mientras haya
-// alguna escena puesta, KWin lleva cargado un script de NekoWall que se lo cuenta por D-Bus (como mucho 30 veces por
+// alguna escena puesta, KWin lleva cargado un script de WLSelector que se lo cuenta por D-Bus (como mucho 30 veces por
 // segundo, y solo cuando se mueve). Se carga en marcha, sin tocar la configuración de KWin, y se quita con la última
 // escena. Uno para todo plasmashell (todas las pantallas).
 class CursorHub : public QObject {
     Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.nekowall.Escena")
+    Q_CLASSINFO("D-Bus Interface", "org.wlselector.Escena")
 public:
     static CursorHub *self() {
         static CursorHub *hub = new CursorHub;   // vive lo que plasmashell
@@ -83,18 +83,18 @@ public slots:
     }
 
 private:
-    static constexpr const char *kService = "org.nekowall.Escena", *kScript = "nekowall-raton";
+    static constexpr const char *kService = "org.wlselector.Escena", *kScript = "wlselector-raton";
 
     // El script: se pone al cargar en la posición del momento y después avisa al moverse, agrupando los movimientos de
     // cada 33 ms (QTimer existe en los scripts de KWin desde 5.22.4; si no, avisa en cada movimiento).
     static QByteArray script() {
         return QByteArrayLiteral(
-            "// NekoWall: le cuenta al fondo de escenas dónde está el ratón (lo carga y lo quita el propio fondo).\n"
+            "// WLSelector: le cuenta al fondo de escenas dónde está el ratón (lo carga y lo quita el propio fondo).\n"
             "var pos = '', sent = '', timer = null;\n"
             "function send() {\n"
             "    if (pos === sent) return;\n"
             "    sent = pos;\n"
-            "    callDBus('org.nekowall.Escena', '/Cursor', 'org.nekowall.Escena', 'Move', sent);\n"
+            "    callDBus('org.wlselector.Escena', '/Cursor', 'org.wlselector.Escena', 'Move', sent);\n"
             "}\n"
             "function read() { var p = workspace.cursorPos; pos = Math.round(p.x) + ',' + Math.round(p.y); }\n"
             "try {\n"
@@ -125,7 +125,7 @@ private:
         if (!bus.isConnected()) return;
         bus.registerObject(QStringLiteral("/Cursor"), this, QDBusConnection::ExportScriptableSlots);
         bus.registerService(QString::fromLatin1(kService));
-        const QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + "/nekowall";
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + "/wlselector";
         QDir().mkpath(dir);
         QFile f(dir + "/raton-kwin.js");
         if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(script()) < 0) return;
@@ -147,7 +147,7 @@ private:
     QSet<QObject *> m_users;
 };
 
-class NekoScene : public QQuickItem {
+class WLScene : public QQuickItem {
     Q_OBJECT
     Q_PROPERTY(QString scene READ scene WRITE setScene NOTIFY sceneChanged)
     Q_PROPERTY(QString cli READ cli WRITE setCli NOTIFY cliChanged)
@@ -158,17 +158,17 @@ class NekoScene : public QQuickItem {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
 
 public:
-    NekoScene() {
+    WLScene() {
         setFlag(ItemHasContents, true);
         setAcceptHoverEvents(true);
         setAcceptedMouseButtons(Qt::NoButton);   // los clics siguen siendo del escritorio
         m_restart.setSingleShot(true);
         m_restart.setInterval(300);
-        connect(&m_restart, &QTimer::timeout, this, &NekoScene::start);
-        connect(&m_poll, &QTimer::timeout, this, &NekoScene::poll);
-        connect(CursorHub::self(), &CursorHub::moved, this, &NekoScene::cursorAt);
+        connect(&m_restart, &QTimer::timeout, this, &WLScene::start);
+        connect(&m_poll, &QTimer::timeout, this, &WLScene::poll);
+        connect(CursorHub::self(), &CursorHub::moved, this, &WLScene::cursorAt);
     }
-    ~NekoScene() override {
+    ~WLScene() override {
         CursorHub::self()->leave(this);
         if (m_window) m_window->removeEventFilter(this);
         stop();
@@ -311,14 +311,14 @@ private:
         const qreal dpr = window()->effectiveDevicePixelRatio();
         m_w = int(width() * dpr * m_quality) & ~1;
         m_h = int(height() * dpr * m_quality) & ~1;
-        const QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + "/nekowall";
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + "/wlselector";
         QDir().mkpath(dir);
         m_path = dir + "/escena-" + QUuid::createUuid().toString(QUuid::Id128) + ".shm";
         m_proc = new QProcess(this);
         m_proc->setProcessChannelMode(QProcess::ForwardedChannels);
         connect(m_proc, &QProcess::finished, this, [this](int code, QProcess::ExitStatus) {
             setError(m_lastMessage.isEmpty() ? QStringLiteral("el dibujado de la escena terminó (código %1)").arg(code) : m_lastMessage);
-            if (++m_crashes < 5) QTimer::singleShot(3000 * m_crashes, this, &NekoScene::start);
+            if (++m_crashes < 5) QTimer::singleShot(3000 * m_crashes, this, &WLScene::start);
         });
         m_proc->start(m_cli, {"_scene", m_scene, "--shm", m_path, "--size", QString("%1x%2").arg(m_w).arg(m_h),
                               "--fps", QString::number(m_fps)});
@@ -415,11 +415,11 @@ private:
     uint64_t m_seq = 0;
 };
 
-class NekoWallEscenaPlugin : public QQmlExtensionPlugin {
+class WLSelectorEscenaPlugin : public QQmlExtensionPlugin {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID QQmlExtensionInterface_iid)
 public:
-    void registerTypes(const char *uri) override { qmlRegisterType<NekoScene>(uri, 1, 0, "NekoScene"); }
+    void registerTypes(const char *uri) override { qmlRegisterType<WLScene>(uri, 1, 0, "WLScene"); }
 };
 
 #include "escena.moc"

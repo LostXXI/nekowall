@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Iniciar sesión en Steam (para descargar fondos del Workshop de Wallpaper Engine). Cuenta y contraseña; después, si
 // Steam lo pide, el código de Steam Guard (del correo o de la app del móvil). La contraseña se le pasa a SteamCMD y se
-// olvida: NekoWall no la guarda.
+// olvida: WLSelector no la guarda.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -49,7 +49,7 @@ Dialogo {
 
         Texto {
             visible: dlg.step === "account"
-            text: "Hace falta una cuenta de Steam que tenga <b>Wallpaper Engine</b>. NekoWall descarga los fondos con "
+            text: "Hace falta una cuenta de Steam que tenga <b>Wallpaper Engine</b>. WLSelector descarga los fondos con "
                   + "SteamCMD, el descargador oficial de Valve: Wallpaper Engine no se abre ni hace falta instalarlo."
         }
         Texto {
@@ -84,7 +84,7 @@ Dialogo {
             visible: dlg.step === "account"
             opacity: 0.75
             size: 0.9
-            text: "NekoWall no guarda tu contraseña: se la pasa a SteamCMD, que guarda solo un permiso de sesión "
+            text: "WLSelector no guarda tu contraseña: se la pasa a SteamCMD, que guarda solo un permiso de sesión "
                   + "(como la app de Steam). Puedes cerrarla cuando quieras en Ajustes → Cuenta de Steam."
         }
 

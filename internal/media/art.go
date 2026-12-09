@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package media
 
@@ -46,7 +46,7 @@ func loadArt(u string) *image.RGBA {
 		if err != nil {
 			return nil
 		}
-		req.Header.Set("User-Agent", "NekoWall")
+		req.Header.Set("User-Agent", "WLSelector")
 		resp, err := client.Do(req)
 		if err != nil {
 			return nil

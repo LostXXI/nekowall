@@ -1,10 +1,10 @@
-# Plan: escenas de Wallpaper Engine en NekoWall (en vivo, no vídeos)
+# Plan: escenas de Wallpaper Engine en WLSelector (en vivo, no vídeos)
 
 Plan vivo: las casillas se marcan a medida que se hace cada parte. Lo revisa Lost.
 
 ## Dónde estamos
 
-- NekoWall ya tiene motor propio (`internal/scene`, `internal/wepkg`): capas de imagen, sólidas y de composición, efectos
+- WLSelector ya tiene motor propio (`internal/scene`, `internal/wepkg`): capas de imagen, sólidas y de composición, efectos
   de varias pasadas con los shaders de la escena y de la instalación de Wallpaper Engine (no se distribuyen), hojas de
   sprites, animaciones y partículas.
 - Hoy ese motor solo **graba** la escena en un vídeo de 30 s en bucle al descargarla. La escena se pierde: en la
@@ -15,7 +15,7 @@ Plan vivo: las casillas se marcan a medida que se hace cada parte. Lo revisa Los
 Waywallen dibuja las escenas con un complemento aparte (open-wallpaper-engine, GPL-2.0: se puede leer su documentación,
 no copiar su código). Necesita Vulkan 1.1, solo funciona en Wayland y dibuja por defecto a 15 fps y 1280×720.
 
-NekoWall:
+WLSelector:
 
 1. **La escena es un fondo de verdad** en la biblioteca, no un vídeo: se guarda la carpeta de la escena.
 2. **Ajustes de cada escena** con vista previa: las propiedades que dejó el autor (casillas, colores, deslizadores,
@@ -39,9 +39,9 @@ NekoWall:
   - anidadas (`"value": {"user": …}`).
   Condiciones de visibilidad de las propiedades (`customspec.value == true`, `&&`, `||`, `!`, comparaciones): un
   evaluador pequeño. Textos con HTML (enlaces de donaciones del autor): se muestran como texto, sin cargar imágenes.
-- [x] A2. **Órdenes**: `nekowall scene props <id>` (lista con tipos, valores y condiciones; `--json`),
+- [x] A2. **Órdenes**: `wlselector scene props <id>` (lista con tipos, valores y condiciones; `--json`),
   `scene set <id> nombre=valor…`, `scene reset <id>`, `scene frame <id> --out x.png --size 640x360 [--time s]`.
-  Valores guardados en `~/.config/nekowall/escenas/<id>.json` (o `datos/` en la portable).
+  Valores guardados en `~/.config/wlselector/escenas/<id>.json` (o `datos/` en la portable).
 - [x] A3. **La escena en la biblioteca**: al descargarla se guarda su carpeta en `nekowallpapers/<título>/`
   (`project.json`, `scene.pkg`, vista previa). Tipo nuevo de fondo `scene`; miniatura desde la vista previa (o un
   fotograma dibujado). «Importar mis suscripciones» también trae escenas. *(Hecho salvo eso último: por ahora, una a una
@@ -54,9 +54,9 @@ NekoWall:
 
 ### Fase B — En vivo en X11 y Wayland (layer-shell)
 
-- [x] B1. Proceso `nekowall _scene` que dibuja la escena cada fotograma (el mismo motor, sin grabar) con límite de fps.
+- [x] B1. Proceso `wlselector _scene` que dibuja la escena cada fotograma (el mismo motor, sin grabar) con límite de fps.
 - [x] B2. X11: la escena va por una tubería (FIFO, vídeo y4m) al mismo mpv+xwinwrap de los vídeos
-  (`internal/livefeed`, `nekowall _scene --fifo`); ratón leído de X11.
+  (`internal/livefeed`, `wlselector _scene --fifo`); ratón leído de X11.
 - [x] B3. Wayland (niri, Wayfire, sway, labwc, Hyprland…): igual, con mpvpaper. Ratón: E1.
 - [x] B4. Pausas, varias pantallas y «mostrar escritorio»: las de los vídeos (mpv deja de leer y la escena se
   detiene). fps y calidad: los de Ajustes (`escenas/ajustes.json`).
@@ -64,8 +64,8 @@ NekoWall:
 
 ### Fase C — KDE Plasma
 
-- [x] C1. Complemento de fondo propio de NekoWall para Plasma 6 que muestre lo que dibuja `nekowall _scene`
-  (`packaging/plasma-escena`: paquete `org.nekowall.escena` + módulo C++ `NekoScene`, lo compila `install.sh`).
+- [x] C1. Complemento de fondo propio de WLSelector para Plasma 6 que muestre lo que dibuja `wlselector _scene`
+  (`packaging/plasma-escena`: paquete `org.wlselector.escena` + módulo C++ `WLScene`, lo compila `install.sh`).
 - [x] C2. Respaldo: sin el complemento, con la gráfica antigua o con «Escenas en vivo» desactivado, el bucle grabado.
 - [x] C3. Pausas (las de los vídeos: maximizada/activa/visible/nunca y batería), fps y calidad en Ajustes.
 - [x] C4. Probado dentro de Plasma: plasmashell ~21 % de CPU a 1080p/30 fps (antes 80 %).
@@ -86,7 +86,7 @@ Recuento de las 80 escenas descargadas (qué usa cada una, mirando su `scene.jso
 | Qué | Escenas | Hoy |
 | --- | ---: | --- |
 | Ratón: paralaje de cámara | 16 | ✔ en todos los escritorios (en X11 y Plasma, también sobre las ventanas) |
-| Cámara que sigue al ratón (de NekoWall) | todas | ✔ (Ajustes y opciones de cada escena) |
+| Cámara que sigue al ratón (de WLSelector) | todas | ✔ (Ajustes y opciones de cada escena) |
 | Ratón: partículas que siguen al cursor | 23 | ✔ |
 | Ratón: efectos «xray», «cursorripple», «depthparallax» | 7 | ✔ |
 | Ratón: scripts con `input.cursorWorldPosition` | 3 | ✔ |
@@ -178,7 +178,7 @@ Recuento de las 80 escenas descargadas (qué usa cada una, mirando su `scene.jso
 ## Registro
 
 - 2026-12-07: plan escrito; empieza la fase A (A1).
-- 2026-12-07: A1 y A2 hechos (`internal/scene/props.go`, `cmd/nekowall/escena.go`, pruebas en `props_test.go`).
+- 2026-12-07: A1 y A2 hechos (`internal/scene/props.go`, `cmd/wlselector/escena.go`, pruebas en `props_test.go`).
   - Las 80 escenas cargan y se dibujan; ahora se aplican los valores de `project.json` (antes, los del scene.json):
     4 de 80 cambian, y se parecen más a la vista previa del autor (p. ej. «Dark Miku (Neon)» pasa de rojo a cian).
   - `scene frame` tarda ~0,4 s con 640×360: sirve para la vista previa de la ventana.
@@ -187,7 +187,7 @@ Recuento de las 80 escenas descargadas (qué usa cada una, mirando su `scene.jso
   - Biblioteca: una carpeta con `project.json` de tipo escena (y su `scene.pkg`) es un solo fondo de tipo `scene`; su
     vista previa no se lista aparte. Miniatura desde la vista previa del autor; tamaño = el de la carpeta.
   - Descargar una escena del Workshop guarda la carpeta en `nekowallpapers/<título>/` (antes: un .mp4).
-  - Aplicar: el núcleo pide el bucle (`~/.local/share/nekowall/escenas/<id>-<resumen>.mp4`, 30 s, a la altura de la
+  - Aplicar: el núcleo pide el bucle (`~/.local/share/wlselector/escenas/<id>-<resumen>.mp4`, 30 s, a la altura de la
     pantalla más alta) y se lo da al escritorio como vídeo; el estado, «anterior» y `status` hablan de la escena. Los
     bucles viejos de esa escena se borran si ya no se ven. 1080p: ~36 s la primera vez; después, al momento.
   - Ventana: «✦ Escena», filtro «Escenas», botón «Opciones» y clic derecho → «Ajustar escena…» (vista previa fija con un
@@ -202,12 +202,12 @@ Recuento de las 80 escenas descargadas (qué usa cada una, mirando su `scene.jso
   - Sigue faltando: el reloj (texto + SceneScript: necesita el modo en vivo), las luces, el paralaje del ratón.
   - Los bucles ya grabados se vuelven a grabar solos (versión 2 del grabado).
 - 2026-12-07: escenas en vivo en KDE Plasma (B1, C1–C3), instalado en el PC de Lost.
-  - `nekowall _scene <escena> --shm … --size … --fps …` dibuja cada fotograma en memoria compartida
+  - `wlselector _scene <escena> --shm … --size … --fps …` dibuja cada fotograma en memoria compartida
     (`internal/scene/live.go`: cabecera de 4096 bytes + dos fotogramas BGRA; latido, pausa y ratón en la cabecera).
     1080p a 29–30 fps, ~10 % de CPU, arranca en 0,4 s; se cierra solo si el lector desaparece 20 s.
-  - Fondo de Plasma «NekoWall · Escena» (`org.nekowall.escena`): lanza `_scene` al tamaño real de la pantalla, sube
-    cada fotograma a la gráfica, se pausa con las reglas de NekoWall (probado: maximizada → 0 fps, «nunca» → 30 fps).
-  - Al aplicar una escena en Plasma ya no se graba el bucle: va en vivo. `nekowall scene settings [--live on|off]
+  - Fondo de Plasma «WLSelector · Escena» (`org.wlselector.escena`): lanza `_scene` al tamaño real de la pantalla, sube
+    cada fotograma a la gráfica, se pausa con las reglas de WLSelector (probado: maximizada → 0 fps, «nunca» → 30 fps).
+  - Al aplicar una escena en Plasma ya no se graba el bucle: va en vivo. `wlselector scene settings [--live on|off]
     [--fps N] [--quality 0.25-1]` y la sección «Escenas de Wallpaper Engine» de Ajustes.
   - Primera prueba en Plasma: plasmashell al ~80 % de CPU por convertir RGBA → BGRA cada fotograma. Arreglado
     (el motor entrega BGRA: el módulo pasa de ~25 % a ~10 % medido fuera de Plasma); se ve al reiniciar plasmashell.
@@ -256,13 +256,13 @@ Recuento de las 80 escenas descargadas (qué usa cada una, mirando su `scene.jso
     tamaño (escalas animadas, scripts que siguen al ratón) creaban unos nuevos en cada fotograma. En el escritorio de
     Lost la escena de Miku llegó a 3,3 GB de memoria de gráfica (sale de la RAM en las Intel). Ahora se sueltan los
     que no se usaron en el fotograma anterior: ~250–370 MB estables.
-  - Fase B hecha con mpv: `nekowall _scene --fifo` convierte cada fotograma a YUV 4:2:0 en la gráfica y lo escribe
+  - Fase B hecha con mpv: `wlselector _scene --fifo` convierte cada fotograma a YUV 4:2:0 en la gráfica y lo escribe
     en una tubería por pantalla; xwinwrap+mpv (X11) o mpvpaper (Wayland) la reproducen como un vídeo. Imagen fija
     debajo y colores del sistema: un fotograma dibujado (`pause.StillFrame` sabe de escenas).
   - Probado en VMs: MATE, XFCE, LXQt, i3, Openbox, IceWM, JWM, bspwm (dos pantallas, ratón), labwc, sway, niri
     (Noctalia) y Wayfire; vuelve sola al iniciar sesión (MATE, labwc). En pausa, 0 % de CPU.
 - 2026-12-08: Hyprland (Arch) y sonido (E1 y E2):
-  - Hyprland 0.57 ya usa `hyprland.lua` (Lua): NekoWall añade ahí el arranque (`hl.on("hyprland.start", …)`) y el
+  - Hyprland 0.57 ya usa `hyprland.lua` (Lua): WLSelector añade ahí el arranque (`hl.on("hyprland.start", …)`) y el
     atajo; con `hyprland.conf` (versiones anteriores), `exec-once` y `bind`. Probado en una VM nueva de Arch con
     Hyprland (`~/VMs/arch-hyprland`, puerto 2229): `install.sh` por pacman+yay, la escena de Miku con ratón y de vuelta
     sola al reiniciar.
@@ -276,7 +276,7 @@ Recuento de las 80 escenas descargadas (qué usa cada una, mirando su `scene.jso
     nada escuchando; una escena sin sonido no captura. 80 escenas: 56 completas.
 - 2026-12-08: clics (E3):
   - El botón izquierdo llega desde Plasma (bit 4 y contador de pulsaciones en la memoria compartida), Wayland (la
-    superficie del ratón del propio NekoWall) y X11 (`QueryPointer`; solo cuenta sobre el escritorio: la raíz o una
+    superficie del ratón del propio WLSelector) y X11 (`QueryPointer`; solo cuenta sobre el escritorio: la raíz o una
     ventana `_NET_WM_WINDOW_TYPE_DESKTOP`, como la de Caja o xfdesktop).
   - `internal/scene/pointer.go`: eventos con captura mientras se mantiene pulsado (como WE); `storage.go`:
     `localStorage` por escena, guardado como mucho una vez por segundo.
@@ -285,7 +285,7 @@ Recuento de las 80 escenas descargadas (qué usa cada una, mirando su `scene.jso
   - Lo que falta para que algunos reproductores de música respondan: las capas de sonido (E6).
 - 2026-12-08: sonidos de la escena (E6):
   - `internal/audio/player.go`: un mpv por sonido que suena (`--no-video`, sin la configuración del usuario, nombre
-    «NekoWall» en el mezclador), manejado por su socket: pausa, volumen, bucle. Con el sonido apagado no arranca nada,
+    «WLSelector» en el mezclador), manejado por su socket: pausa, volumen, bucle. Con el sonido apagado no arranca nada,
     pero los scripts ven los sonidos como si sonaran (un reproductor no salta de canción en canción). Sin fotogramas
     durante medio segundo, todo en pausa. Ojo: mpv 0.42 no acepta `--pause=false`.
   - `internal/scene/sound.go`: modos «loop» (en orden), «random» (uno al azar cada mintime–maxtime s) y «single»,
@@ -320,28 +320,28 @@ Recuento de las 80 escenas descargadas (qué usa cada una, mirando su `scene.jso
 - 2026-12-08: el paralaje sigue al ratón también encima de las ventanas en Plasma (Lost: «que funcione siempre en
   los fondos con esa opción»). Antes solo sobre el escritorio (el complemento solo ve el ratón en su ventana).
   - KWin: script JS cargado en marcha por D-Bus (`/Scripting` `loadScript` + `start`; `unloadScript` con la
-    última escena) que manda `workspace.cursorPos` a `org.nekowall.Escena /Cursor Move("x,y")` (texto: `callDBus`
+    última escena) que manda `workspace.cursorPos` a `org.wlselector.Escena /Cursor Move("x,y")` (texto: `callDBus`
     falla con algunos números), agrupado cada 33 ms con `QTimer`. Probado en KWin 6.8.
   - Memoria compartida: bit 3 del estado del lector = en esta pantalla pero encima de una ventana (vale para el
     paralaje y los efectos; los clics, solo con el bit 1). Compatible con el lector y el dibujante antiguos.
   - `cameraparallax` dentro de `{"value": …}` también cuenta (`truthy` lee mapas). Docs de WE: las capas con
     padre no tienen profundidad propia (ya era así). 80/80 completas; las imágenes, iguales.
 - 2026-12-08: **la cámara sigue al ratón** (Lost: «que el mouse se mueve y es como si una cámara siguiera el
-  mouse»; lo de K/DA 2275152935 era su GIF de vista previa, la escena no lo hace). Opción de NekoWall para todas
+  mouse»; lo de K/DA 2275152935 era su GIF de vista previa, la escena no lo hace). Opción de WLSelector para todas
   las escenas (Lost eligió: solo escenas; ajuste general + por escena; fuerza media 110 %).
   - `internal/scene/camera.go`: ampliación z y punto de mira en −1..1 suavizados (constante 0,35 s); `view()` da
     la escala y el centro, y lo usan `projection`, `cursorWorld` y el tamaño de las capas (nítidas al ampliar).
     El centro se mueve como mucho w/2k·(1 − 1/z): con el ratón en el borde se ve justo el borde de la vista sin
     cámara. `Scene.SetCamera` es atómico: se cambia mientras se dibuja.
-  - `cmd/nekowall/camara.go`: `scene settings --camera on|off --camera-zoom 105-130`; en cada escena
-    `nekowall_camara` (0 como en Ajustes, 1 sí, 2 no) y `nekowall_camara_fuerza`, en un grupo «NekoWall» al final
+  - `cmd/wlselector/camara.go`: `scene settings --camera on|off --camera-zoom 105-130`; en cada escena
+    `wlselector_camara` (0 como en Ajustes, 1 sí, 2 no) y `wlselector_camara_fuerza`, en un grupo «WLSelector» al final
     de sus opciones (la ventana de opciones las muestra sin cambios en QML). En vivo se relee cada segundo si
     cambian los archivos. No entran en el resumen del bucle grabado (solo cuentan las del autor).
   - Probado: cinco posiciones del ratón en K/DA y Miku cybercore; vista previa; en vivo con un lector falso de la
     memoria compartida (ratón sobre una ventana, y quitada a mitad: vuelve sola). 80/80, iguales sin cámara.
 - 2026-12-08: **la portable y la precompilada llevan el fondo de escenas de KDE** (no lo llevaban: la portable las
   veía como bucle grabado y la precompilada no tenía qué instalar). `release.sh` lo compila (con Qt DBus) y lo
-  mete en `plasma/org.nekowall.escena`; la portable lo copia a la carpeta de fondos de Plasma al poner una escena
-  (`internal/plasma/escena.go`, con la marca `.nekowall-portable`; si hay uno de install.sh no se toca; si es de otra
+  mete en `plasma/org.wlselector.escena`; la portable lo copia a la carpeta de fondos de Plasma al poner una escena
+  (`internal/plasma/escena.go`, con la marca `.wlselector-portable`; si hay uno de install.sh no se toca; si es de otra
   portable y distinto, se cambia). El script del modo prueba y `desinstalar.sh` de la portable lo quitan (y el
   script de KWin). Los fondos de Plasma del usuario se buscan en `$XDG_DATA_HOME` (donde los busca Plasma).

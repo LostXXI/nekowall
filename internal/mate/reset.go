@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package mate
 
-import "github.com/LostXXI/nekowall/internal/xvideo"
+import "github.com/LostXXI/wlselector/internal/xvideo"
 
 // Reset para los vídeos, olvida los fondos por pantalla y deja en MATE la imagen original o la predeterminada.
 func (b *Backend) Reset(original string) error {

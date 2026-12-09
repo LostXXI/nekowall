@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package audio
 
@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Player hace sonar los sonidos que traen las escenas (música, lluvia, truenos…) con mpv: uno por sonido que suena,
@@ -203,7 +203,7 @@ func (p *Player) start(t *Track) {
 	p.n++
 	t.sock = filepath.Join(p.dir, "mpv-"+strconv.Itoa(p.n)+".sock")
 	args := []string{"--no-config", "--load-scripts=no", "--no-video", "--audio-display=no", "--no-terminal",
-		"--really-quiet", "--audio-client-name=NekoWall", "--input-ipc-server=" + t.sock,
+		"--really-quiet", "--audio-client-name=WLSelector", "--input-ipc-server=" + t.sock,
 		"--volume=" + strconv.Itoa(p.level(t))}
 	if t.paused || p.hidden {
 		args = append(args, "--pause") // (mpv 0.42 no acepta «--pause=false»)
@@ -212,7 +212,7 @@ func (p *Player) start(t *Track) {
 		args = append(args, "--loop-file=inf")
 	}
 	cmd := exec.Command(p.mpv, append(args, "--", file)...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM} // si NekoWall muere, también él
+	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM} // si WLSelector muere, también él
 	if err := cmd.Start(); err != nil {
 		t.fails = 3
 		return

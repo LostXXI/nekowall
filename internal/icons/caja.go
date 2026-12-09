@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package icons
 
@@ -16,10 +16,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/apps"
-	"github.com/LostXXI/nekowall/internal/caja"
-	"github.com/LostXXI/nekowall/internal/qml"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/apps"
+	"github.com/LostXXI/wlselector/internal/caja"
+	"github.com/LostXXI/wlselector/internal/qml"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // cajaDesktop imita al escritorio de Caja 1.28 (MATE): sus ajustes, archivos, orden, colocación, nombres y posiciones guardadas.

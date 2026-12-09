@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package rcfile
 
@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-const begin = "NekoWall (inicio: " + title + ")"
+const begin = "WLSelector (inicio: " + title + ")"
 
 func read(t *testing.T, p string) string {
 	b, err := os.ReadFile(p)
@@ -21,19 +21,19 @@ func read(t *testing.T, p string) string {
 
 func TestKeepsTheUsersFile(t *testing.T) {
 	const own = "# mío\nset $mod Mod4\n\nexec picom\n"
-	e := Edit{File: filepath.Join(t.TempDir(), "i3/config"), Open: "#", Body: "exec nekowall\nbindsym x"}
+	e := Edit{File: filepath.Join(t.TempDir(), "i3/config"), Open: "#", Body: "exec wlselector\nbindsym x"}
 	os.MkdirAll(filepath.Dir(e.File), 0o755)
 	os.WriteFile(e.File, []byte(own), 0o644)
 	if e.Present() || e.Write() != nil || !e.Present() {
 		t.Fatal(read(t, e.File))
 	}
-	want := own + "# " + begin + "\nexec nekowall\nbindsym x\n# " + end + "\n"
+	want := own + "# " + begin + "\nexec wlselector\nbindsym x\n# " + end + "\n"
 	if got := read(t, e.File); got != want {
 		t.Fatal(got)
 	}
-	e.Body = "exec nekowall" // renovarlo no lo duplica
+	e.Body = "exec wlselector" // renovarlo no lo duplica
 	e.Write()
-	if got := read(t, e.File); got != own+"# "+begin+"\nexec nekowall\n# "+end+"\n" {
+	if got := read(t, e.File); got != own+"# "+begin+"\nexec wlselector\n# "+end+"\n" {
 		t.Fatal(got)
 	}
 	if e.Remove() != nil || read(t, e.File) != own {
@@ -64,5 +64,23 @@ func TestInsertsBeforeTheAnchorAndCleansUp(t *testing.T) {
 func TestQuotes(t *testing.T) {
 	if Quote("/home/a/b") != "/home/a/b" || Quote("/mis cosas/l'a") != `'/mis cosas/l'\''a'` || XML("a & b") != "a &amp; b" {
 		t.Fatal(Quote("/mis cosas/l'a"))
+	}
+}
+
+// El bloque de cuando se llamaba NekoWall se reconoce: renovarlo lo cambia por el nuevo y quitarlo lo quita.
+func TestReplacesTheLegacyBlock(t *testing.T) {
+	const own = "# mío\nexec picom\n"
+	e := Edit{File: filepath.Join(t.TempDir(), "i3/config"), Open: "#", Body: "exec wlselector"}
+	os.MkdirAll(filepath.Dir(e.File), 0o755)
+	os.WriteFile(e.File, []byte(own+"# NekoWall (inicio: "+title+")\nexec nekowall\n# NekoWall (fin)\n"), 0o644)
+	if !e.Present() || e.Write() != nil {
+		t.Fatal(read(t, e.File))
+	}
+	if got := read(t, e.File); got != own+"# "+begin+"\nexec wlselector\n# "+end+"\n" {
+		t.Fatal(got)
+	}
+	os.WriteFile(e.File, []byte(own+"# NekoWall (inicio: "+title+")\nexec nekowall\n# NekoWall (fin)\n"), 0o644)
+	if e.Remove() != nil || read(t, e.File) != own {
+		t.Fatal(read(t, e.File))
 	}
 }

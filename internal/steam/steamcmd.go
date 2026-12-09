@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package steam descarga fondos del Workshop de Wallpaper Engine con SteamCMD, el descargador oficial de Valve para la
 // terminal: sin el cliente de Steam, sin Proton y sin abrir Wallpaper Engine. Hace falta una cuenta de Steam que tenga
 // Wallpaper Engine.
 //
-// SteamCMD vive en ~/.local/share/nekowall/steamcmd y se ejecuta con HOME=<esa carpeta>/home, así guarda ahí su
-// configuración y la sesión (si no, crearía ~/Steam). NekoWall nunca guarda la contraseña: se le pasa a SteamCMD por su
+// SteamCMD vive en ~/.local/share/wlselector/steamcmd y se ejecuta con HOME=<esa carpeta>/home, así guarda ahí su
+// configuración y la sesión (si no, crearía ~/Steam). WLSelector nunca guarda la contraseña: se le pasa a SteamCMD por su
 // entrada y SteamCMD guarda solo un permiso de sesión, como el cliente de Steam.
 package steam
 
@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // AppID es Wallpaper Engine en Steam.
@@ -42,7 +42,7 @@ func configVDF() string { return filepath.Join(steamDir(), "config", "config.vdf
 func ContentDir() string { return filepath.Join(steamDir(), "steamapps", "workshop", "content", AppID) }
 
 // EngineAssets es la carpeta assets de Wallpaper Engine instalado con SteamCMD ("" si no está). Las escenas la
-// necesitan: sus shaders base y los efectos que trae Wallpaper Engine están ahí (NekoWall no los distribuye).
+// necesitan: sus shaders base y los efectos que trae Wallpaper Engine están ahí (WLSelector no los distribuye).
 func EngineAssets() string {
 	for _, d := range []string{
 		filepath.Join(steamDir(), "steamapps", "common", "wallpaper_engine", "assets"),
@@ -104,7 +104,7 @@ func Install(status func(string)) error {
 	status("Descargando SteamCMD de Valve…")
 	tmp := filepath.Join(Dir(), ".steamcmd.part.tar.gz")
 	defer os.Remove(tmp)
-	if _, stderr, err := sys.Exec("curl", "-fsSL", "--proto", "=https", "--retry", "3", "-A", "NekoWall/0.1", "-o", tmp, tarURL); err != nil {
+	if _, stderr, err := sys.Exec("curl", "-fsSL", "--proto", "=https", "--retry", "3", "-A", "WLSelector/0.1", "-o", tmp, tarURL); err != nil {
 		return fmt.Errorf("no se pudo descargar SteamCMD: %s", sys.LastLine(stderr, err.Error()))
 	}
 	if _, stderr, err := sys.Exec("tar", "-xzf", tmp, "-C", Dir()); err != nil {

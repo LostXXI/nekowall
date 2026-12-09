@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package steam
 
@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Item son los datos públicos de un fondo del Workshop (no hace falta iniciar sesión para verlos).
@@ -32,7 +32,7 @@ type Item struct {
 	Rating     string `json:"rating"`     // Everyone, Questionable o Mature
 	Width      int    `json:"width"`      // de la etiqueta de resolución («3840 x 2160»), 0 si no la tiene
 	Height     int    `json:"height"`     //
-	Compatible bool   `json:"compatible"` // NekoWall puede usarlo ya
+	Compatible bool   `json:"compatible"` // WLSelector puede usarlo ya
 	Adult      bool   `json:"adult"`      // Questionable o Mature
 	Reason     string `json:"reason"`     // por qué no se puede descargar ("" si se puede)
 
@@ -61,7 +61,7 @@ func IDFromURL(s string) (string, bool) {
 }
 
 // PageURL es la página de un fondo del Workshop: en el cliente de Steam si está instalado (allí «Suscribirse» usa la
-// sesión que ya tiene abierta), si no en el navegador. NekoWall no se suscribe por su cuenta: necesitaría la sesión web
+// sesión que ya tiene abierta), si no en el navegador. WLSelector no se suscribe por su cuenta: necesitaría la sesión web
 // del usuario.
 func PageURL(id string, client bool) string {
 	if client {
@@ -88,7 +88,7 @@ func Details(id string) (Item, error) {
 		return Item{}, errors.New("ese fondo no existe o no es público")
 	}
 	if items[0].App != AppID {
-		return Item{}, errors.New("ese enlace no es de un fondo de Wallpaper Engine: NekoWall solo usa el Workshop de Wallpaper Engine")
+		return Item{}, errors.New("ese enlace no es de un fondo de Wallpaper Engine: WLSelector solo usa el Workshop de Wallpaper Engine")
 	}
 	return items[0], nil
 }
@@ -107,7 +107,7 @@ func DetailsMany(ids []string) ([]Item, error) {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("User-Agent", "NekoWall/0.1")
+	req.Header.Set("User-Agent", "WLSelector/0.1")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("no se pudo contactar con Steam: %w", err)
@@ -182,9 +182,9 @@ func (it *Item) check(adultAllowed bool) {
 	case it.Adult && !adultAllowed:
 		it.Reason = "Contenido para adultos (" + it.Rating + "). Para descargarlo, actívalo en Ajustes → Cuenta de Steam."
 	case it.Type == "web":
-		it.Reason = "Es un fondo web (una página): NekoWall no puede usarlo."
+		it.Reason = "Es un fondo web (una página): WLSelector no puede usarlo."
 	case it.Type == "application":
-		it.Reason = "Es un programa de Windows: NekoWall no puede usarlo."
+		it.Reason = "Es un programa de Windows: WLSelector no puede usarlo."
 	case it.Type == "preset":
 		it.Reason = "Es un ajuste para otro fondo, no un fondo."
 	}

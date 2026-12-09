@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package hw
 
@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/gpu"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/gpu"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Card es una tarjeta gráfica, tal como la ve el núcleo en /sys/class/drm.
@@ -93,7 +93,7 @@ func readCards(root, pciIDs string) []Card {
 
 // integrated distingue las integradas de las dedicadas. Intel: todas integradas salvo las Arc; NVIDIA: dedicadas; AMD: no
 // hay un dato directo, así que se mira la memoria propia (las integradas reservan poca de la del sistema, 2 GiB como
-// mucho). Es orientativo: NekoWall elige según la que dibuja el escritorio, sea cual sea.
+// mucho). Es orientativo: WLSelector elige según la que dibuja el escritorio, sea cual sea.
 func integrated(c Card, vram uint64) bool {
 	d := c.deviceID
 	in := func(from, to uint64) bool { return d >= from && d <= to }

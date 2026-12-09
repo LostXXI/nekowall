@@ -1,12 +1,12 @@
 #!/bin/sh
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-# Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+# Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 # packaging/release.sh — prepara los archivos de una versión para GitHub Releases, en dist/:
 #
-#   nekowall-<versión>-linux-x86_64.tar.gz           precompilada: bin/ + plasma/ + install.sh (instala sin compilar)
-#   nekowall-<versión>-portable-linux-x86_64.tar.gz  portable: se usa desde su carpeta; todo se guarda en datos/
-#                                                     (en KDE, el fondo de escenas de plasma/ se copia al usarlo)
-#   SHA256SUMS                                        sumas para comprobar las descargas
+#   wlselector-<versión>-linux-x86_64.tar.gz           precompilada: bin/ + plasma/ + install.sh (instala sin compilar)
+#   wlselector-<versión>-portable-linux-x86_64.tar.gz  portable: se usa desde su carpeta; todo se guarda en datos/
+#                                                       (en KDE, el fondo de escenas de plasma/ se copia al usarlo)
+#   SHA256SUMS                                          sumas para comprobar las descargas
 #
 #   packaging/release.sh              compila, pasa las pruebas y empaqueta
 #   packaging/release.sh --borrador   permite cambios sin commit (la versión sale «0.1.0+hash.modificado»)
@@ -65,7 +65,7 @@ PIDE=$(sed -n 's/^go \([0-9][0-9.]*\).*/\1/p' go.mod)
 TIENE=$(go env GOVERSION 2>/dev/null | sed 's/^go//')
 if [ -n "$PIDE" ] && [ -n "$TIENE" ] && [ "$(printf '%s\n%s\n' "$PIDE" "$TIENE" | sort -V | head -n 1)" != "$PIDE" ]; then
     export GOTOOLCHAIN="go$PIDE"
-    paso "Tu Go es el $TIENE y NekoWall necesita el $PIDE: Go lo descargará en build/."
+    paso "Tu Go es el $TIENE y WLSelector necesita el $PIDE: Go lo descargará en build/."
 fi
 
 if [ "$PRUEBAS" = 1 ]; then
@@ -77,26 +77,26 @@ fi
 SALIDA="$DIR/build/release"
 rm -rf "$SALIDA"
 mkdir -p "$SALIDA"
-paso "Compilando NekoWall $VERSION…"
-go build -trimpath -ldflags "-s -w" -o "$SALIDA/nekowall" ./cmd/nekowall
-go build -trimpath -ldflags "-s -w" -o "$SALIDA/nekowall-gui" ./cmd/nekowall-gui
+paso "Compilando WLSelector $VERSION…"
+go build -trimpath -ldflags "-s -w" -o "$SALIDA/wlselector" ./cmd/wlselector
+go build -trimpath -ldflags "-s -w" -o "$SALIDA/wlselector-gui" ./cmd/wlselector-gui
 # El fondo de escenas en vivo de KDE (módulo C++ para Qt): compilado aquí, sirve con este Qt o uno más nuevo.
 paso "Compilando el fondo de escenas en vivo para KDE…"
-packaging/plasma-escena/compilar.sh "$SALIDA/org.nekowall.escena" >/dev/null \
+packaging/plasma-escena/compilar.sh "$SALIDA/org.wlselector.escena" >/dev/null \
     || error "no se pudo compilar el fondo de escenas para KDE (hacen falta g++ y las cabeceras de Qt 6: Quick, Qml y DBus)."
-ESCENA_SO="$SALIDA/org.nekowall.escena/contents/ui/escena/libnekowallescena.so"
+ESCENA_SO="$SALIDA/org.wlselector.escena/contents/ui/escena/libwlselectorescena.so"
 
-# La versión que dicen los programas (nekowall-gui --version no abre la ventana: sale antes).
-DICE=$("$SALIDA/nekowall" --version | sed 's/^NekoWall //')
-[ "$("$SALIDA/nekowall-gui" --version | sed 's/^NekoWall //')" = "$DICE" ] || error "nekowall y nekowall-gui dicen versiones distintas."
+# La versión que dicen los programas (wlselector-gui --version no abre la ventana: sale antes).
+DICE=$("$SALIDA/wlselector" --version | sed 's/^WLSelector //')
+[ "$("$SALIDA/wlselector-gui" --version | sed 's/^WLSelector //')" = "$DICE" ] || error "wlselector y wlselector-gui dicen versiones distintas."
 if [ "$DICE" != "$VERSION" ] && [ "$BORRADOR" = 0 ]; then
     error "los programas dicen «$DICE» y VERSION dice «$VERSION»: publica desde la etiqueta v$VERSION sin cambios."
 fi
 NOMBRE_VERSION=$(echo "$DICE" | tr '+' '-')
 
 # Lo que necesitan de la máquina donde se usan: glibc y Qt (la versión más alta que piden sus símbolos).
-GLIBC=$(objdump -T "$SALIDA/nekowall-gui" "$SALIDA/nekowall" 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1 | sed 's/GLIBC_//')
-QT=$(objdump -T "$SALIDA/nekowall-gui" "$ESCENA_SO" 2>/dev/null | grep -o 'Qt_6\.[0-9]*' | sort -Vu | tail -n 1 | sed 's/Qt_//')
+GLIBC=$(objdump -T "$SALIDA/wlselector-gui" "$SALIDA/wlselector" 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1 | sed 's/GLIBC_//')
+QT=$(objdump -T "$SALIDA/wlselector-gui" "$ESCENA_SO" 2>/dev/null | grep -o 'Qt_6\.[0-9]*' | sort -Vu | tail -n 1 | sed 's/Qt_//')
 
 # ── Empaquetar ──────────────────────────────────────────────────────────────
 DIST="$DIR/dist"
@@ -111,19 +111,19 @@ empaquetar() { # empaquetar CARPETA ARCHIVO
 requisitos="Requisitos: Linux $ARQ con glibc ${GLIBC:-?} o más nueva y Qt ${QT:-6} o más nuevo (Debian 13, Void, Arch, Fedora 41…)."
 
 # 1. Precompilada: bin/ + install.sh (que la detecta y no compila).
-P="nekowall-$NOMBRE_VERSION-linux-$ARQ"
+P="wlselector-$NOMBRE_VERSION-linux-$ARQ"
 mkdir -p "$TMP/$P/bin" "$TMP/$P/packaging" "$TMP/$P/docs" "$TMP/$P/plasma"
-cp "$SALIDA/nekowall" "$SALIDA/nekowall-gui" "$TMP/$P/bin/"
-cp -r "$SALIDA/org.nekowall.escena" "$TMP/$P/plasma/"
+cp "$SALIDA/wlselector" "$SALIDA/wlselector-gui" "$TMP/$P/bin/"
+cp -r "$SALIDA/org.wlselector.escena" "$TMP/$P/plasma/"
 cp install.sh desinstalar.sh README.md LICENSE VERSION "$TMP/$P/"
-cp packaging/nekowall.desktop "$TMP/$P/packaging/"
+cp packaging/wlselector.desktop "$TMP/$P/packaging/"
 cp docs/DETALLES.md "$TMP/$P/docs/"
 cat > "$TMP/$P/LEEME.txt" <<EOF
-NekoWall $DICE — versión precompilada
+WLSelector $DICE — versión precompilada
 
-Instalar:     ./install.sh          (instala las dependencias que falten y copia NekoWall a ~/.local/bin;
-                                     no compila nada)
-Desinstalar:  nekowall-desinstalar  (o ./desinstalar.sh desde esta carpeta)
+Instalar:     ./install.sh            (instala las dependencias que falten y copia WLSelector a ~/.local/bin;
+                                       no compila nada)
+Desinstalar:  wlselector-desinstalar  (o ./desinstalar.sh desde esta carpeta)
 
 $requisitos
 Más información en README.md y docs/DETALLES.md.
@@ -132,40 +132,40 @@ chmod 755 "$TMP/$P/install.sh" "$TMP/$P/desinstalar.sh" "$TMP/$P/bin/"*
 empaquetar "$P" "$P.tar.gz"
 
 # 2. Portable: los programas junto al archivo «portable»; los datos, en datos/ dentro de la carpeta.
-Q="nekowall-$NOMBRE_VERSION-portable-linux-$ARQ"
+Q="wlselector-$NOMBRE_VERSION-portable-linux-$ARQ"
 mkdir -p "$TMP/$Q/packaging" "$TMP/$Q/plasma"
-cp "$SALIDA/nekowall" "$SALIDA/nekowall-gui" install.sh desinstalar.sh LICENSE "$TMP/$Q/"
-cp -r "$SALIDA/org.nekowall.escena" "$TMP/$Q/plasma/"
-cp packaging/nekowall.desktop "$TMP/$Q/packaging/"
+cp "$SALIDA/wlselector" "$SALIDA/wlselector-gui" install.sh desinstalar.sh LICENSE "$TMP/$Q/"
+cp -r "$SALIDA/org.wlselector.escena" "$TMP/$Q/plasma/"
+cp packaging/wlselector.desktop "$TMP/$Q/packaging/"
 cat > "$TMP/$Q/portable" <<EOF
-Este archivo marca la versión portable: NekoWall guarda la biblioteca, los ajustes y las cachés en datos/ (aquí
-dentro) y los fondos que descarga en nekowallpapers/. Si lo borras, NekoWall usará las carpetas de tu usuario.
+Este archivo marca la versión portable: WLSelector guarda la biblioteca, los ajustes y las cachés en datos/ (aquí
+dentro) y los fondos que descarga en fondos/. Si lo borras, WLSelector usará las carpetas de tu usuario.
 EOF
 cat > "$TMP/$Q/LEEME.txt" <<EOF
-NekoWall $DICE — versión portable
+WLSelector $DICE — versión portable
 
-Abrir:        ./nekowall-gui        (desde esta carpeta, o con doble clic)
+Abrir:        ./wlselector-gui      (desde esta carpeta, o con doble clic)
 Dependencias: ./install.sh          (solo instala las que falten: Qt, ffmpeg, mpv… según tu escritorio;
-                                     NekoWall no se instala, se usa desde aquí)
+                                     WLSelector no se instala, se usa desde aquí)
 Quitar:       ./desinstalar.sh      (devuelve el fondo del escritorio, quita el arranque y los atajos y borra
                                      datos/; después borra la carpeta)
 
-Todo se queda dentro de esta carpeta: datos/ (biblioteca, ajustes, cachés) y nekowallpapers/ (descargas). Si la
-mueves a otro sitio o a otro disco, NekoWall la sigue: los fondos de dentro se encuentran solos.
+Todo se queda dentro de esta carpeta: datos/ (biblioteca, ajustes, cachés) y fondos/ (descargas). Si la
+mueves a otro sitio o a otro disco, WLSelector la sigue: los fondos de dentro se encuentran solos.
 
 Modo prueba: al principio, los fondos que pongas son solo para esta sesión. No se añade nada al arranque y, al
-iniciar la próxima sesión (o al cerrar NekoWall eligiendo «Quitar el fondo»), el escritorio queda como estaba,
+iniciar la próxima sesión (o al cerrar WLSelector eligiendo «Quitar el fondo»), el escritorio queda como estaba,
 aunque el pendrive ya no esté. Otros programas de fondos (Waywallen, swww…) no se desactivan.
 Para que los fondos se queden: Ajustes → Versión portable → «Mantener el fondo al iniciar sesión». Entonces el
 arranque y el atajo Meta+Alt+W apuntan a esta carpeta: si la mueves, ábrelo una vez desde el sitio nuevo.
 
-¿No abre con doble clic? En una terminal, dentro de esta carpeta: ./nekowall-gui
+¿No abre con doble clic? En una terminal, dentro de esta carpeta: ./wlselector-gui
 Tutorial paso a paso (formato del pendrive, «permiso denegado», expulsarlo…):
-https://github.com/LostXXI/nekowall/blob/main/docs/PORTABLE-USB.md
+https://github.com/LostXXI/wlselector/blob/main/docs/PORTABLE-USB.md
 
 $requisitos
 EOF
-chmod 755 "$TMP/$Q/install.sh" "$TMP/$Q/desinstalar.sh" "$TMP/$Q/nekowall" "$TMP/$Q/nekowall-gui"
+chmod 755 "$TMP/$Q/install.sh" "$TMP/$Q/desinstalar.sh" "$TMP/$Q/wlselector" "$TMP/$Q/wlselector-gui"
 empaquetar "$Q" "$Q.tar.gz"
 
 (cd "$DIST" && sha256sum "$P.tar.gz" "$Q.tar.gz" > SHA256SUMS)
@@ -176,7 +176,7 @@ paso "Listo en $DIST:"
 echo "   $requisitos"
 echo
 echo "Para publicarlo (desde la carpeta del código, con la etiqueta en GitHub):"
-echo "   git tag -a v$VERSION -m \"NekoWall $VERSION\" && git push origin v$VERSION"
+echo "   git tag -a v$VERSION -m \"WLSelector $VERSION\" && git push origin v$VERSION"
 NOTAS="packaging/notas/v$VERSION.md"
 [ -f "$NOTAS" ] || { aviso "faltan las notas de la versión: escríbelas en $NOTAS"; NOTAS="<notas.md>"; }
-echo "   gh release create v$VERSION dist/$P.tar.gz dist/$Q.tar.gz dist/SHA256SUMS --title \"NekoWall $VERSION\" --notes-file $NOTAS"
+echo "   gh release create v$VERSION dist/$P.tar.gz dist/$Q.tar.gz dist/SHA256SUMS --title \"WLSelector $VERSION\" --notes-file $NOTAS"

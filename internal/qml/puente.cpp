@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 #include "puente.h"
 
@@ -72,12 +72,12 @@ extern "C" void nk_init(int argc, char **argv, int widgets)
     static int count = argc;   // Qt guarda la referencia
     // QApplication: el estilo Breeze (org.kde.desktop) usa QStyle. Sin controles (el selector) sobra, y cargarlo retrasa la apertura.
     app = widgets ? new QApplication(count, argv) : new QGuiApplication(count, argv);
-    app->setApplicationName(QStringLiteral("nekowall"));
-    app->setOrganizationName(QStringLiteral("nekowall"));   // sin esto QSettings no lee ni guarda nada
-    app->setApplicationDisplayName(QStringLiteral("NekoWall"));
-    app->setDesktopFileName(QStringLiteral("nekowall"));
+    app->setApplicationName(QStringLiteral("wlselector"));
+    app->setOrganizationName(QStringLiteral("wlselector"));   // sin esto QSettings no lee ni guarda nada
+    app->setApplicationDisplayName(QStringLiteral("WLSelector"));
+    app->setDesktopFileName(QStringLiteral("wlselector"));
     if (widgets)
-        app->setWindowIcon(QIcon::fromTheme(QStringLiteral("nekowall"), QIcon::fromTheme(QStringLiteral("preferences-desktop-wallpaper"))));
+        app->setWindowIcon(QIcon::fromTheme(QStringLiteral("wlselector"), QIcon::fromTheme(QStringLiteral("preferences-desktop-wallpaper"))));
     QObject::connect(app, &QGuiApplication::screenAdded, app, [] { event("screens"); });
     QObject::connect(app, &QGuiApplication::screenRemoved, app, [] { event("screens"); });
     if (QScreen *s = QGuiApplication::primaryScreen()) {

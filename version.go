@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
-// Package nekowall solo guarda la versión de NekoWall, que se escribe en un único sitio: el archivo VERSION.
-package nekowall
+// Package wlselector solo guarda la versión de WLSelector, que se escribe en un único sitio: el archivo VERSION.
+package wlselector
 
 import (
 	_ "embed"

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package niri
 
@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/paper"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/paper"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Reset cierra los vídeos y vuelve a la imagen original; si no se sabe, awww queda en negro (con Noctalia, su fondo se
@@ -27,7 +27,7 @@ func (b Backend) Reset(original string) error {
 	return nil
 }
 
-// stopAll cierra los vídeos de NekoWall y olvida sus fondos (sin poner otro).
+// stopAll cierra los vídeos de WLSelector y olvida sus fondos (sin poner otro).
 func stopAll() {
 	st := sys.ReadState(statePath())
 	for _, m := range st.Keys("pid.") {
@@ -40,7 +40,7 @@ func stopAll() {
 }
 
 // Modo prueba de la versión portable (ver sys.Trial). niri no lee ~/.config/autostart: el script de un solo uso se
-// lanza desde nekowall-prueba.kdl (incluido desde config.kdl), que el propio script quita.
+// lanza desde wlselector-prueba.kdl (incluido desde config.kdl), que el propio script quita.
 
 // RestoreScript: el fondo de cada pantalla de Noctalia (lo guarda ella: el de prueba se quedaría) o las imágenes de awww.
 func (b Backend) RestoreScript() (string, error) {
@@ -63,16 +63,16 @@ func (b Backend) RestoreScript() (string, error) {
 }
 
 // trialInclude es la línea de config.kdl que incluye el arranque de un solo uso.
-const trialInclude = `include "nekowall-prueba.kdl"`
+const trialInclude = `include "wlselector-prueba.kdl"`
 
-// AddLoginCommand: un nekowall-prueba.kdl con `spawn-at-startup` y su include en config.kdl; devuelve cómo quitarlos.
+// AddLoginCommand: un wlselector-prueba.kdl con `spawn-at-startup` y su include en config.kdl; devuelve cómo quitarlos.
 func (Backend) AddLoginCommand(key, cmd string) (string, error) {
 	dir := filepath.Join(sys.ConfigHome(), "niri")
-	main, file := filepath.Join(dir, "config.kdl"), filepath.Join(dir, "nekowall-prueba.kdl")
+	main, file := filepath.Join(dir, "config.kdl"), filepath.Join(dir, "wlselector-prueba.kdl")
 	if !sys.IsFile(main) {
 		return "", nil
 	}
-	kdl := "// NekoWall (versión portable): deja el fondo como estaba al iniciar sesión; se borra solo.\n" +
+	kdl := "// WLSelector (versión portable): deja el fondo como estaba al iniciar sesión; se borra solo.\n" +
 		"spawn-at-startup \"sh\" \"-c\" " + kdlString(cmd) + "\n"
 	if err := os.WriteFile(file, []byte(kdl), 0o644); err != nil {
 		return "", err
@@ -87,7 +87,7 @@ func (Backend) AddLoginCommand(key, cmd string) (string, error) {
 		}
 	}
 	// Primero la línea (niri recarga config.kdl al cambiar: sin ella no busca el archivo) y luego el archivo.
-	return "sed -i " + sys.ShellQuote(`/^include "nekowall-prueba\.kdl"$/d`) + " " + sys.ShellQuote(main) +
+	return "sed -i " + sys.ShellQuote(`/^include "wlselector-prueba\.kdl"$/d`) + " " + sys.ShellQuote(main) +
 		"; rm -f " + sys.ShellQuote(file), nil
 }
 
@@ -96,10 +96,10 @@ func kdlString(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
-// ForgetSession quita de nekowall.kdl el arranque de los fondos (al desactivar «Mantener el fondo al iniciar sesión»);
+// ForgetSession quita de wlselector.kdl el arranque de los fondos (al desactivar «Mantener el fondo al iniciar sesión»);
 // el atajo se queda.
 func (Backend) ForgetSession() {
-	file := filepath.Join(sys.ConfigHome(), "niri", "nekowall.kdl")
+	file := filepath.Join(sys.ConfigHome(), "niri", "wlselector.kdl")
 	text := sys.ReadText(file)
 	var keep []string
 	for _, l := range strings.SplitAfter(text, "\n") {
@@ -112,7 +112,7 @@ func (Backend) ForgetSession() {
 	}
 }
 
-// StopAll cierra los vídeos y el awww que abrió NekoWall.
+// StopAll cierra los vídeos y el awww que abrió WLSelector.
 func (Backend) StopAll() {
 	stopAll()
 	paper.StopOwnAwww()

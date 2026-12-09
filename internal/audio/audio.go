@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package audio escucha lo que suena en la salida por defecto (la «fuente monitor») y lo convierte en las bandas de
 // frecuencia que usan las escenas de Wallpaper Engine: 16, 32 y 64, de graves a agudos, escaladas a lo fuerte que
@@ -254,7 +254,7 @@ var tools = []func() *exec.Cmd{
 		if err != nil {
 			return nil
 		}
-		return exec.Command(p, "-P", `{ stream.capture.sink=true node.description="NekoWall (escena)" }`, "--raw",
+		return exec.Command(p, "-P", `{ stream.capture.sink=true node.description="WLSelector (escena)" }`, "--raw",
 			"--format", "f32", "--rate", "48000", "--channels", "2", "--latency", "20ms", "-")
 	},
 	func() *exec.Cmd {
@@ -263,7 +263,7 @@ var tools = []func() *exec.Cmd{
 			return nil
 		}
 		return exec.Command(p, "-d", "@DEFAULT_MONITOR@", "--raw", "--format=float32le", "--rate=48000",
-			"--channels=2", "--latency-msec=20", "--client-name=NekoWall", "--stream-name=escena")
+			"--channels=2", "--latency-msec=20", "--client-name=WLSelector", "--stream-name=escena")
 	},
 }
 
@@ -278,7 +278,7 @@ func (a *Analyzer) startLocked() {
 			continue
 		}
 		cmd.Stderr = nil
-		cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM} // si NekoWall muere, también él
+		cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM} // si WLSelector muere, también él
 		out, err := cmd.StdoutPipe()
 		if err == nil {
 			err = cmd.Start()
@@ -299,7 +299,7 @@ func (a *Analyzer) startLocked() {
 	a.retry = time.Now().Add(time.Minute)
 	if !warned {
 		warned = true
-		os.Stderr.WriteString("nekowall: " + ErrNoTool.Error() + "\n")
+		os.Stderr.WriteString("wlselector: " + ErrNoTool.Error() + "\n")
 	}
 }
 

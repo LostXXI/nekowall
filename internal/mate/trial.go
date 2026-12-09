@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package mate
 
 import (
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/sys"
-	"github.com/LostXXI/nekowall/internal/xvideo"
+	"github.com/LostXXI/wlselector/internal/sys"
+	"github.com/LostXXI/wlselector/internal/xvideo"
 )
 
-// Claves del fondo de MATE que cambia NekoWall (la imagen, cómo se ajusta y los colores de debajo).
+// Claves del fondo de MATE que cambia WLSelector (la imagen, cómo se ajusta y los colores de debajo).
 var trialKeys = []string{"picture-filename", "picture-options", "primary-color", "secondary-color", "color-shading-type"}
 
 // RestoreScript (modo prueba): las órdenes de gsettings que dejan el fondo de MATE como está ahora.
@@ -29,7 +29,7 @@ func (b *Backend) RestoreScript() (string, error) {
 	return strings.Join(lines, "\n"), nil
 }
 
-// StopAll cierra los vídeos de NekoWall y olvida sus fondos.
+// StopAll cierra los vídeos de WLSelector y olvida sus fondos.
 func (b *Backend) StopAll() {
 	host().Stop()
 	removeAutostart()

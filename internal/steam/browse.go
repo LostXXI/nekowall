@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package steam
 
@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Buscar en el Workshop de Wallpaper Engine sin clave de la API: se lee la página pública del Workshop
@@ -49,7 +49,7 @@ type Results struct {
 }
 
 // ErrPageChanged: la página del Workshop ya no trae los datos donde se esperaban.
-var ErrPageChanged = errors.New("Steam cambió su página del Workshop y NekoWall ya no sabe leerla: hace falta actualizar NekoWall")
+var ErrPageChanged = errors.New("Steam cambió su página del Workshop y WLSelector ya no sabe leerla: hace falta actualizar WLSelector")
 
 var (
 	sorts      = []string{"trend", "mostrecent", "totaluniquesubscribers", "toprated"}
@@ -119,7 +119,7 @@ func fetch(u string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "NekoWall/0.1")
+	req.Header.Set("User-Agent", "WLSelector/0.1")
 	req.Header.Set("Accept-Language", "en")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {

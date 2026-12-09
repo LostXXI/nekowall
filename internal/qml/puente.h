@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 #pragma once
-// Lo único de NekoWall que no es Go: lo justo de Qt para abrir las ventanas QML y hablar con ellas. Los datos cruzan como
+// Lo único de WLSelector que no es Go: lo justo de Qt para abrir las ventanas QML y hablar con ellas. Los datos cruzan como
 // texto JSON. Todo se llama desde el hilo principal, salvo nk_post. Los char* que se devuelven se liberan con free().
 
 #include <stdint.h>
@@ -24,7 +24,7 @@ int nk_cursor_screen(void);
 char *nk_clipboard(void);
 int nk_trash(const char *path);                          // manda un archivo a la papelera
 int nk_render_icon(const void *data, int64_t len, const char *format, const char *out, int size); // icono → PNG
-char *nk_setting(const char *key);                       // ajustes de la interfaz (~/.config/nekowall/nekowall.conf)
+char *nk_setting(const char *key);                       // ajustes de la interfaz (~/.config/wlselector/wlselector.conf)
 void nk_set_setting(const char *key, const char *json);
 
 char *nk_files(const char *paths);                       // tipo de cada archivo: [{mime, icon, generic, image}, …]

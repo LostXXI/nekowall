@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // «SteamWorkshop»: buscar fondos en el Workshop de Wallpaper Engine (solo ese) y ver las suscripciones que ya están en el
-// equipo. La lógica está en Go (cmd/nekowall-gui/tallersteam.go e internal/steam).
+// equipo. La lógica está en Go (cmd/wlselector-gui/tallersteam.go e internal/steam).
 import QtQuick
 
 Conexion {

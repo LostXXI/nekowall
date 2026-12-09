@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package scene
 
@@ -109,24 +109,24 @@ func TestMix(t *testing.T) {
 	}
 }
 
-// TestRenderReal dibuja un fotograma de una escena real. Solo con NEKOWALL_SCENE=<carpeta de la escena>,
-// NEKOWALL_WE_ASSETS=<…/wallpaper_engine/assets> y NEKOWALL_SCENE_OUT=<archivo.png>.
+// TestRenderReal dibuja un fotograma de una escena real. Solo con WLSELECTOR_SCENE=<carpeta de la escena>,
+// WLSELECTOR_WE_ASSETS=<…/wallpaper_engine/assets> y WLSELECTOR_SCENE_OUT=<archivo.png>.
 func TestRenderReal(t *testing.T) {
-	dir, we, out := os.Getenv("NEKOWALL_SCENE"), os.Getenv("NEKOWALL_WE_ASSETS"), os.Getenv("NEKOWALL_SCENE_OUT")
+	dir, we, out := os.Getenv("WLSELECTOR_SCENE"), os.Getenv("WLSELECTOR_WE_ASSETS"), os.Getenv("WLSELECTOR_SCENE_OUT")
 	if dir == "" || out == "" {
-		t.Skip("sin NEKOWALL_SCENE")
+		t.Skip("sin WLSELECTOR_SCENE")
 	}
 	s, err := Load(dir, we)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if n, err := strconv.Atoi(os.Getenv("NEKOWALL_SCENE_FX")); err == nil { // depuración: solo los n primeros efectos
+	if n, err := strconv.Atoi(os.Getenv("WLSELECTOR_SCENE_FX")); err == nil { // depuración: solo los n primeros efectos
 		for _, o := range s.objects {
 			o.effects = o.effects[:min(n, len(o.effects))]
 		}
 	}
-	if os.Getenv("NEKOWALL_SCENE_NOPART") == "1" { // depuración: sin partículas, para comparar
+	if os.Getenv("WLSELECTOR_SCENE_NOPART") == "1" { // depuración: sin partículas, para comparar
 		s.objects = slices.DeleteFunc(s.objects, func(o *object) bool { return o.kind == "particle" })
 	}
 	pix, err := s.Still(Options{Width: 1280, Height: 720}, 1.5)
@@ -156,11 +156,11 @@ func TestRenderReal(t *testing.T) {
 }
 
 // TestRenderAll dibuja un fotograma de cada escena de una carpeta del Workshop y los junta en una hoja de contactos.
-// Solo con NEKOWALL_WE_CONTENT, NEKOWALL_WE_ASSETS y NEKOWALL_SCENE_OUT (carpeta donde dejar los PNG).
+// Solo con WLSELECTOR_WE_CONTENT, WLSELECTOR_WE_ASSETS y WLSELECTOR_SCENE_OUT (carpeta donde dejar los PNG).
 func TestRenderAll(t *testing.T) {
-	root, we, out := os.Getenv("NEKOWALL_WE_CONTENT"), os.Getenv("NEKOWALL_WE_ASSETS"), os.Getenv("NEKOWALL_SCENE_OUT")
+	root, we, out := os.Getenv("WLSELECTOR_WE_CONTENT"), os.Getenv("WLSELECTOR_WE_ASSETS"), os.Getenv("WLSELECTOR_SCENE_OUT")
 	if root == "" || out == "" {
-		t.Skip("sin NEKOWALL_WE_CONTENT")
+		t.Skip("sin WLSELECTOR_WE_CONTENT")
 	}
 	dirs, _ := os.ReadDir(root)
 	for _, d := range dirs {
@@ -207,12 +207,12 @@ func TestFixHLSL(t *testing.T) {
 	}
 }
 
-// TestEncodeReal graba el bucle de una escena real. Solo con NEKOWALL_SCENE, NEKOWALL_WE_ASSETS y
-// NEKOWALL_SCENE_VIDEO=<archivo.mp4>.
+// TestEncodeReal graba el bucle de una escena real. Solo con WLSELECTOR_SCENE, WLSELECTOR_WE_ASSETS y
+// WLSELECTOR_SCENE_VIDEO=<archivo.mp4>.
 func TestEncodeReal(t *testing.T) {
-	dir, we, out := os.Getenv("NEKOWALL_SCENE"), os.Getenv("NEKOWALL_WE_ASSETS"), os.Getenv("NEKOWALL_SCENE_VIDEO")
+	dir, we, out := os.Getenv("WLSELECTOR_SCENE"), os.Getenv("WLSELECTOR_WE_ASSETS"), os.Getenv("WLSELECTOR_SCENE_VIDEO")
 	if dir == "" || out == "" {
-		t.Skip("sin NEKOWALL_SCENE_VIDEO")
+		t.Skip("sin WLSELECTOR_SCENE_VIDEO")
 	}
 	s, err := Load(dir, we)
 	if err != nil {

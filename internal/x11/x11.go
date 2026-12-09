@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package x11 pone los fondos en los escritorios X11 que no son KDE ni MATE: XFCE, LXQt y los gestores de ventanas (i3,
 // Openbox, IceWM, JWM, bspwm, Fluxbox…).
@@ -7,7 +7,7 @@
 //   - Imágenes: se le pide al programa que dibuja el escritorio (xfdesktop, pcmanfm-qt o pcmanfm). Si no hay ninguno, se
 //     ponen en la ventana raíz, recortadas a cada pantalla.
 //   - Vídeos: los de internal/xvideo (xwinwrap + mpv), encima del escritorio o, si no hay, debajo de todo.
-//   - Al iniciar sesión, `nekowall _x11-restore` vuelve a poner lo que no se recuerda solo (ver session.go).
+//   - Al iniciar sesión, `wlselector _x11-restore` vuelve a poner lo que no se recuerda solo (ver session.go).
 package x11
 
 import (
@@ -21,12 +21,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/pause"
-	"github.com/LostXXI/nekowall/internal/sys"
-	"github.com/LostXXI/nekowall/internal/wlr"
-	"github.com/LostXXI/nekowall/internal/xvideo"
-	"github.com/LostXXI/nekowall/internal/xwin"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/pause"
+	"github.com/LostXXI/wlselector/internal/sys"
+	"github.com/LostXXI/wlselector/internal/wlr"
+	"github.com/LostXXI/wlselector/internal/xvideo"
+	"github.com/LostXXI/wlselector/internal/xwin"
 )
 
 // Watcher es el subcomando interno del vigilante de los vídeos.
@@ -87,7 +87,7 @@ func (b Backend) host() *xvideo.Host {
 		Window: func() []string {
 			// Encima del escritorio (siendo también de ese tipo, «Mostrar escritorio» no lo oculta) o, si nadie lo dibuja, una
 			// ventana que el gestor no ve, debajo de todas: los de mosaico (i3, bspwm) la tratarían como una más.
-			// (Encima del escritorio sin -b: con él quedaría también encima de los iconos de NekoWall.)
+			// (Encima del escritorio sin -b: con él quedaría también encima de los iconos de WLSelector.)
 			if b.name != "x11" || xwin.DesktopDrawn() {
 				return []string{"-fdt"}
 			}
@@ -108,7 +108,7 @@ func numbers(ids []string) (out []uint32) {
 	return
 }
 
-// RunWatcher es `nekowall _x11-video`.
+// RunWatcher es `wlselector _x11-video`.
 func RunWatcher() error { return New("").host().Run("") }
 
 // TogglePeek alterna «mostrar escritorio».
@@ -225,8 +225,8 @@ func (b Backend) Current(monitor string) (*backend.Wallpaper, error) {
 	return backend.FromPath(b.assignments(mons)[monitor]), nil
 }
 
-// Restore es `nekowall _x11-restore`, al iniciar sesión: la imagen (si no la recuerda el escritorio), los vídeos y los
-// iconos de NekoWall.
+// Restore es `wlselector _x11-restore`, al iniciar sesión: la imagen (si no la recuerda el escritorio), los vídeos y los
+// iconos de WLSelector.
 func Restore() error {
 	if !IsCurrentDesktop() {
 		return nil
@@ -252,7 +252,7 @@ func Restore() error {
 			sys.Detach(exec.Command(gui, "--desktop"))
 		}
 	}
-	// XFCE y LXQt recuerdan su imagen (salvo que NekoWall haya sustituido al escritorio).
+	// XFCE y LXQt recuerdan su imagen (salvo que WLSelector haya sustituido al escritorio).
 	root := b.name == "x11" || b.name == "lxqt" && DesktopIconsEnabled()
 	if root {
 		if err := b.render(a, mons); err != nil {

@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package wlr
 
 import (
-	"github.com/LostXXI/nekowall/internal/rcfile"
+	"github.com/LostXXI/wlselector/internal/rcfile"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/pause"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/pause"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 func TestParsesWlrRandr(t *testing.T) {
@@ -36,16 +36,16 @@ func TestParsesWlrRandr(t *testing.T) {
 }
 
 func TestEditsWayfireIni(t *testing.T) {
-	s := rcfile.IniSet("[core]\nplugins = autostart command\n\n[autostart]\nbg = swaybg -i x\n", "autostart", "nekowall", "/b/nekowall _wlr-restore")
-	if !strings.Contains(s, "[autostart]\nbg = swaybg -i x\nnekowall = /b/nekowall _wlr-restore\n") {
+	s := rcfile.IniSet("[core]\nplugins = autostart command\n\n[autostart]\nbg = swaybg -i x\n", "autostart", "wlselector", "/b/wlselector _wlr-restore")
+	if !strings.Contains(s, "[autostart]\nbg = swaybg -i x\nwlselector = /b/wlselector _wlr-restore\n") {
 		t.Fatal(s)
 	}
-	s = rcfile.IniSet(s, "autostart", "nekowall", "/c/nekowall _wlr-restore")
-	if strings.Count(s, "nekowall =") != 1 || !strings.Contains(s, "/c/nekowall") {
+	s = rcfile.IniSet(s, "autostart", "wlselector", "/c/wlselector _wlr-restore")
+	if strings.Count(s, "wlselector =") != 1 || !strings.Contains(s, "/c/wlselector") {
 		t.Fatal(s)
 	}
-	s = rcfile.IniSet(s, "command", "binding_nekowall", "<super> <alt> KEY_W")
-	if !strings.HasSuffix(s, "\n\n[command]\nbinding_nekowall = <super> <alt> KEY_W\n") {
+	s = rcfile.IniSet(s, "command", "binding_wlselector", "<super> <alt> KEY_W")
+	if !strings.HasSuffix(s, "\n\n[command]\nbinding_wlselector = <super> <alt> KEY_W\n") {
 		t.Fatal(s)
 	}
 }
@@ -53,11 +53,11 @@ func TestEditsWayfireIni(t *testing.T) {
 func TestSwapsPcmanfmDesktopInWayfireIni(t *testing.T) {
 	text := "[autostart]\ndesktop = pcmanfm-qt --desktop\npanel = waybar\n\n[core]\nplugins = x\n"
 	on := toggleWayfire(text, true)
-	if !strings.Contains(on, "# nekowall (desactivado") || !strings.Contains(on, "\npanel = waybar") {
+	if !strings.Contains(on, "# wlselector (desactivado") || !strings.Contains(on, "\npanel = waybar") {
 		t.Fatal(on)
 	}
-	on = rcfile.IniSet(on, "autostart", "nekowall_desktop", "/b/nekowall-gui --desktop")
-	if off := rcfile.IniRemove(toggleWayfire(on, false), "autostart", "nekowall_desktop"); off != text {
+	on = rcfile.IniSet(on, "autostart", "wlselector_desktop", "/b/wlselector-gui --desktop")
+	if off := rcfile.IniRemove(toggleWayfire(on, false), "autostart", "wlselector_desktop"); off != text {
 		t.Fatal(off)
 	}
 }
@@ -137,13 +137,13 @@ func TestHyprlandLuaBlockAndCleanup(t *testing.T) {
 	if hypr == nil {
 		t.Fatal("falta Hyprland en la lista")
 	}
-	if err := hypr.Ensure(`'/ruta con "comillas"/nekowall' _wlr-restore`, "/x/nekowall-gui --hud"); err != nil {
+	if err := hypr.Ensure(`'/ruta con "comillas"/wlselector' _wlr-restore`, "/x/wlselector-gui --hud"); err != nil {
 		t.Fatal(err)
 	}
 	got := sys.ReadText(file)
 	for _, want := range []string{user,
-		`hl.on("hyprland.start", function () hl.exec_cmd("'/ruta con \"comillas\"/nekowall' _wlr-restore") end)`,
-		`hl.bind("SUPER + ALT + W", hl.dsp.exec_cmd("/x/nekowall-gui --hud"))`} {
+		`hl.on("hyprland.start", function () hl.exec_cmd("'/ruta con \"comillas\"/wlselector' _wlr-restore") end)`,
+		`hl.bind("SUPER + ALT + W", hl.dsp.exec_cmd("/x/wlselector-gui --hud"))`} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("falta %q en:\n%s", want, got)
 		}

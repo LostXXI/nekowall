@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package sys reúne lo que todos los escritorios necesitan del sistema: carpetas XDG, procesos y archivos de estado.
 package sys
@@ -19,7 +19,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/wlselector/internal/backend"
 )
 
 // ── Carpetas ────────────────────────────────────────────────────────────────
@@ -40,7 +40,7 @@ func CacheHome() string  { return xdg("XDG_CACHE_HOME", ".cache") }
 func DataHome() string   { return xdg("XDG_DATA_HOME", ".local/share") }
 
 // ── Versión portable ────────────────────────────────────────────────────────
-// Si junto a los programas hay un archivo llamado «portable», lo propio de NekoWall (ajustes, biblioteca, cachés,
+// Si junto a los programas hay un archivo llamado «portable», lo propio de WLSelector (ajustes, biblioteca, cachés,
 // SteamCMD) se guarda en la carpeta «datos» de al lado y no en la carpeta personal. Lo que es del escritorio (fondo,
 // arranque, atajos) sigue donde lo busca el escritorio.
 
@@ -59,10 +59,10 @@ var portableExe = sync.OnceValue(func() string {
 	return dir
 })
 
-// Portable es la carpeta de la versión portable, o "" si NekoWall está instalado. NEKOWALL_PORTABLE=<carpeta> la
+// Portable es la carpeta de la versión portable, o "" si WLSelector está instalado. WLSELECTOR_PORTABLE=<carpeta> la
 // simula (pruebas).
 func Portable() string {
-	if p := os.Getenv("NEKOWALL_PORTABLE"); p != "" {
+	if p := os.Getenv("WLSELECTOR_PORTABLE"); p != "" {
 		if c, err := Canonical(p); err == nil {
 			return c
 		}
@@ -71,21 +71,30 @@ func Portable() string {
 	return portableExe()
 }
 
-// own es la carpeta de NekoWall dentro de la carpeta XDG home (o de datos/<sub> en la versión portable).
-func own(home func() string, sub string) string {
+// Name es el nombre de las carpetas, los programas y los identificadores de WLSelector.
+const Name = "wlselector"
+
+// ownBase es la carpeta XDG home (o datos/<sub> en la versión portable) donde va la de WLSelector.
+func ownBase(home func() string, sub string) string {
 	if p := Portable(); p != "" {
-		return filepath.Join(p, "datos", sub, "nekowall")
+		return filepath.Join(p, "datos", sub)
 	}
-	return filepath.Join(home(), "nekowall")
+	return home()
 }
 
-// ConfigDir son los ajustes de NekoWall (~/.config/nekowall), DataDir sus datos (~/.local/share/nekowall: biblioteca,
-// SteamCMD…) y CacheDir su caché (~/.cache/nekowall). En la versión portable, dentro de su carpeta «datos».
+// own es la carpeta de WLSelector dentro de la carpeta XDG home (o de datos/<sub> en la versión portable). La de NekoWall
+// la muda MoveLegacy al arrancar cada programa (no aquí: las pruebas usan estas carpetas y no deben mover las reales).
+func own(home func() string, sub string) string {
+	return filepath.Join(ownBase(home, sub), Name)
+}
+
+// ConfigDir son los ajustes de WLSelector (~/.config/wlselector), DataDir sus datos (~/.local/share/wlselector: biblioteca,
+// SteamCMD…) y CacheDir su caché (~/.cache/wlselector). En la versión portable, dentro de su carpeta «datos».
 func ConfigDir() string { return own(ConfigHome, "config") }
 func DataDir() string   { return own(DataHome, "share") }
 func CacheDir() string  { return own(CacheHome, "cache") }
 
-// QtSettingsHome es la carpeta base de los ajustes de la ventana (Qt los guarda en <base>/nekowall/nekowall.conf), o
+// QtSettingsHome es la carpeta base de los ajustes de la ventana (Qt los guarda en <base>/wlselector/wlselector.conf), o
 // "" para la de siempre (~/.config).
 func QtSettingsHome() string {
 	if p := Portable(); p != "" {
@@ -94,17 +103,17 @@ func QtSettingsHome() string {
 	return ""
 }
 
-// ownEnv son las variables de entorno que NekoWall se pone a sí mismo (Qt, cachés de la versión portable): los
+// ownEnv son las variables de entorno que WLSelector se pone a sí mismo (Qt, cachés de la versión portable): los
 // programas del usuario que abre (gestor de archivos, navegador…) no las heredan.
 var ownEnv []string
 
-// SetOwnEnv pone una variable de entorno solo para NekoWall y sus procesos (no para los programas que abre).
+// SetOwnEnv pone una variable de entorno solo para WLSelector y sus procesos (no para los programas que abre).
 func SetOwnEnv(key, value string) {
 	os.Setenv(key, value)
 	ownEnv = append(ownEnv, key)
 }
 
-// ExternalEnv es el entorno para un programa del usuario: el de NekoWall sin lo que puso SetOwnEnv.
+// ExternalEnv es el entorno para un programa del usuario: el de WLSelector sin lo que puso SetOwnEnv.
 func ExternalEnv() []string {
 	return slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
@@ -123,13 +132,13 @@ func PortableCaches() {
 	SetOwnEnv("__GL_SHADER_DISK_CACHE_PATH", filepath.Join(CacheDir(), "sombreadores"))
 }
 
-// RuntimeDir es la carpeta de sockets y pids de NekoWall ($XDG_RUNTIME_DIR/nekowall).
+// RuntimeDir es la carpeta de sockets y pids de WLSelector ($XDG_RUNTIME_DIR/wlselector).
 func RuntimeDir() string {
 	d := os.Getenv("XDG_RUNTIME_DIR")
 	if d == "" {
 		d = os.TempDir()
 	}
-	return filepath.Join(d, "nekowall")
+	return filepath.Join(d, Name)
 }
 
 // CurrentDesktopIs dice si XDG_CURRENT_DESKTOP (lista separada por «:») contiene ese nombre.
@@ -301,14 +310,14 @@ func Output(cmd string, args ...string) string {
 // OK ejecuta sin mirar la salida y dice si terminó bien.
 func OK(cmd string, args ...string) bool { return exec.Command(cmd, args...).Run() == nil }
 
-// Detach lanza un programa que sigue vivo aunque se cierre NekoWall, y devuelve su pid.
+// Detach lanza un programa que sigue vivo aunque se cierre WLSelector, y devuelve su pid.
 func Detach(c *exec.Cmd) (int, error) {
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := c.Start(); err != nil {
 		return 0, backend.ErrCommand(filepath.Base(c.Path), err.Error())
 	}
 	pid := c.Process.Pid
-	go c.Wait() // si NekoWall sigue en marcha, no deja un proceso zombi
+	go c.Wait() // si WLSelector sigue en marcha, no deja un proceso zombi
 	return pid, nil
 }
 
@@ -408,7 +417,7 @@ func ProcessNamed(name string) bool {
 	return false
 }
 
-// Subcommand dice si el proceso es un NekoWall interno: su PRIMER argumento es exactamente sub (no basta con
+// Subcommand dice si el proceso es un WLSelector interno: su PRIMER argumento es exactamente sub (no basta con
 // mencionarlo, como haría un `pgrep -f` en una terminal).
 func Subcommand(pid int, sub string) bool {
 	a := Cmdline(pid)
@@ -431,7 +440,7 @@ func Alive(pid int) bool { return Exists("/proc/" + strconv.Itoa(pid)) }
 
 // ── Estado «clave=valor» ────────────────────────────────────────────────────
 
-// State es un archivo de estado de ~/.config/nekowall (niri.conf, wlr.conf).
+// State es un archivo de estado de ~/.config/wlselector (niri.conf, wlr.conf).
 type State map[string]string
 
 // ReadState lee el archivo; vacío si no existe.

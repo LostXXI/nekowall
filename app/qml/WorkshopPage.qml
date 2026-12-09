@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
-// Workshop: buscar y descargar fondos de Wallhaven. Las descargas van a «nekowallpapers» y aparecen
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
+// Workshop: buscar y descargar fondos de Wallhaven. Las descargas van a la carpeta de fondos y aparecen
 // solas en la biblioteca. Solo contenido apto (SFW). No se conecta a internet hasta abrir esta página.
 import QtQuick
 import QtQuick.Controls
@@ -34,7 +34,7 @@ Item {
     }
     function shortSize(bytes) { return Bridge.formatSize(bytes) }
 
-    // La primera búsqueda se hace al abrir la página, no al abrir NekoWall.
+    // La primera búsqueda se hace al abrir la página, no al abrir WLSelector.
     onVisibleChanged: if (visible && !started) doSearch()
     Component.onCompleted: if (visible && !started) doSearch()
 
@@ -49,7 +49,7 @@ Item {
             } else {
                 // Se añade a la biblioteca enseguida (también si se había eliminado antes).
                 Bridge.importPaths([path])
-                page.notify("Descargado en nekowallpapers: " + path.split("/").pop(), false)
+                page.notify("Descargado en «" + Bridge.folderName + "»: " + path.split("/").pop(), false)
             }
         }
         function onDownloadFailed(id, message) { page.notify("No se pudo descargar: " + message, true) }
@@ -148,8 +148,8 @@ Item {
             opacity: 0.7
             size: 0.9
             text: Workshop.searched
-                  ? Workshop.total.toLocaleString(Qt.locale("es_ES"), "f", 0) + " fondos en Wallhaven · solo contenido apto · se guardan en nekowallpapers"
-                  : "Fondos de wallhaven.cc · solo contenido apto · se guardan en nekowallpapers"
+                  ? Workshop.total.toLocaleString(Qt.locale("es_ES"), "f", 0) + " fondos en Wallhaven · solo contenido apto · se guardan en «" + Bridge.folderName + "»"
+                  : "Fondos de wallhaven.cc · solo contenido apto · se guardan en «" + Bridge.folderName + "»"
         }
 
         GridView {
@@ -251,7 +251,7 @@ Item {
                             enabled: tile.pct === undefined && !Bridge.busy
                             focusPolicy: Qt.NoFocus
                             ToolTip.visible: hovered
-                            ToolTip.text: tile.have ? "Aplicar este fondo" : "Descargar a nekowallpapers"
+                            ToolTip.text: tile.have ? "Aplicar este fondo" : "Descargar a «" + Bridge.folderName + "»"
                             Accessible.name: ToolTip.text
                             onClicked: tile.have ? Bridge.applyFile(Workshop.fileFor(tile.wp.id))
                                                  : Workshop.download(tile.wp, false)

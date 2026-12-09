@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package mate pone los fondos en MATE (X11).
 //
 // Imágenes: clave `org.mate.background picture-filename` de gsettings; Caja la lee y redibuja el escritorio al
 // momento. Vídeo: xwinwrap + mpv detrás de las ventanas y un proceso propio que pausa (ver video.go).
 //
-// Varias pantallas: cada una tiene su fondo (`mon.<pantalla>=<ruta>` en ~/.config/nekowall/mate.conf). Caja solo
+// Varias pantallas: cada una tiene su fondo (`mon.<pantalla>=<ruta>` en ~/.config/wlselector/mate.conf). Caja solo
 // admite UNA imagen, así que con varias pantallas se compone una del tamaño de todo el escritorio (con ffmpeg),
 // cada fondo recortado a su pantalla, y se muestra con `picture-options = spanned`. Las pantallas con vídeo llevan
 // debajo un fotograma del vídeo.
@@ -19,9 +19,9 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/sys"
-	"github.com/LostXXI/nekowall/internal/xvideo"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/sys"
+	"github.com/LostXXI/wlselector/internal/xvideo"
 )
 
 const schema = "org.mate.background"
@@ -99,7 +99,7 @@ func (b *Backend) legacyCurrent() string {
 	}
 	raw, err := b.gsettings("get", schema, "picture-filename")
 	p := parseGVariant(raw)
-	// Las imágenes que genera NekoWall (fotogramas, composiciones) no son «el fondo».
+	// Las imágenes que genera WLSelector (fotogramas, composiciones) no son «el fondo».
 	if err != nil || strings.HasPrefix(p, sys.CacheDir()+"/") {
 		return ""
 	}
@@ -118,7 +118,7 @@ func (b *Backend) render(a xvideo.Assignments, mons []backend.Monitor) error {
 	// Con varias pantallas SIEMPRE se compone (aunque sea la misma imagen en todas): así cada una la recibe recortada
 	// a su tamaño, y no estirada sobre el escritorio entero como hace Caja en algunas configuraciones.
 	if len(mons) == 1 {
-		// Un solo fondo: el modo de siempre (y se deshace el «spanned» que puso NekoWall).
+		// Un solo fondo: el modo de siempre (y se deshace el «spanned» que puso WLSelector).
 		if options == "spanned" || options == "none" {
 			back, _ := b.conf.Get("options_before")
 			if back == "" || back == "spanned" || back == "none" {

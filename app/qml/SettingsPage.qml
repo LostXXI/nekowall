@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Ajustes: solo opciones que funcionan hoy. Lo pendiente se nombra como pendiente.
 import QtQuick
 import QtQuick.Controls
@@ -77,7 +77,7 @@ ScrollView {
         SectionTitle { text: "Versión portable"; visible: Bridge.portable }
         Hint {
             visible: Bridge.portable
-            text: "Estás usando NekoWall desde su carpeta (por ejemplo, un pendrive): la biblioteca, los ajustes y las descargas se guardan allí."
+            text: "Estás usando WLSelector desde su carpeta (por ejemplo, un pendrive): la biblioteca, los ajustes y las descargas se guardan allí."
         }
         Switch {
             visible: Bridge.portable
@@ -92,10 +92,10 @@ ScrollView {
         Hint {
             visible: Bridge.portable
             text: Bridge.trialKeep
-                  ? "Los fondos se quedan como con NekoWall instalado: el arranque y el atajo " + Bridge.shortcut
-                    + " apuntan a esta carpeta. Si al iniciar sesión el pendrive no está, no habrá fondo de NekoWall."
+                  ? "Los fondos se quedan como con WLSelector instalado: el arranque y el atajo " + Bridge.shortcut
+                    + " apuntan a esta carpeta. Si al iniciar sesión el pendrive no está, no habrá fondo de WLSelector."
                   : "<b>Modo prueba:</b> los fondos son solo para esta sesión. No se añade nada al arranque del escritorio y, "
-                    + "al iniciar la próxima sesión (o al cerrar NekoWall eligiendo «Quitar el fondo»), el escritorio queda "
+                    + "al iniciar la próxima sesión (o al cerrar WLSelector eligiendo «Quitar el fondo»), el escritorio queda "
                     + "como estaba, aunque el pendrive ya no esté. Otros programas de fondos no se desactivan."
         }
         Line {
@@ -145,7 +145,7 @@ ScrollView {
             }
             Button { text: "Elegir imagen…"; icon.name: "insert-image"; onClicked: mascotDialog.open() }
         }
-        Hint { text: "Se muestra a la derecha del selector, fundida con el fondo. Se guarda una copia en " + (Bridge.dbPath ? Bridge.dbPath.replace(/\/[^\/]*$/, "/") : "~/.local/share/nekowall/") + " (no forma parte del programa): úsala solo para uso personal si es arte de otra persona." }
+        Hint { text: "Se muestra a la derecha del selector, fundida con el fondo. Se guarda una copia en " + (Bridge.dbPath ? Bridge.dbPath.replace(/\/[^\/]*$/, "/") : "~/.local/share/wlselector/") + " (no forma parte del programa): úsala solo para uso personal si es arte de otra persona." }
         FileDialog {
             id: mascotDialog
             title: "Elegir ilustración para el selector"
@@ -156,20 +156,20 @@ ScrollView {
         SectionTitle { text: "Vídeo: pausa, ahorro y sonido"; visible: page.videoDesktop }
         Hint {
             visible: !page.videoDesktop && Bridge.backend !== "" && Bridge.backend !== "niri"
-            text: "Los fondos de vídeo todavía no están disponibles en este escritorio (" + Bridge.backend + "): por ahora NekoWall aplica imágenes."
+            text: "Los fondos de vídeo todavía no están disponibles en este escritorio (" + Bridge.backend + "): por ahora WLSelector aplica imágenes."
         }
         Hint {
             visible: Bridge.backend === "niri"
             text: Bridge.videoSupported
-                  ? "En niri los vídeos de fondo los reproduce mpvpaper (uno por pantalla) y NekoWall los pausa según estas opciones (cada pantalla por separado). "
+                  ? "En niri los vídeos de fondo los reproduce mpvpaper (uno por pantalla) y WLSelector los pausa según estas opciones (cada pantalla por separado). "
                     + "Debajo queda un fotograma del vídeo, así los colores del sistema (Noctalia) siguen al fondo."
                   : "Para fondos de vídeo en niri instala mpvpaper:  sudo xbps-install -S mpvpaper"
         }
         Hint {
             visible: Bridge.backend === "wlroots"
             text: Bridge.videoSupported
-                  ? "Los vídeos de fondo los reproduce mpvpaper (uno por pantalla) y NekoWall los pausa según estas opciones. "
-                    + "Si usas los iconos del escritorio de pcmanfm-qt, NekoWall vuelve transparente su fondo y pone el vídeo debajo: se ven sus iconos y el vídeo a la vez."
+                  ? "Los vídeos de fondo los reproduce mpvpaper (uno por pantalla) y WLSelector los pausa según estas opciones. "
+                    + "Si usas los iconos del escritorio de pcmanfm-qt, WLSelector vuelve transparente su fondo y pone el vídeo debajo: se ven sus iconos y el vídeo a la vez."
                   : "Para fondos de vídeo instala mpvpaper (en Arch/Artix está en AUR: yay -S mpvpaper)."
         }
         Hint {
@@ -180,7 +180,7 @@ ScrollView {
             visible: Bridge.backend === "mate" && Bridge.videoPluginInstalled && !Bridge.desktopIcons
             text: "<b>Con el escritorio de Caja, los iconos y un fondo animado no pueden verse a la vez.</b> "
                   + "Caja no permite iconos con fondo transparente, así que el vídeo los tapa. "
-                  + "Para verlos juntos, activa más abajo <b>los iconos del escritorio de NekoWall</b>. "
+                  + "Para verlos juntos, activa más abajo <b>los iconos del escritorio de WLSelector</b>. "
                   + "Sin ellos, el clic derecho del escritorio y el doble clic sobre un icono siguen respondiendo. "
                   + "Pulsa <b>Meta+Alt+D</b> para pausar el vídeo y ver los iconos; vuelve a pulsarlo para seguir. "
                   + "Con un fondo de imagen, los iconos se ven siempre."
@@ -188,7 +188,7 @@ ScrollView {
         Warning {
             visible: (Bridge.backend === "xfce" || Bridge.backend === "lxqt") && Bridge.videoPluginInstalled && !Bridge.desktopIcons
             text: "<b>El vídeo de fondo tapa los iconos del escritorio de " + Bridge.desktopName + "</b>, que no pueden ser transparentes. "
-                  + "Para verlos juntos, activa más abajo <b>los iconos del escritorio de NekoWall</b>. "
+                  + "Para verlos juntos, activa más abajo <b>los iconos del escritorio de WLSelector</b>. "
                   + "Sin ellos, pulsa <b>Meta+Alt+D</b> para pausar el vídeo y ver los iconos; vuelve a pulsarlo para seguir. "
                   + "Con un fondo de imagen, los iconos se ven siempre."
         }
@@ -309,7 +309,7 @@ ScrollView {
 
         SectionTitle { text: "Tu equipo y los vídeos" }
         Hint {
-            text: "NekoWall le pregunta a cada gráfica qué formatos de vídeo decodifica ella misma (sin cargar al procesador). "
+            text: "WLSelector le pregunta a cada gráfica qué formatos de vídeo decodifica ella misma (sin cargar al procesador). "
                   + "Al convertir un vídeo solo te ofrece esos formatos, con el más conveniente marcado."
         }
         Repeater {
@@ -470,7 +470,7 @@ ScrollView {
         SectionTitle { text: "Cuenta de Steam" }
         Hint {
             text: "Para descargar fondos del Workshop de Wallpaper Engine con «Descargar con enlace». Hace falta una cuenta "
-                  + "de Steam que tenga Wallpaper Engine, pero no hay que abrirlo: NekoWall usa SteamCMD, el descargador "
+                  + "de Steam que tenga Wallpaper Engine, pero no hay que abrirlo: WLSelector usa SteamCMD, el descargador "
                   + "oficial de Valve, y solo se queda con el vídeo."
         }
         Texto {
@@ -509,7 +509,7 @@ ScrollView {
         SectionTitle { text: "Iconos del escritorio"; visible: page.ownIcons }
         Casilla {
             visible: page.ownIcons
-            text: "Usar los iconos del escritorio de NekoWall (se ven encima del fondo animado)"
+            text: "Usar los iconos del escritorio de WLSelector (se ven encima del fondo animado)"
             checked: Bridge.desktopIcons
             onToggled: Bridge.setDesktopIcons(checked)
             Component.onCompleted: if (page.ownIcons) Bridge.loadDesktopIcons()
@@ -517,27 +517,27 @@ ScrollView {
         Hint {
             visible: Bridge.backend === "mate"
             text: "El escritorio de Caja no puede ser transparente, así que el vídeo de fondo tapa sus iconos. Con esta "
-                  + "opción NekoWall dibuja el escritorio por su cuenta, encima del vídeo, imitando a Caja: los mismos "
+                  + "opción WLSelector dibuja el escritorio por su cuenta, encima del vídeo, imitando a Caja: los mismos "
                   + "iconos, nombres, posiciones (las de Caja), ajustes, menús y teclado. Al desactivarla vuelve el "
                   + "escritorio de Caja tal como estaba."
         }
         Hint {
             visible: Bridge.backend === "wlroots"
-            text: "Con el escritorio de pcmanfm-qt no hace falta: NekoWall vuelve transparente su fondo y pone el vídeo "
+            text: "Con el escritorio de pcmanfm-qt no hace falta: WLSelector vuelve transparente su fondo y pone el vídeo "
                   + "debajo, así se ven SUS iconos y el vídeo a la vez. Esta opción es una alternativa (o para sway, niri… "
-                  + "que no traen iconos): NekoWall dibuja la carpeta Escritorio por su cuenta, imitando a pcmanfm-qt con "
+                  + "que no traen iconos): WLSelector dibuja la carpeta Escritorio por su cuenta, imitando a pcmanfm-qt con "
                   + "sus mismos ajustes, perfil y posiciones, y lo reemplaza en el inicio (vuelve al desactivarla)."
         }
 
         Hint {
             visible: Bridge.otherX11
             text: Bridge.backend === "xfce"
-                  ? "NekoWall dibuja la carpeta Escritorio encima del vídeo y oculta los iconos de XFCE (vuelven al desactivarlo). Tienen su "
+                  ? "WLSelector dibuja la carpeta Escritorio encima del vídeo y oculta los iconos de XFCE (vuelven al desactivarlo). Tienen su "
                     + "propia colocación: no siguen las posiciones de XFCE. Necesita el compositor de XFCE, que viene activado."
                   : Bridge.backend === "lxqt"
-                  ? "NekoWall sustituye al escritorio de pcmanfm-qt (vuelve al desactivarlo) e imita sus iconos, ajustes y posiciones, encima "
+                  ? "WLSelector sustituye al escritorio de pcmanfm-qt (vuelve al desactivarlo) e imita sus iconos, ajustes y posiciones, encima "
                     + "del vídeo. Necesita un compositor, por ejemplo picom."
-                  : "NekoWall dibuja la carpeta Escritorio encima del fondo. Necesita un compositor (por ejemplo picom) y no funciona en "
+                  : "WLSelector dibuja la carpeta Escritorio encima del fondo. Necesita un compositor (por ejemplo picom) y no funciona en "
                     + "gestores de ventanas de mosaico, como i3 o bspwm."
         }
 
@@ -552,7 +552,7 @@ ScrollView {
         }
         Hint {
             text: Bridge.backend === "plasma"
-                  ? "Al cambiar de fondo, NekoWall pone como color de énfasis de Plasma el color principal de la imagen (en un vídeo, de un "
+                  ? "Al cambiar de fondo, WLSelector pone como color de énfasis de Plasma el color principal de la imagen (en un vídeo, de un "
                     + "fotograma). Al desactivarlo vuelve el que tenías."
                   : "Al cambiar de fondo, los programas GTK toman los colores de la imagen (en un vídeo, de un fotograma). "
                     + "Al desactivarlo vuelven tu tema y tus iconos. "
@@ -591,8 +591,8 @@ ScrollView {
         SectionTitle { text: "Animaciones" }
         Hint {
             text: (Bridge.backend === "plasma"
-                   ? "NekoWall sigue la preferencia de KDE «Velocidad de animación» (Ajustes del sistema → Accesibilidad / Comportamiento general). "
-                   : "Para quitar las animaciones del selector, inicia NekoWall con NEKOWALL_REDUCED_MOTION=1. ")
+                   ? "WLSelector sigue la preferencia de KDE «Velocidad de animación» (Ajustes del sistema → Accesibilidad / Comportamiento general). "
+                   : "Para quitar las animaciones del selector, inicia WLSelector con WLSELECTOR_REDUCED_MOTION=1. ")
                   + "Estado actual: " + (Bridge.reducedMotion
                         ? "animaciones reducidas: el HUD se muestra sin inclinación ni transiciones."
                         : "animaciones activadas.")
@@ -625,11 +625,11 @@ ScrollView {
         }
 
         SectionTitle { text: "Biblioteca" }
-        Hint { text: "NekoWall indexa los archivos en su ubicación original: no los copia ni los modifica. Quitar un fondo o una carpeta de la biblioteca no borra los archivos." }
+        Hint { text: "WLSelector indexa los archivos en su ubicación original: no los copia ni los modifica. Quitar un fondo o una carpeta de la biblioteca no borra los archivos." }
 
         Texto { text: "Carpetas de la biblioteca"; font.weight: Font.DemiBold; Layout.topMargin: 6 }
         Hint {
-            text: "NekoWall revisa estas carpetas y añade solo lo que copies en ellas."
+            text: "WLSelector revisa estas carpetas y añade solo lo que copies en ellas."
             Component.onCompleted: Bridge.loadFolders()
         }
         Repeater {
@@ -670,7 +670,7 @@ ScrollView {
                         Hint {
                             visible: !folderRow.asking
                             text: (folderRow.modelData.count === 1 ? "1 fondo" : folderRow.modelData.count + " fondos")
-                                  + (folderRow.modelData.own ? " · la carpeta de NekoWall: lo que descargas va aquí" : "")
+                                  + (folderRow.modelData.own ? " · la carpeta de WLSelector: lo que descargas va aquí" : "")
                                   + (folderRow.modelData.exists ? "" : " · no está (¿disco sin montar?)")
                         }
                     }
@@ -720,7 +720,7 @@ ScrollView {
         }
 
         Texto { text: "Gestor de archivos"; font.weight: Font.DemiBold; Layout.topMargin: 10 }
-        Hint { text: "Con él se abren las carpetas desde NekoWall: «Abrir», «Mostrar en la carpeta» y las carpetas de los iconos del escritorio." }
+        Hint { text: "Con él se abren las carpetas desde WLSelector: «Abrir», «Mostrar en la carpeta» y las carpetas de los iconos del escritorio." }
         ComboBox {
             id: fileManagerBox
             Layout.preferredWidth: 360

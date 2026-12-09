@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 // Package wlr pone los fondos en compositores wlroots (Wayfire, sway, labwc, Hyprland, river…).
 //
@@ -11,8 +11,8 @@
 //     pasa a ser un SVG transparente en mosaico y el vídeo va en la capa «background», debajo: se ven SUS iconos y
 //     el vídeo en movimiento. (Con un fondo de *color* transparente Wayfire deja de pedirle fotogramas al vídeo y
 //     se congela; con el SVG en mosaico no.)
-//   - Pausa: el vigilante `nekowall _wlr-video` mira las ventanas con lswt (protocolo foreign-toplevel).
-//   - Estado: ~/.config/nekowall/wlr.conf. Al iniciar sesión, `nekowall _wlr-restore` vuelve a poner los fondos
+//   - Pausa: el vigilante `wlselector _wlr-video` mira las ventanas con lswt (protocolo foreign-toplevel).
+//   - Estado: ~/.config/wlselector/wlr.conf. Al iniciar sesión, `wlselector _wlr-restore` vuelve a poner los fondos
 //     (autostart XDG, y en Wayfire, sway y labwc sus propios archivos, con el atajo Meta+Alt+W).
 package wlr
 
@@ -25,13 +25,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/backend"
-	"github.com/LostXXI/nekowall/internal/jsonv"
-	"github.com/LostXXI/nekowall/internal/livefeed"
-	"github.com/LostXXI/nekowall/internal/paper"
-	"github.com/LostXXI/nekowall/internal/pause"
-	"github.com/LostXXI/nekowall/internal/rcfile"
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/jsonv"
+	"github.com/LostXXI/wlselector/internal/livefeed"
+	"github.com/LostXXI/wlselector/internal/paper"
+	"github.com/LostXXI/wlselector/internal/pause"
+	"github.com/LostXXI/wlselector/internal/rcfile"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // Watcher es el subcomando interno del vigilante.
@@ -259,9 +259,9 @@ func writeAutostart(cli, gui string) error {
 	if err := os.MkdirAll(auto, 0o755); err != nil {
 		return err
 	}
-	desktop := "[Desktop Entry]\nType=Application\nName=NekoWall (fondo de pantalla)\nExec=\"" + cli + "\" _wlr-restore\n" +
+	desktop := "[Desktop Entry]\nType=Application\nName=WLSelector (fondo de pantalla)\nExec=\"" + cli + "\" _wlr-restore\n" +
 		"NoDisplay=true\nX-GNOME-Autostart-enabled=true\n"
-	if err := sys.WriteIfChanged(filepath.Join(auto, "nekowall-fondo.desktop"), desktop); err != nil {
+	if err := sys.WriteIfChanged(filepath.Join(auto, "wlselector-fondo.desktop"), desktop); err != nil {
 		return err
 	}
 	if m := current(); m != nil {
@@ -276,10 +276,10 @@ func writeAutostart(cli, gui string) error {
 	if compositor() != "wayfire" && !sys.IsFile(ini) {
 		return nil
 	}
-	text := rcfile.IniSet(sys.ReadText(ini), "autostart", "nekowall", cli+" _wlr-restore")
+	text := rcfile.IniSet(sys.ReadText(ini), "autostart", "wlselector", cli+" _wlr-restore")
 	if gui != "" {
-		text = rcfile.IniSet(text, "command", "binding_nekowall", "<super> <alt> KEY_W")
-		text = rcfile.IniSet(text, "command", "command_nekowall", gui+" --hud")
+		text = rcfile.IniSet(text, "command", "binding_wlselector", "<super> <alt> KEY_W")
+		text = rcfile.IniSet(text, "command", "command_wlselector", gui+" --hud")
 	}
 	return sys.WriteIfChanged(ini, text)
 }
@@ -334,7 +334,7 @@ func current() *rcfile.Manager {
 
 func wayfireIni() string { return filepath.Join(sys.ConfigHome(), "wayfire.ini") }
 
-// RegisterShortcut guarda la ruta de nekowall-gui (para el atajo) y escribe el arranque y el atajo.
+// RegisterShortcut guarda la ruta de wlselector-gui (para el atajo) y escribe el arranque y el atajo.
 func RegisterShortcut(cli, gui string) (string, error) {
 	st := sys.ReadState(statePath())
 	st["gui"] = gui
@@ -407,7 +407,7 @@ func spawnWatcher() {
 	}
 }
 
-// RunWatcher es `nekowall _wlr-video`: pausa y reanuda cada vídeo según las ventanas.
+// RunWatcher es `wlselector _wlr-video`: pausa y reanuda cada vídeo según las ventanas.
 func RunWatcher() {
 	paper.Watch(statePath(), func(monitors []string, s pause.Settings) map[string]bool {
 		low := s.LowBattery()

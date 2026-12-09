@@ -1,0 +1,104 @@
+wlselector — gestor de fondos de pantalla
+
+USO:
+  wlselector --version                 Qué versión es («0.1.0»; con «+commit» si es código posterior)
+  wlselector import <ruta>...          Indexa archivos o carpetas (sin copiar)
+  wlselector list [--video|--static] [--favorites] [--search TEXTO]
+  wlselector apply <id|ruta> [--monitor PANTALLA]
+                                       Aplica un fondo (en todas las pantallas o en una)
+  wlselector next | previous [--monitor PANTALLA]
+                                       Siguiente / anterior de la biblioteca
+  wlselector restore [--monitor PANTALLA]
+                                       Vuelve al fondo anterior
+  wlselector monitors                  Pantallas conectadas y el fondo de cada una
+  wlselector desktop-reset             Quita el fondo que puso WLSelector: vuelve al que tenía el escritorio antes (o
+                                       al predeterminado) y para los vídeos. Lo usa el desinstalador, con
+                                       --uninstall (también lo quita de la barra de tareas)
+  wlselector scene props <escena>      Opciones de una escena de Wallpaper Engine (las que deja cambiar su autor y,
+                                       al final, las de WLSelector: la cámara que sigue al ratón)
+  wlselector scene set <escena> [--replace] nombre=valor…
+                                       Cambia opciones (colores «#ff8800» o «1 0.5 0», on/off, números, opciones);
+                                       con --replace, las demás vuelven a las del autor
+  wlselector scene reset <escena> [nombre…]
+                                       Vuelve a los valores del autor (todas, o esas)
+  wlselector scene frame <escena> --out x.png [--size 640x360] [--time 1.5] [--set nombre=valor]
+                                       Dibuja un fotograma (vista previa; --set prueba valores sin guardarlos)
+                                       <escena>: su carpeta, su id de la biblioteca o su número del Workshop
+  wlselector scene settings [--live on|off] [--fps N] [--quality 0.25-1] [--sound on|off] [--media on|off]
+                         [--camera on|off] [--camera-zoom 105-130] [--json]
+                                       Ajustes de todas las escenas: en vivo, ritmo, calidad, sonido, reproductores y
+                                       la cámara que sigue al ratón (con la escena ampliada ese %). Cada escena puede
+                                       tener la suya: scene set <escena> wlselector_camara=sí|no wlselector_camara_fuerza=N
+  wlselector trial [status|keep on|keep off|end]
+                                       Versión portable: modo prueba (los fondos son solo para esta sesión y el
+                                       escritorio vuelve a como estaba). keep on: que se queden al iniciar sesión;
+                                       end: quitar ya el fondo de prueba
+  wlselector favorite <id> [--off]     Marca o desmarca favorito
+  wlselector remove <id>... [--forget]   Quita de la biblioteca (no borra el archivo); --forget:
+                                       el archivo ya se borró (no se marca como ignorado)
+  wlselector sync                      Busca fondos nuevos en las carpetas añadidas (y crea
+                                       Imágenes/wlselectorpapers, la carpeta propia de WLSelector)
+  wlselector folders [--forget <ruta>]   Carpetas que se revisan, con cuántos fondos (o deja de revisar una; sus
+                                       fondos siguen en la biblioteca)
+  wlselector folders --remove <ruta>   Quita una carpeta de la biblioteca con sus fondos (los archivos no se tocan)
+  wlselector status                    Backend, capacidades y fondo actual
+  wlselector thumbs [--force]          Genera las miniaturas que falten (ffmpeg)
+  wlselector probe <ruta>...           Resolución, fps, formato y si tu gráfica lo decodifica (JSON)
+  wlselector optimize <id|ruta> [--width 1920] [--height 1080] [--fps 30] [--codec auto|h264|hevc|vp9|mpeg2video]
+                       [--replace-in-library]
+                                       Vídeo: copia «<nombre> (1080p30).mp4» junto al original (en otro formato que
+                                       H.264, «(1080p30 HEVC).mp4»). --codec auto: el más conveniente para tu gráfica;
+                                       también convierte si tu gráfica no decodifica el formato del vídeo.
+                                       Imagen: copia recortada a la pantalla «<nombre> (1920x1080).jpg».
+                                       Imagen con encuadre: --scale S (o --scale-x SX --scale-y SY para
+                                       estirarla) --x X --y Y [--fill blur|black]
+                                       [--apply [--monitor PANTALLA]]
+                                       (S = píxeles de pantalla por píxel de imagen; X,Y = esquina de la
+                                       imagen en la pantalla). Siempre parte del original.
+                                       Vídeo con encuadre: las mismas opciones; copia «<nombre> (1920x1080).mp4»
+                                       con el audio, a los fps del vídeo hasta --fps.
+                                       Con --replace-in-library la biblioteca usa la copia (y si era
+                                       el fondo puesto, se cambia por la copia)
+  wlselector wlr-desktop-icons on|off|status --gui RUTA
+  wlselector mate-desktop-icons on|off|status --gui RUTA
+  wlselector x11-desktop-icons on|off|status --gui RUTA  (XFCE, LXQt y otros gestores de X11)
+                                       Iconos del escritorio de WLSelector (encima del fondo animado)
+  wlselector wlr-shortcut --gui RUTA    Wayfire, sway, labwc: atajo Meta+Alt+W y arranque (en los demás, solo el arranque)
+  wlselector x11-shortcut --gui RUTA    XFCE, LXQt, i3, Openbox, IceWM, JWM, bspwm, Fluxbox: atajo Meta+Alt+W y arranque
+                                       (con --remove los quita, también los de sway y labwc)
+  wlselector niri-shortcut --gui RUTA   niri: atajo Meta+Alt+W y arranque de WLSelector (wlselector.kdl)
+  wlselector link-info <enlace>        Título, vista previa y formatos de un enlace (JSON; usa yt-dlp). También enlaces
+                                       del Workshop de Steam (formato «steam»)
+  wlselector link-preview <enlace>     Vista previa corta en H.264 (para vídeos AV1/H.265)
+  wlselector link-download <enlace> --format ID [--convert ALTURA [--reencode] [--codec C]] [--title T] [--out CARPETA]
+                         [--audio]
+                                       Descarga ese formato a wlselectorpapers (sin audio, salvo con --audio)
+  wlselector fit-source <ruta>         Original de una copia ajustada y su tamaño (JSON)
+  wlselector video-settings [--pause-mode 0-3] [--battery on|off] [--battery-level N]
+                         [--sound on|off] [--volume 0-100]
+                                       Pausa del vídeo: 0 pantalla completa/maximizada,
+                                       1 ventana activa, 2 cualquier ventana, 3 nunca.
+                                       Sonido de los vídeos (apagado por defecto; se para con el vídeo)
+  wlselector colors [on|off|status] [--folders on|off] [--tone auto|dark|light]
+                                       Colores del sistema según el fondo (usa Matugen). --folders: también las carpetas
+                                       (Papirus); --tone: como tu tema, oscuro o claro
+  wlselector relocate <carpeta-vieja> <carpeta-nueva>
+                                       Tras mover/renombrar una carpeta: actualiza las rutas de
+                                       la biblioteca (conserva favoritos) y las miniaturas
+  wlselector gpu [auto|old|normal]     Gráficas antiguas (OpenGL 2.1 o menos): las detecta solo y evita lo que puede
+                                       colgarlas (efectos, decodificación por hardware). old/normal lo fuerza
+  wlselector hw [--json] [--refresh]   Gráficas (integrada y dedicada), qué formatos de vídeo decodifica cada una y a cuáles
+                                       convierte WLSelector. Se guarda en caché; --refresh lo repite
+  wlselector steam [status|login [CUENTA]|logout|adult on|off|remove] [--json]
+                                       Cuenta de Steam para los fondos del Workshop de Wallpaper Engine (con SteamCMD; la
+                                       contraseña no se guarda). adult: contenido para adultos (bloqueado al principio)
+  wlselector steam search [TEXTO] [--sort trend|mostrecent|totaluniquesubscribers|toprated] [--type video|scene]
+                 [--genre Anime,…] [--resolution "1920 x 1080"] [--page N] [--json]
+                                       Busca en el Workshop de Wallpaper Engine (solo ese)
+  wlselector steam subscribed [--json]   Tus suscripciones que SteamCMD ya tiene en el equipo
+  wlselector peek                      MATE, XFCE, LXQt: muestra u oculta los iconos del escritorio con un vídeo de fondo
+  wlselector help
+
+`list`, `status`, `import`, `sync`, `folders`, `monitors`, `colors`, `video-settings`, `trial` y `scene props` aceptan --json (formato para la interfaz gráfica).
+La interfaz gráfica es el programa aparte `wlselector-gui` (carpeta app/).
+Variables: WLSELECTOR_DB (ruta de la base de datos) y WLSELECTOR_BACKEND (plasma, mate, xfce, lxqt, x11, niri o wlroots).

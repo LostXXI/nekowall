@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
 package library
 
@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LostXXI/nekowall/internal/backend"
+	"github.com/LostXXI/wlselector/internal/backend"
 )
 
 func must[T any](v T, err error) T {

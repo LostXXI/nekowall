@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
-// Imagen con las esquinas redondeadas. Con una gráfica antigua (nekoSimple) va sin redondear: la máscara es un efecto que
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
+// Imagen con las esquinas redondeadas. Con una gráfica antigua (wlSimple) va sin redondear: la máscara es un efecto que
 // esas gráficas no soportan bien.
 import QtQuick
 import QtQuick.Effects
@@ -17,11 +17,11 @@ Item {
         anchors.fill: parent
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
-        visible: nekoSimple
+        visible: wlSimple
     }
     Loader {
         anchors.fill: parent
-        active: !nekoSimple
+        active: !wlSimple
         sourceComponent: Item {
             Rectangle { id: mask; anchors.fill: parent; radius: root.radius; visible: false; layer.enabled: true }
             MultiEffect {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright © 2026 Lost (LostXXI) — NekoWall — https://github.com/LostXXI/nekowall
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
-// Package rcfile añade y quita el bloque de NekoWall en los archivos de configuración de los gestores de ventanas, sin tocar
+// Package rcfile añade y quita el bloque de WLSelector en los archivos de configuración de los gestores de ventanas, sin tocar
 // nada más.
 package rcfile
 
@@ -14,10 +14,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LostXXI/nekowall/internal/sys"
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
-// Edit es un bloque de NekoWall en un archivo de configuración del usuario.
+// Edit es un bloque de WLSelector en un archivo de configuración del usuario.
 type Edit struct {
 	File   string
 	System string // si el usuario no tiene el archivo, se parte de una copia de este…
@@ -32,27 +32,34 @@ type Edit struct {
 
 const (
 	title = "fondo y atajo Meta+Alt+W"
-	end   = "NekoWall (fin)"
+	end   = "WLSelector (fin)"
 )
 
-func (e Edit) marks() (string, string) {
+func (e Edit) marks() (string, string) { return e.marksOf("WLSelector") }
+
+// legacyMarks son las del bloque de cuando WLSelector se llamaba NekoWall: se reconocen para quitarlo o renovarlo.
+func (e Edit) legacyMarks() (string, string) { return e.marksOf("NekoWall") }
+
+func (e Edit) marksOf(name string) (string, string) {
 	t := e.Title
 	if t == "" {
 		t = title
 	}
-	return strings.TrimSpace(e.Open + " NekoWall (inicio: " + t + ") " + e.Close), strings.TrimSpace(e.Open + " " + end + " " + e.Close)
+	return strings.TrimSpace(e.Open + " " + name + " (inicio: " + t + ") " + e.Close),
+		strings.TrimSpace(e.Open + " " + strings.Replace(end, "WLSelector", name, 1) + " " + e.Close)
 }
 
-// without quita el bloque.
+// without quita el bloque (y el de NekoWall, si quedaba).
 func (e Edit) without(text string) string {
 	first, last := e.marks()
+	oldFirst, oldLast := e.legacyMarks()
 	var out []string
 	in := false
 	for _, l := range sys.Lines(text) {
 		switch strings.TrimSpace(l) {
-		case first:
+		case first, oldFirst:
 			in = true
-		case last:
+		case last, oldLast:
 			in = false
 		default:
 			if !in {
@@ -90,10 +97,12 @@ func (e Edit) with(text string) string {
 	return strings.Join(out, "\n") + "\n"
 }
 
-// Present dice si el bloque ya está.
+// Present dice si el bloque ya está (o el de NekoWall).
 func (e Edit) Present() bool {
 	first, _ := e.marks()
-	return strings.Contains(sys.ReadText(e.File), first)
+	oldFirst, _ := e.legacyMarks()
+	text := sys.ReadText(e.File)
+	return strings.Contains(text, first) || strings.Contains(text, oldFirst)
 }
 
 // Write pone (o renueva) el bloque.
@@ -195,7 +204,7 @@ func (m *Manager) Register(restore, hud string) (string, error) {
 	return strings.Join(files, " y "), nil
 }
 
-// Remove quita lo de NekoWall de todos esos gestores.
+// Remove quita lo de WLSelector de todos esos gestores.
 func Remove(list []Manager) error {
 	var errs []error
 	for _, m := range list {
